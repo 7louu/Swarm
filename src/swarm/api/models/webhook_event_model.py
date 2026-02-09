@@ -8,6 +8,7 @@ class MessageType(str, Enum):
     incoming = "incoming"
     outgoing = "outgoing"
     private_note = "private_note"
+    template = "template"
 
 class ContentType(str, Enum):
     text = "text"
@@ -22,10 +23,10 @@ class Account(BaseModel):
 class ChatwootWebhookPayload(BaseModel):
     event: str
     id: str
-    content: str
+    content: Optional[str] = None
     created_at: str
     message_type: MessageType
-    content_type: ContentType
+    content_type: ContentType.text
     content_attributes: Dict[str, Optional[str]]
     source_id: Optional[str]
     sender: Optional[Sender]

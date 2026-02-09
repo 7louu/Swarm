@@ -1,18 +1,18 @@
 from pydantic import BaseModel
-from swarm.api.models.contact_model import MessageModel
+from typing import Optional
 
 class BrowserInfo(BaseModel):
-    device_name: str
-    browser_name: str
-    browser_version: str
-    platform_name: str
-    platform_version: str
+    device_name: Optional[str] = None
+    browser_name: Optional[str] = None
+    browser_version: Optional[str] = None
+    platform_name: Optional[str] = None
+    platform_version: Optional[str] = None
 
 class ConversationAdditionalAttributes(BaseModel):
-    browser: BrowserInfo
-    referer: str
-    initiated_at: str
+    browser: Optional[BrowserInfo] = None
+    referer: Optional[str] = None
+    initiated_at: Optional[str] = None
 
 class ConversationModel(BaseModel):
     display_id: str
-    additonal_attributes: ConversationAdditionalAttributes
+    additional_attributes: Optional[ConversationAdditionalAttributes] = None
