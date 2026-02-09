@@ -22,9 +22,11 @@ dependencies = [
     "optimum==1.17.0",
     "transformers",
     "huggingface_hub[hf_xet]",
-    "cmake",
-    "llama-cpp-python",
-    "gguf>=0.10.0"
+    "gguf>=0.10.0",
+    "fastapi",
+    "uvicorn",
+    "httpx",
+    "anyio>=3.1.0"
 ]
 
 [tool.setuptools.packages.find]
