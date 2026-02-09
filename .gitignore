@@ -52,7 +52,7 @@ Thumbs.db
 *.log
 logs/
 
-# Data & Models (large files)
+# Data (large files)
 *.pkl
 *.pickle
 *.h5
@@ -61,7 +61,6 @@ logs/
 *.pth
 *.onnx
 data/
-models/
 
 # Vector DB local storage
 qdrant_storage/
