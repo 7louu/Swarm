@@ -6,17 +6,7 @@ from huggingface_hub import login
 
 #login(token = os.getenv("SWARM_HUGGING_FACE_ACCESS_TOKEN"))
 
-bnb_4bit_config = BitsAndBytesConfig(
-    load_in_4bit=True,
-    bnb_4bit_quant_type="nf4",
-    bnb_4bit_compute_type=torch.float16,
-    bnb_4bit_use_double_quant=True
-)
 
-bnb_8bit_config = BitsAndBytesConfig(
-    load_in_8bit=True,
-    llm_int8_threshold=5.5
-)
 
 load_start = time.time()
 
