@@ -18,7 +18,7 @@ class LLMService():
         self.model_info: Optional[Dict[str, Any]] = None
 
     def load_model(self) -> None:
-        quantization_config = factory_quantization_config(QuantizationType.INT8)
+        quantization_config = factory_quantization_config(QuantizationType.INT4)
 
         if quantization_config is None:
             raise QuantizationError(f"Unsupported quantization type: {self.config.quantization}")
@@ -28,7 +28,7 @@ class LLMService():
         model = AutoModelForCausalLM.from_pretrained(
             self.config.model_name,
             quantization_config=quantization_config,
-            device_map="auto",
+            device_map="cuda:0",
             dtype=torch.float16
         )
 
