@@ -2,11 +2,11 @@ import logging
 import httpx
 
 class ChatwootClient():
-    def __init__(self, base_url: str, api_key: str, account_id: int, client: httpx.AsyncClient = None):
+    def __init__(self, base_url: str, api_key: str, account_id: str):
         self.base_url = base_url
         self.api_key = api_key
         self.account_id = account_id
-        self.client = client or httpx.AsyncClient(
+        self.client = httpx.AsyncClient(
             timeout=httpx.Timeout(30.0, connect=5.0),
             headers={"Content-Type": "application/json", "api_access_token": self.api_key}
         )

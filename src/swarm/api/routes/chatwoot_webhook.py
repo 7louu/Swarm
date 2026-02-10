@@ -1,3 +1,6 @@
+from dotenv import load_dotenv
+load_dotenv()
+
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 from swarm.api.models.webhook_event_model import ChatwootWebhookPayload
 from swarm.api.services.chatwoot_client import ChatwootClient
@@ -5,6 +8,7 @@ from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.llm.service import LLMService
 import logging
 import os
+
 
 router = APIRouter()
 
@@ -19,7 +23,7 @@ chatwoot_client = ChatwootClient(
 async def chatwoot_webhook(payload: ChatwootWebhookPayload, background_tasks: BackgroundTasks):
     try:
         if payload.event == "message_created" and payload.message_type.value == "incoming":
-            logging.info(f"Message from {payload.contact.name}: {payload.content}")
+            logging.info(f"Message from {payload.sender.name}: {payload.content}")
 
             background_tasks.add_task(
                 process_message,
@@ -29,9 +33,9 @@ async def chatwoot_webhook(payload: ChatwootWebhookPayload, background_tasks: Ba
                     api_key=os.getenv("SWARM_CHATWOOT_API_KEY"),
                     account_id=int(os.getenv("SWARM_CHATWOOT_ACCOUNT_ID"))
                 ),
-                payload.conversation.display_id,
+                payload.conversation.id,
                 payload.content,
-                payload.contact.name
+                payload.sender.name
             )
 
             return {"status": "success", "message": "Message created event processed successfully"}
