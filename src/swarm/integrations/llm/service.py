@@ -28,7 +28,7 @@ class LLMService():
         model = AutoModelForCausalLM.from_pretrained(
             self.config.model_name,
             quantization_config=quantization_config,
-            device_map=self.config.device,
+            device_map="auto",
             dtype=torch.float16
         )
 
