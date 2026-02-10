@@ -1,9 +1,8 @@
 from pydantic import BaseModel
-from swarm.api.models.contact_model import Sender, Contact
+from swarm.api.models.contact_model import Sender, Account
 from swarm.api.models.conversation_model import ConversationModel
 from enum import Enum
 from typing import Optional, Dict
-
 class MessageType(str, Enum):
     incoming = "incoming"
     outgoing = "outgoing"
@@ -16,20 +15,16 @@ class ContentType(str, Enum):
     cards = "cards"
     form = "form"
 
-class Account(BaseModel):
-    id: str
-    name: str
-
 class ChatwootWebhookPayload(BaseModel):
-    event: str
-    id: str
+    account: Account
+    additional_attributes: Optional[Dict[str, Optional[str]]] = None
+    content_attributes: Optional[Dict[str, Optional[str]]] = None
+    content_type: ContentType = ContentType.text
+    conversation: ConversationModel
     content: Optional[str] = None
+    event: str
+    id: int
     created_at: str
     message_type: MessageType
-    content_type: ContentType.text
-    content_attributes: Dict[str, Optional[str]]
-    source_id: Optional[str]
-    sender: Optional[Sender]
-    contact: Optional[Contact]
-    conversation: ConversationModel
-    account: Account
+    source_id: Optional[str] = None
+    sender: Optional[Sender] = None
