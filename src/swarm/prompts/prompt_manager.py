@@ -1,5 +1,6 @@
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict
+from dataclasses import asdict
 from swarm.prompts.context import PromptContext
 
 class PromptManager:
@@ -22,5 +23,6 @@ class PromptManager:
             return template_path
 
     def get_system_prompt(self, agent_name: str, context: PromptContext) -> str:
-        pass
+        template = self.__load_template(agent_name)
+        return template.format(**asdict(context))
 
