@@ -1,0 +1,21 @@
+from swarm.api.services.chatwoot_client import ChatwootClient
+from swarm.integrations.llm.service import LLMService
+import logging
+
+class ConversationService:
+    def __init__(self, chatwoot_client: ChatwootClient, llm_service: LLMService):
+        self.chatwoot_client = chatwoot_client
+        self.llm_service = llm_service
+
+    async def handle_incoming_message(self, conversation_id: int, message: str) -> None:
+        try:
+            await self.chatwoot_client.toggle_typing(conversation_id, typing_status="on")
+            llm_response = await self.llm_service.generate_async(message)
+            await self.chatwoot_client.send_message(
+                conversation_id,
+                llm_response.content
+            )
+        except Exception as e:
+            logging.error(f'Something went wrong: {e}')
+        finally:
+            await self.chatwoot_client.toggle_typing(conversation_id, typing_status="off")
