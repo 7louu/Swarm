@@ -1,12 +1,36 @@
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from fastapi import FastAPI
+from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
 from swarm.api.routes import chatwoot_webhook
+from swarm.api.services import ChatwootClient, ConversationService
+from swarm.integrations.llm.service import LLMService
+from swarm.integrations.llm.config import LLMIntegrationConfig
+import os
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.chatwoot_client = ChatwootClient(
+        base_url=os.getenv("SWARM_CHATWOOT_BASE_URL"),
+        api_key=os.getenv("SWARM_CHATWOOT_API_KEY"),
+        account_id=int(os.getenv("SWARM_CHATWOOT_ACCOUNT_ID"))
+    )
+    app.state.llm_service = LLMService(config=LLMIntegrationConfig())
+    app.state.conversation_service = ConversationService(
+        app.state.chatwoot_client,
+        app.state.llm_service
+    )
+    yield
+    await app.state.chatwoot_client.close()
 
 app = FastAPI(
     title="Swarm API",
     description="API for Swarm, a framework for building and deploying AI agents.",
     version="0.1.0",
+    lifespan=lifespan
 )
 
 app.add_middleware(
@@ -24,5 +48,6 @@ async def root():
 @app.get("/health")
 async def health():
     return {"status": "healthy"}
+
 
 app.include_router(chatwoot_webhook.router, prefix="/api", tags=["Chatwoot Webhook"])
