@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
 from swarm.api.routes import chatwoot_webhook
-from swarm.api.services import ChatwootClient, ConversationService
+from swarm.api.services.conversation import ChatwootClient, ConversationService
 from swarm.integrations.llm.service import LLMService
 from swarm.integrations.llm.config import LLMIntegrationConfig
 import os

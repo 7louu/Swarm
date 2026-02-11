@@ -28,3 +28,4 @@ class ChatwootWebhookPayload(BaseModel):
     message_type: MessageType
     source_id: Optional[str] = None
     sender: Optional[Sender] = None
+    toggle_typing_status: Optional[str] = None

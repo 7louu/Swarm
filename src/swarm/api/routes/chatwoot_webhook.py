@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends
 from swarm.api.services.dependencies import get_conversation_service
-from swarm.api.services import ConversationService
+from swarm.api.services.conversation import ConversationService
 from swarm.api.models.webhook_event_model import ChatwootWebhookPayload
 import logging
 
