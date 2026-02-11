@@ -9,6 +9,7 @@ from swarm.api.routes import chatwoot_webhook
 from swarm.api.services.conversation import ChatwootClient, ConversationService
 from swarm.integrations.llm.service import LLMService
 from swarm.integrations.llm.config import LLMIntegrationConfig
+from swarm.prompts.prompt_manager import PromptManager
 import os
 
 @asynccontextmanager
@@ -18,9 +19,11 @@ async def lifespan(app: FastAPI):
         api_key=os.getenv("SWARM_CHATWOOT_API_KEY"),
         account_id=int(os.getenv("SWARM_CHATWOOT_ACCOUNT_ID"))
     )
+    app.state.prompt_manager = PromptManager(templates_dir="src/swarm/prompts")
     app.state.llm_service = LLMService(config=LLMIntegrationConfig())
     app.state.conversation_service = ConversationService(
         app.state.chatwoot_client,
+        app.state.prompt_manager,
         app.state.llm_service
     )
     yield
