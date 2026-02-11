@@ -1,9 +1,8 @@
-from pydantic import BaseModel
 from datetime import datetime
 from dataclasses import dataclass
 from typing import Optional
 
-class CommunicationStyle(BaseModel):
+class CommunicationStyle():
     tone: str
     rule: str
     message_length: str
@@ -11,7 +10,7 @@ class CommunicationStyle(BaseModel):
     mirroring: str
 
 @dataclass
-class PromptContext(BaseModel):
+class PromptContext():
     agent_name: str
     current_date: datetime
 
