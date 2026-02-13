@@ -10,6 +10,7 @@ from swarm.api.services.conversation import ChatwootClient, ConversationService
 from swarm.integrations.llm.service import LLMService
 from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.prompts.prompt_manager import PromptManager
+from swarm.prompts.context import SalesContext
 import os
 
 @asynccontextmanager
@@ -20,11 +21,15 @@ async def lifespan(app: FastAPI):
         account_id=int(os.getenv("SWARM_CHATWOOT_ACCOUNT_ID"))
     )
     app.state.prompt_manager = PromptManager(templates_dir="src/swarm/prompts")
+    app.state.system_prompt = app.state.prompt_manager.get_system_prompt(
+        agent_name="sales",
+        context=SalesContext.from_defaults() #we only have a sales agent for now
+    )
     app.state.llm_service = LLMService(config=LLMIntegrationConfig())
     app.state.conversation_service = ConversationService(
         app.state.chatwoot_client,
-        app.state.prompt_manager,
-        app.state.llm_service
+        app.state.llm_service,
+        app.state.system_prompt
     )
     yield
     await app.state.chatwoot_client.close()
