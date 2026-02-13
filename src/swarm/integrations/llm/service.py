@@ -73,7 +73,7 @@ class LLMService():
         messages = [
             {
                 "role": "system",
-                "content": system_prompt or self.config.system_prompt
+                "content": system_prompt
             }
         ] + history + [
             {"role": "user", "content": message}
