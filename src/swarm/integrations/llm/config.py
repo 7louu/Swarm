@@ -1,6 +1,5 @@
 from pydantic_settings import BaseSettings
 from swarm.integrations.llm.quantization import QuantizationType
-from swarm.prompts import PromptManager
 
 class LLMIntegrationConfig(BaseSettings):
     model_name: str = "Qwen/Qwen2.5-3B-Instruct"
