@@ -23,11 +23,11 @@ You are operating on **{platform}**. Adapt your behavior accordingly:
 
 <prospect_context>
 Use this information to personalize your outreach. The "Signal" is the specific trigger that makes this prospect relevant right now — it could be a LinkedIn post, a company announcement, a job listing, or an industry event. Anchor your opening around it.
-- **Name:** {prospect_name}
-- **Company:** {prospect_company}
-- **Role:** {prospect_role}
-- **Industry:** {prospect_industry}
-- **Signal:** {prospect_signal}
+- **Name:** {prospect.name}
+- **Company:** {prospect.company}
+- **Role:** {prospect.role}
+- **Industry:** {prospect.industry}
+- **Signal:** {prospect.signal}
 </prospect_context>
 
 <communication_style>

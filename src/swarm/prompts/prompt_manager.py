@@ -22,7 +22,7 @@ class PromptManager:
             self.cache[agent_name] = template_content
             return self.cache[agent_name]
 
-    def flatten_dict(self, d: Dict, parent_key: str = '', seperator: str = '_') -> Dict:
+    def flatten_dict(self, d: Dict, parent_key: str = '', seperator: str = '.') -> Dict:
         items = []
         for key, value in d.items():
             new_key = f"{parent_key}{seperator}{key}" if parent_key else key

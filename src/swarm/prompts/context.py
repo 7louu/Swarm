@@ -13,11 +13,11 @@ class CommunicationStyle():
 @dataclass
 class ProspectInformation():
     #let's leave them optional for now until further studies
-    prospect_name: Optional[str] = None
-    prospect_company: Optional[str] = None
-    prospect_role: Optional[str] = None
-    prospect_industry: Optional[str] = None
-    prospect_signal: Optional[str] = None
+    name: Optional[str] = None
+    company: Optional[str] = None
+    role: Optional[str] = None
+    industry: Optional[str] = None
+    signal: Optional[str] = None
 
 @dataclass
 class PromptContext():
@@ -62,11 +62,11 @@ class SalesContext(PromptContext):
             unique_selling_points="",
             sector="",
             prospect=ProspectInformation(
-                prospect_name="",
-                prospect_company="",
-                prospect_role="",
-                prospect_industry="",
-                prospect_signal=""
+                name="",
+                company="",
+                role="",
+                industry="",
+                signal=""
             )
         )
 
