@@ -1,6 +1,4 @@
 from pathlib import Path
-from typing import Dict
-from dataclasses import asdict
 from swarm.prompts.context import PromptContext
 
 class PromptManager:
@@ -22,18 +20,7 @@ class PromptManager:
             self.cache[agent_name] = template_content
             return self.cache[agent_name]
 
-    def flatten_dict(self, d: Dict, parent_key: str = '', seperator: str = '.') -> Dict:
-        items = []
-        for key, value in d.items():
-            new_key = f"{parent_key}{seperator}{key}" if parent_key else key
-            if isinstance(value, dict):
-                items.extend(self.flatten_dict(value, new_key, seperator=seperator).items())
-            else:
-                items.append((new_key, value))
-        return dict(items)
-
     def get_system_prompt(self, agent_name: str, context: PromptContext) -> str:
         template = self._load_template(agent_name)
-        template_variables = self.flatten_dict(asdict(context))
-        return template.format(**template_variables)
+        return template.format(**vars(context))
 

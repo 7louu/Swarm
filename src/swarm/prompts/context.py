@@ -4,7 +4,7 @@ from typing import Optional
 
 @dataclass
 class CommunicationStyle():
-    tone: str
+    tone: str = None
     rule: Optional[str] = None
     message_length: Optional[str] = None
     validation: Optional[str] = None
@@ -21,19 +21,19 @@ class ProspectInformation():
 
 @dataclass
 class PromptContext():
-    agent_name: str
+    agent_name: str = None
     current_date: Optional[datetime] = None #let's keep it Optional for now until agents need awareness of the current date
 
 @dataclass
 class SalesContext(PromptContext):
-    persona: str
-    company_name: str
-    communication_style: CommunicationStyle
-    platform: str
-    product_name: str
-    target_audience: str
-    unique_selling_points: str
-    sector: str
+    persona: str = None
+    company_name: str = None
+    communication_style: CommunicationStyle = None
+    platform: str = None
+    product_name: str = None
+    target_audience: str = None
+    unique_selling_points: str = None
+    sector: str = None
     prospect: Optional[ProspectInformation] = None
 
     @classmethod
