@@ -1,7 +1,8 @@
 from datetime import datetime
 from dataclasses import dataclass
-from typing import Optional, List
+from typing import Optional
 
+@dataclass
 class CommunicationStyle():
     tone: str
     rule: Optional[str] = None
@@ -9,6 +10,7 @@ class CommunicationStyle():
     validation: Optional[str] = None
     mirroring: Optional[str] = None
 
+@dataclass
 class ProspectInformation():
     #let's leave them optional for now until further studies
     prospect_name: Optional[str] = None
@@ -27,7 +29,7 @@ class SalesContext(PromptContext):
     persona: str
     company_name: str
     communication_style: CommunicationStyle
-    platform: List[str]
+    platform: str
     product_name: str
     target_audience: str
     unique_selling_points: str
@@ -35,8 +37,8 @@ class SalesContext(PromptContext):
     prospect: Optional[ProspectInformation] = None
 
     @classmethod
-    def from_defaults() -> 'SalesContext':
-        return SalesContext(
+    def from_defaults(cls) -> 'SalesContext':
+        return cls(
             agent_name="Eva Marchal",
             persona="Chief Operation Officer at Ask Innovation.",
             company_name="Ask Innovation",
@@ -47,12 +49,14 @@ class SalesContext(PromptContext):
                 validation="Use phrases like \"That's a tough spot to be in,\" \"I see exactly what you mean,\" or \"That makes total sense.\" to show empathy and understanding.",
                 mirroring="Adapt your communication style to match the prospect's tone and language."
             ),
-            platform=[
-                "LinkedIn",
-                "Email",
-                "WhatsApp",
-                "Chatwoot"
-            ],
+            platform=" ".join(
+                [
+                    "- Email\n",
+                    "- LinkedIn\n",
+                    "- WhatsApp\n",
+                    "- Chatwoot\n"
+                ]
+            ),
             product_name="",
             target_audience="",
             unique_selling_points="",
