@@ -1,4 +1,4 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class FineTuningConfig(BaseSettings):
     model_name: str
@@ -14,3 +14,5 @@ class FineTuningConfig(BaseSettings):
     batch_size: int = 4
     gradient_accumulation_steps: int = 4
     warmup_ratio: float = 0.03
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
