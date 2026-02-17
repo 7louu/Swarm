@@ -1,21 +1,24 @@
-import time
 from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.llm.quantization import factory_quantization_config, QuantizationType
 from swarm.utils.response import ModelResponse
 from swarm.utils.exceptions import ModelNotLoadedError, GenerationError, QuantizationError
+from swarm.finetuning.adapter_manager import AdapterManager
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from typing import Optional, Dict, Any
 import torch
 import logging
 import asyncio
+import time
 
 class LLMService():
-    def __init__(self, config: LLMIntegrationConfig):
+    def __init__(self, config: LLMIntegrationConfig, adapter_output_save_path: Optional[str] = None):
         self.config = config
         self.model = None
         self.tokenizer = None
         self.is_loaded: bool = False
         self.model_info: Optional[Dict[str, Any]] = None
+        self.adapter_manager: Optional[AdapterManager] = None
+        self.adapter_output_save_path: Optional[str] = adapter_output_save_path
 
     def load_model(self) -> None:
         quantization_config = factory_quantization_config(QuantizationType.INT4)
@@ -61,7 +64,13 @@ class LLMService():
         self.model_info = None
         torch.cuda.empty_cache()
 
-    def generate_response(self, message: str, chat_history: list = None, system_prompt: str = None) -> ModelResponse:
+    def generate_response(
+            self,
+            message: str,
+            chat_history: list = None,
+            system_prompt: str = None,
+            adapter_name: Optional[str] = None
+        ) -> ModelResponse:
 
         if not self.is_loaded:
             self.load_model()
@@ -85,15 +94,31 @@ class LLMService():
             add_generation_prompt=True
         )
 
-
         model_inputs = self.tokenizer(
             [text],
             return_tensors="pt"
         ).to(self.config.device)
 
+        if adapter_name:
+            if self.adapter_manager is None:
+                self.adapter_manager = AdapterManager(
+                    adapter_output_save_path=self.adapter_output_save_path,
+                    base_model=self.model
+                )
+            if self.adapter_manager.check_available_adapter(adapter_name):
+                self.adapter_manager.hot_swap_adapter(adapter_name)
+                logging.info(f"Loaded adapter {adapter_name} for generation.")
+                generation_model = self.adapter_manager.active_model
+
+            else:
+                logging.warning(f"Adapter {adapter_name} not found, proceeding without adapter.")
+                generation_model = self.model
+        else:
+            generation_model = self.model
+
         gen_start = time.time()
 
-        generated_ids = self.model.generate(
+        generated_ids = generation_model.generate(
             model_inputs.input_ids,
             max_new_tokens=self.config.max_new_tokens,
             max_length=self.config.max_length,
@@ -125,5 +150,5 @@ class LLMService():
             created_at=time.time()
         )
 
-    async def generate_async(self, message: str, chat_history: list = None, system_prompt: str = None) -> ModelResponse:
-        return await asyncio.to_thread(self.generate_response, message, chat_history, system_prompt)
+    async def generate_async(self, message: str, chat_history: list = None, system_prompt: str = None, adapter_name: Optional[str] = None) -> ModelResponse:
+        return await asyncio.to_thread(self.generate_response, message, chat_history, system_prompt, adapter_name)
