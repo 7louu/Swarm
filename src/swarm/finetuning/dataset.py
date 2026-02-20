@@ -38,7 +38,7 @@ class DatasetHandler():
 
     def load_dataset(self) -> Dataset:
         try:
-            with open(self.dataset_path, 'r') as f:
+            with open(self.dataset_path, 'r', encoding='utf-8') as f:
                 dataset = []
                 for line_number, line in enumerate(f, start=1):
                     entry = json.loads(line)
