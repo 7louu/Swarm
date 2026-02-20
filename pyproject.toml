@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "swarm"
 version = "0.1.0"
 description = "Multi-Agent Conversation AI Platform"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 dependencies = [
     "requests>=2.25.1",
     "python-dotenv>=1.2.0",
@@ -17,11 +17,8 @@ dependencies = [
     "pillow>=7.1.0",
     "protobuf>=3.20",
     "packaging>=16.8",
-    "torch==2.5.1",
-    "torchvision==0.20.1",
-    "torchaudio==2.5.1",
-    "bitsandbytes>=0.39.0",
-    "optimum==1.17.0",
+    "bitsandbytes>=0.43.0",
+    "optimum>=1.23.0",
     "transformers",
     "huggingface_hub[hf_xet]",
     "fastapi",
