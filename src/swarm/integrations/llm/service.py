@@ -79,14 +79,10 @@ class LLMService():
             raise ModelNotLoadedError("Model or tokenizer failed to load.")
 
         history = chat_history or []
-        messages = [
-            {
-                "role": "system",
-                "content": system_prompt
-            }
-        ] + history + [
-            {"role": "user", "content": message}
-        ]
+        messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages += history + [{"role": "user", "content": message}]
 
         text = self.tokenizer.apply_chat_template(
             messages,
