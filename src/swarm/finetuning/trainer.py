@@ -36,7 +36,8 @@ class Trainer():
                 learning_rate = self.finetuning_config.learning_rate,
                 warmup_steps = self.finetuning_config.warmup_steps,
                 eval_strategy="epoch",
-                gradient_checkpointing=True
+                gradient_checkpointing=True,
+                optim="adamw_8bit"
             )
 
             peft_model = get_peft_model(prepared_model, lora_config)
