@@ -3,7 +3,7 @@ from peft import PeftModel
 import os
 import logging
 class AdapterManager():
-    def __init__(self, adapter_output_save_path: str, base_model: PreTrainedModel, active_model: PeftModel | None = None):
+    def __init__(self, adapter_output_save_path: str, base_model: PreTrainedModel, active_model: PeftModel):
         self.base_model = base_model
         self.adapter_output_save_path = adapter_output_save_path
         self.active_model = None
@@ -26,7 +26,7 @@ class AdapterManager():
         return adapter_name in available_adapters
 
 
-    def load_adapter(self, adapter_name: str) -> PeftModel | None:
+    def load_adapter(self, adapter_name: str) -> PeftModel:
         if self.check_available_adapter(adapter_name):
             adapter_path = os.path.join(self.adapter_output_save_path, adapter_name)
             peft_model = PeftModel.from_pretrained(self.base_model, adapter_path)
