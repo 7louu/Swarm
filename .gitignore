@@ -27,6 +27,9 @@ wheels/
 .installed.cfg
 *.egg
 
+#Adapters
+adapters/
+
 # Testing
 .pytest_cache/
 .coverage
