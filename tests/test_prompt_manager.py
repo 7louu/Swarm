@@ -1,4 +1,3 @@
-# tests/test_prompt_manager.py
 import pytest
 from dataclasses import dataclass
 from typing import Optional
