@@ -8,7 +8,7 @@ def main():
         llm_config = LLMIntegrationConfig()
         finetuning_config = FineTuningConfig(
             model_name=llm_config.model_name,
-            adapter_version="v1",
+            adapter_version="v3",
             dataset_path="src/swarm/finetuning/datasets/sales",
         )
         trainer = Trainer(llm_config, finetuning_config)
