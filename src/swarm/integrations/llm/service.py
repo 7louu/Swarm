@@ -98,19 +98,6 @@ class LLMService():
         if adapter_name is None:
             generation_model = self.model
 
-        elif adapter_name is not None and self.adapter_manager is not None and adapter_name in self.adapter_manager.list_active_adapters():
-            logging.info(f"Adapter is not available, using base model for generation.")
-            generation_model = self.model
-
-        elif self.adapter_manager is not None and adapter_name in self.adapter_manager.list_active_adapters():
-            logging.info(f"Using active adapter {adapter_name} for generation.")
-            generation_model = self.adapter_manager.active_model
-
-        elif self.adapter_manager is not None and adapter_name not in self.adapter_manager.list_active_adapters():
-            logging.info(f"Adapter {adapter_name} is not active, hot swapping for generation.")
-            self.adapter_manager.hot_swap_adapter(adapter_name)
-            generation_model = self.adapter_manager.active_model
-
         elif self.adapter_manager is None:
             logging.info(f"No active model found, initializing Adapter Manager")
             self.adapter_manager = AdapterManager(
@@ -119,6 +106,20 @@ class LLMService():
             )
             self.adapter_manager.load_adapter(adapter_name)
             generation_model = self.adapter_manager.active_model
+
+        elif self.adapter_manager is not None and adapter_name not in self.adapter_manager.list_available_adapters():
+            logging.info(f"Adapter is not available, using base model for generation.")
+            generation_model = self.model
+
+        elif self.adapter_manager is not None and adapter_name in self.adapter_manager.list_active_adapters():
+            logging.info(f"Using active adapter {adapter_name} for generation.")
+            generation_model = self.adapter_manager.active_model
+
+        else :
+            logging.info(f"Adapter {adapter_name} is not active ... Hot-Swapping adapter for generation.")
+            self.adapter_manager.hot_swap_adapter(adapter_name)
+            generation_model = self.adapter_manager.active_model
+
 
 
         gen_start = time.time()
