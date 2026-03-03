@@ -3,10 +3,10 @@ from peft import PeftModel
 import os
 import logging
 class AdapterManager():
-    def __init__(self, adapter_output_save_path: str, base_model: PreTrainedModel, active_model: PeftModel):
+    def __init__(self, adapter_output_save_path: str, base_model: PreTrainedModel, active_model: PeftModel | None = None):
         self.base_model = base_model
         self.adapter_output_save_path = adapter_output_save_path
-        self.active_model = None
+        self.active_model = active_model
 
     def list_available_adapters(self) -> list[str]:
         if os.path.exists(self.adapter_output_save_path):
@@ -29,28 +29,41 @@ class AdapterManager():
     def load_adapter(self, adapter_name: str) -> PeftModel:
         if self.check_available_adapter(adapter_name):
             adapter_path = os.path.join(self.adapter_output_save_path, adapter_name)
-            peft_model = PeftModel.from_pretrained(self.base_model, adapter_path)
+            peft_model = PeftModel.from_pretrained(
+                self.base_model,
+                adapter_path,
+                adapter_name=adapter_name
+            )
             self.active_model = peft_model
             return peft_model
 
-        return None
+        raise FileNotFoundError(f"Adapter {adapter_name} not found in {self.adapter_output_save_path}. Available adapters: {self.list_available_adapters()}")
 
     def unload_adapter(self, adapter_name: str) -> None:
+        if self.active_model is None:
+            logging.warning("No active PeftModel, use load_adapter() first.")
+            return
         self.active_model.delete_adapter(adapter_name)
 
     def hot_swap_adapter(self, new_adapter_name: str) -> None:
-        if self.active_model.peft_config is not None and new_adapter_name in self.active_model.peft_config:
+        if self.active_model is None:
+            logging.warning("No active PeftModel, use load_adapter() first.")
+            return
+
+        loaded = self.list_loaded_adapters()
+        if new_adapter_name in loaded:
             self.active_model.set_adapter(new_adapter_name)
         else:
-            self.active_model.load_adapter(os.path.join(self.adapter_output_save_path, new_adapter_name), new_adapter_name)
+            adapter_path = os.path.join(self.adapter_output_save_path, new_adapter_name)
+            self.active_model.load_adapter(adapter_path, new_adapter_name)
             self.active_model.set_adapter(new_adapter_name)
 
     def list_loaded_adapters(self) -> list[str]:
-        if self.active_model.peft_config is not None:
+        if self.active_model is not None:
             return list(self.active_model.peft_config.keys())
         return []
 
     def list_active_adapters(self) -> list[str]:
-        if self.active_model.peft_config is not None:
-            return self.active_model.active_adapters()
+        if self.active_model is not None:
+            return self.active_model.active_adapters
         return []
