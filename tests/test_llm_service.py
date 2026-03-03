@@ -14,7 +14,10 @@ config = LLMIntegrationConfig()
 print(f"   Model: {config.model_name}")
 
 print("3. Creating service...")
-service = LLMService(config)
+service = LLMService(
+    config,
+    adapter_output_save_path="src/swarm/finetuning/adapters"
+)
 
 print("4. Loading model (this may take a minute)...")
 try:
@@ -26,7 +29,10 @@ except Exception as e:
 
 print("5. Generating response...")
 try:
-    response = service.generate_response("Hello, how are you?")
+    response = service.generate_response(
+        "Tell me about sales prospection in 150 words max.",
+        adapter_name="v3"
+    )
     print(f"   Response: {response.content}")
 except Exception as e:
     print(f"   ERROR generating: {e}")
