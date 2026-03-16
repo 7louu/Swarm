@@ -29,7 +29,12 @@ dependencies = [
     "pytest",
     "jsonschema",
     "peft==0.18.1",
-    "trl"
+    "trl",
+    "sqlmodel",
+    "asyncpg",
+    "alembic",
+    "arq",
+    "authlib"
 ]
 
 [tool.setuptools.packages.find]
