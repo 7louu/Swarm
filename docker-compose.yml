@@ -6,3 +6,57 @@ services:
       - "4040:4040"
     environment:
       - NGROK_AUTHTOKEN=${SWARM_NGROK_AUTH_TOKEN}
+
+  postgres:
+    image: postgres:latest
+    environment:
+      - POSTGRES_USER=${SWARM_POSTGRES_USER}
+      - POSTGRES_PASSWORD=${SWARM_POSTGRES_PASSWORD}
+      - POSTGRES_DB=${SWARM_POSTGRES_DB}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SWARM_POSTGRES_USER} -d ${SWARM_POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  redis:
+    image: redis:latest
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  n8n:
+    image: n8nio/n8n:latest
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:5678/healthz || exit 1"]
+      interval: 1m30s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  postgres_data:
+  redis_data:
+  n8n_data:
