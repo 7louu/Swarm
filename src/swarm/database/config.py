@@ -1,4 +1,4 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, field_validator
 from functools import lru_cache
 
@@ -8,6 +8,12 @@ class DatabaseConfig(BaseSettings):
     pool_size: int = 5
     max_overflow: int = 10
     echo_sql: bool = False
+
+    model_config = SettingsConfigDict(
+        extra="ignore",
+        env_file=".env",
+        env_file_encoding="utf-8"
+    )
 
     @field_validator("encryption_key")
     @classmethod
