@@ -1,10 +1,11 @@
-from sqlmodel import Field, SQLModel
+from sqlmodel import SQLModel, Field
+from sqlalchemy import text
 from enum import Enum
-from datetime import datetime
+from datetime import datetime, UTC
 from typing import Optional
 import uuid
 
-class EventType(Enum):
+class EventType(str, Enum):
     PRD = "product"
     CNT = "content"
     PPL = "people"
@@ -12,12 +13,12 @@ class EventType(Enum):
     EVT = "event"
     MLS = "milestone"
 
-class EventPriority(Enum):
+class EventPriority(str, Enum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
 
-class EventStatus(Enum):
+class EventStatus(str, Enum):
     PENDING = "pending"
     APPROVED = "approved"
     REJECTED = "rejected"
@@ -30,9 +31,18 @@ class CompanyEvent(SQLModel, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     type: EventType
     title: str
-    description: Optional[str]
-    source_url: Optional[str]
+    description: str
+    source_url: Optional[str] = None
     priority: EventPriority = EventPriority.MEDIUM
     status: EventStatus = EventStatus.PENDING
-    created_at: datetime
-    updated_at: datetime
+    created_at: datetime = Field(
+        sa_column_kwargs = {
+            "server_default": text("NOW()")
+        }
+    )
+    updated_at: datetime = Field(
+        sa_column_kwargs = {
+            "server_default": text("NOW()"),
+            "onupdate": lambda: datetime.now(UTC)
+        }
+    )

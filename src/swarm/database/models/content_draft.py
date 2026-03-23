@@ -1,21 +1,23 @@
-from sqlmodel import Field, SQLModel
+from sqlmodel import SQLModel, Field
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy import column
+from sqlalchemy import Column, text
 from enum import Enum
-from datetime import datetime
+from datetime import datetime, UTC
 from typing import Optional
 import uuid
 
-class ContentPlatform(Enum):
+class ContentPlatform(str, Enum):
     TWTR = "twitter"
     LNKD = "linkedin"
     FB = "facebook"
     IG = "instagram"
     REDT = "reddit"
 
-class ContentStatus(Enum):
+class ContentStatus(str, Enum):
     DRAFT = "draft"
-    SCHEDULED = "scheduled"
+    PENDING = "pending_approval"
+    APPROVED = "approved"
+    REJECTED = "rejected"
     POSTED = "posted"
     FAILED = "failed"
 
@@ -26,24 +28,31 @@ class ContentDraft(SQLModel, table=True):
     platform: ContentPlatform
     content: str
     hashtags: list[str] = Field(
-        default_factory=list,
-        sa_column=column(
+        sa_column=Column(
             JSONB,
-            default=[]
+            default=list
         )
     )
-    status: ContentStatus
-    rejection_reason: Optional[str]
-    platform_post_id: Optional[str]
-    platform_post_url: Optional[str]
-    created_at: datetime
-    updated_at: datetime
-    approved_at: datetime
-    posted_at: datetime
-    metadata: dict = Field(
-        default_factory=dict,
-        sa_column=column(
+    status: ContentStatus = ContentStatus.DRAFT
+    rejection_reason: Optional[str] = None
+    platform_post_id: Optional[str] = None
+    platform_post_url: Optional[str] = None
+    created_at: datetime = Field(
+        sa_column_kwargs = {
+            "server_default": text("NOW()")
+        }
+    )
+    updated_at: datetime = Field(
+        sa_column_kwargs = {
+            "server_default": text("NOW()"),
+            "onupdate": lambda: datetime.now(UTC)
+        }
+    )
+    approved_at: Optional[datetime] = None
+    posted_at: Optional[datetime] = None
+    generation_metadata: dict = Field(
+        sa_column=Column(
             JSONB,
-            default={}
+            default=dict
         )
     )
