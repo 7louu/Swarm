@@ -33,7 +33,7 @@ services:
       - redis_data:/data
 
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a ${SWARM_REDIS_PASSWORD} ping"]
       interval: 10s
       timeout: 5s
       retries: 5
