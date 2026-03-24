@@ -76,3 +76,7 @@ dump.rdb
 *.pem
 *.key
 secrets/
+
+# Alembic
+alembic/
+alembic.ini

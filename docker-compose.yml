@@ -8,7 +8,7 @@ services:
       - NGROK_AUTHTOKEN=${SWARM_NGROK_AUTH_TOKEN}
 
   postgres:
-    image: postgres:latest
+    image: postgres:16
     environment:
       - POSTGRES_USER=${SWARM_POSTGRES_USER}
       - POSTGRES_PASSWORD=${SWARM_POSTGRES_PASSWORD}
@@ -26,14 +26,14 @@ services:
 
   redis:
     image: redis:latest
-    command: redis-server --appendonly yes
+    command: redis-server --appendonly yes --requirepass ${SWARM_REDIS_PASSWORD}
     ports:
       - "6379:6379"
     volumes:
       - redis_data:/data
 
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a ${SWARM_REDIS_PASSWORD} ping"]
       interval: 10s
       timeout: 5s
       retries: 5
