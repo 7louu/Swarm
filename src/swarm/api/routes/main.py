@@ -11,10 +11,22 @@ from swarm.integrations.llm.service import LLMService
 from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.prompts.prompt_manager import PromptManager
 from swarm.prompts.context import SalesContext
+from swarm.database.session import engine
+from arq.connections import RedisSettings, create_pool
+from swarm.database.config import get_config
 import os
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    db_engine = engine
+    config = get_config()
+    app.state.redis_pool = await create_pool(
+        RedisSettings(
+            host=config.redis_host,
+            port=config.redis_port,
+            password=config.redis_password
+        )
+    )
     app.state.chatwoot_client = ChatwootClient(
         base_url=os.getenv("SWARM_CHATWOOT_BASE_URL"),
         api_key=os.getenv("SWARM_CHATWOOT_API_KEY"),
@@ -33,6 +45,8 @@ async def lifespan(app: FastAPI):
     )
     yield
     await app.state.chatwoot_client.close()
+    await db_engine.dispose()
+    await app.state.redis_pool.aclose()
 
 app = FastAPI(
     title="Swarm API",
