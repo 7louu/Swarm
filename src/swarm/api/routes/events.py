@@ -4,6 +4,7 @@ from swarm.api.models.events import CreateEvent, EventResponse, UpdateEvent
 from swarm.api.services.dependencies import get_session
 from swarm.database.models.company_event import CompanyEvent, EventPriority, EventStatus
 from sqlalchemy import select, update
+from datetime import datetime, UTC
 from typing import Optional
 import uuid
 import logging
@@ -47,8 +48,8 @@ async def get_events(
     session: AsyncSession = Depends(get_session),
     status: Optional[EventStatus] = None,
     priority: Optional[EventPriority] = None,
-    page_size = 10,
-    current_page = 1
+    page_size: int = 10,
+    current_page: int = 1
 ) -> list[EventResponse]:
     offset_value = (current_page - 1) * page_size
     if status and priority:
@@ -89,21 +90,18 @@ async def get_event_by_id(event_id: uuid.UUID, session: AsyncSession = Depends(g
     )
 
 @router.patch("/events/{event_id}")
-async def update_event(event_id: uuid.UUID, event: UpdateEvent, session: AsyncSession = Depends(get_session)) -> EventResponse:
+async def update_event(event_id: uuid.UUID, event_update: UpdateEvent, session: AsyncSession = Depends(get_session)) -> EventResponse:
     statement = await session.execute(select(CompanyEvent).where(CompanyEvent.id == event_id))
     db_event = statement.scalars().first()
     if not db_event:
         raise HTTPException(status_code=404, detail="Event with the specified ID not found")
 
-    await session.execute(update(CompanyEvent).where(CompanyEvent.id == event_id)
-                                        .values(
-                                            title=event.title,
-                                            description=event.description,
-                                            source_url=event.source_url,
-                                            priority=event.priority,
-                                            status=event.status
-                                        )
-    )
+    update_data = event_update.model_dump(exclude_unset=True)
+
+    for key, value in update_data.items():
+        setattr(db_event, key, value)
+
+    await session.execute(update(CompanyEvent).where(CompanyEvent.id == event_id).values(**update_data))
     await session.commit()
     await session.refresh(db_event)
 
@@ -126,5 +124,8 @@ async def delete_event(event_id: uuid.UUID, session: AsyncSession = Depends(get_
     if not db_event:
         raise HTTPException(status_code=404, detail="Event with the specified ID not found")
 
-    await session.delete(db_event)
+    await session.execute(update(CompanyEvent).where(CompanyEvent.id == event_id).values(
+        status=EventStatus.DELETED,
+        deleted_at=datetime.now(UTC)
+    ))
     await session.commit()
