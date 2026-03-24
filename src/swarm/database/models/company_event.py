@@ -25,6 +25,7 @@ class EventStatus(str, Enum):
     IN_PROGRESS = "in_progress"
     POSTED = "posted"
     FAILED = "failed"
+    DELETED = "deleted"
 
 class CompanyEvent(SQLModel, table=True):
     __tablename__= "company_event"
@@ -44,5 +45,10 @@ class CompanyEvent(SQLModel, table=True):
         sa_column_kwargs = {
             "server_default": text("NOW()"),
             "onupdate": lambda: datetime.now(UTC)
+        }
+    )
+    deleted_at: Optional[datetime] = Field(
+        sa_column_kwargs = {
+            "nullable": True
         }
     )
