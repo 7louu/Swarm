@@ -1,7 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from swarm.database.models.company_event import CompanyEvent, EventStatus
 from swarm.database.models.content_draft import ContentPlatform
-from swarm.utils.exceptions import EventNotFoundError, GenerationError
+from swarm.utils.exceptions import EventAlreadyProcessingError, EventNotFoundError
 from arq.connections import ArqRedis
 from sqlalchemy import select
 import uuid
@@ -18,10 +18,10 @@ class ContentGenerationService:
         event = statement.scalars().first()
 
         if event is None or event.status == EventStatus.DELETED:
-            raise EventNotFoundError("Event ID is required for content generation.")
+            raise EventNotFoundError("Event not found or has been deleted.")
 
         if event.status in [EventStatus.IN_PROGRESS, EventStatus.POSTED]:
-            raise GenerationError(f"Content generation is already {event.status.value} for this event.")
+            raise EventAlreadyProcessingError(f"Content generation is already {event.status.value} for this event.")
 
         event.status = EventStatus.IN_PROGRESS
         await self.db_session.commit()
