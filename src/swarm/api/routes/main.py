@@ -5,7 +5,7 @@ load_dotenv()
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
-from swarm.api.routes import chatwoot_webhook, events, content, drafts
+from swarm.api.routes import chatwoot_webhook, events, content, drafts, publish
 from swarm.api.services.conversation import ChatwootClient, ConversationService
 from swarm.integrations.llm.service import LLMService
 from swarm.integrations.llm.config import LLMIntegrationConfig
@@ -76,3 +76,4 @@ app.include_router(chatwoot_webhook.router, prefix="/api", tags=["Chatwoot Webho
 app.include_router(events.router, prefix="/api", tags=["Events"])
 app.include_router(content.router, prefix="/api", tags=["Content"])
 app.include_router(drafts.router, prefix="/api", tags=["Drafts"])
+app.include_router(publish.router, prefix="/api", tags=["Publish"])
