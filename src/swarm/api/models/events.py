@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from datetime import datetime
 from typing import Optional
 import uuid
@@ -21,6 +21,7 @@ class EventResponse(BaseModel):
     status: EventStatus
     created_at: datetime
     updated_at: datetime
+    model_config = ConfigDict(from_attributes=True)
 
 class UpdateEvent(BaseModel):
     title: Optional[str] = None
