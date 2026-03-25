@@ -17,6 +17,7 @@ class ContentStatus(str, Enum):
     DRAFT = "draft"
     PENDING = "pending_approval"
     APPROVED = "approved"
+    IN_PROGRESS = "in_progress"
     REJECTED = "rejected"
     POSTED = "posted"
     FAILED = "failed"
