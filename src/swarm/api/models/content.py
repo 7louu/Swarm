@@ -1,7 +1,7 @@
 from pydantic import BaseModel, ConfigDict
 from typing import Optional
 from datetime import datetime
-from swarm.database.models.content_draft import ContentPlatform
+from swarm.database.models.content_draft import ContentPlatform, ContentStatus
 import uuid
 
 
@@ -23,7 +23,7 @@ class ContentDraftResponse(BaseModel):
     platform: ContentPlatform
     content: str
     hashtags: list[str]
-    status: str
+    status: ContentStatus
     rejection_reason: Optional[str] = None
     platform_post_id: Optional[str] = None
     platform_post_url: Optional[str] = None
