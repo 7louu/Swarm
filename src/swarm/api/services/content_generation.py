@@ -28,8 +28,7 @@ class ContentGenerationService:
 
         job = await self.redis_pool.enqueue_job(
             "content_generation",
-            str(event_id),
-            platform.value
+            str(event_id)
         )
         return job.job_id
 
