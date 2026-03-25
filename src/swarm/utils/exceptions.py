@@ -13,3 +13,11 @@ class GenerationError(Exception):
 class QuantizationError(Exception):
     """An error occurred during model quantization. Invalid quantization type or incompatible model."""
     pass
+
+class EventNotFoundError(Exception):
+    """Raised when a requested event is not found in the database."""
+    pass
+
+class EventAlreadyExistsError(Exception):
+    """Raised when trying to create an event that already exists in the database."""
+    pass
