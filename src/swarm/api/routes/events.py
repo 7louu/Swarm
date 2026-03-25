@@ -31,17 +31,7 @@ async def create_event(event: CreateEvent, session: AsyncSession = Depends(get_s
     await session.commit()
     await session.refresh(db_event)
 
-    return EventResponse(
-        id=db_event.id,
-        type=db_event.type,
-        title=db_event.title,
-        description=db_event.description,
-        source_url=db_event.source_url,
-        priority=db_event.priority,
-        status=db_event.status,
-        created_at=db_event.created_at,
-        updated_at=db_event.updated_at
-    )
+    return EventResponse.model_validate(db_event)
 
 @router.get("/events")
 async def get_events(
@@ -52,46 +42,30 @@ async def get_events(
     current_page: int = 1
 ) -> list[EventResponse]:
     offset_value = (current_page - 1) * page_size
-    if status and priority:
-        statement = await session.execute(select(CompanyEvent).where((CompanyEvent.status == status) & (CompanyEvent.priority == priority)).order_by(CompanyEvent.created_at).offset(offset_value).limit(page_size))
-    else:
-        statement = await session.execute(select(CompanyEvent).order_by(CompanyEvent.created_at).offset(offset_value).limit(page_size))
+    query = select(CompanyEvent).where(CompanyEvent.status != EventStatus.DELETED)
+    if status :
+        query = query.where(CompanyEvent.status == status)
+    if priority:
+        query = query.where(CompanyEvent.priority == priority)
+
+    query = query.order_by(CompanyEvent.created_at).offset(offset_value).limit(page_size)
+    statement = await session.execute(query)
     events = statement.scalars().all()
 
-    return [EventResponse(
-        id=event.id,
-        type=event.type,
-        title=event.title,
-        description=event.description,
-        source_url=event.source_url,
-        priority=event.priority,
-        status=event.status,
-        created_at=event.created_at,
-        updated_at=event.updated_at
-    ) for event in events]
+    return [EventResponse.model_validate(event) for event in events]
 
 @router.get("/events/{event_id}")
 async def get_event_by_id(event_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> EventResponse:
-    statement = await session.execute(select(CompanyEvent).where(CompanyEvent.id == event_id))
+    statement = await session.execute(select(CompanyEvent).where(CompanyEvent.id == event_id).where(CompanyEvent.status != EventStatus.DELETED))
     event = statement.scalars().first()
     if not event:
         raise HTTPException(status_code=404, detail="Event with the specified ID not found")
 
-    return EventResponse(
-        id=event.id,
-        type=event.type,
-        title=event.title,
-        description=event.description,
-        source_url=event.source_url,
-        priority=event.priority,
-        status=event.status,
-        created_at=event.created_at,
-        updated_at=event.updated_at
-    )
+    return EventResponse.model_validate(event)
 
 @router.patch("/events/{event_id}")
 async def update_event(event_id: uuid.UUID, event_update: UpdateEvent, session: AsyncSession = Depends(get_session)) -> EventResponse:
-    statement = await session.execute(select(CompanyEvent).where(CompanyEvent.id == event_id))
+    statement = await session.execute(select(CompanyEvent).where(CompanyEvent.id == event_id).where(CompanyEvent.status != EventStatus.DELETED))
     db_event = statement.scalars().first()
     if not db_event:
         raise HTTPException(status_code=404, detail="Event with the specified ID not found")
@@ -101,25 +75,14 @@ async def update_event(event_id: uuid.UUID, event_update: UpdateEvent, session: 
     for key, value in update_data.items():
         setattr(db_event, key, value)
 
-    await session.execute(update(CompanyEvent).where(CompanyEvent.id == event_id).values(**update_data))
     await session.commit()
     await session.refresh(db_event)
 
-    return EventResponse(
-        id=db_event.id,
-        type=db_event.type,
-        title=db_event.title,
-        description=db_event.description,
-        source_url=db_event.source_url,
-        priority=db_event.priority,
-        status=db_event.status,
-        created_at=db_event.created_at,
-        updated_at=db_event.updated_at
-    )
+    return EventResponse.model_validate(db_event)
 
-@router.delete("/events/{event_id}")
+@router.delete("/events/{event_id}", status_code=204)
 async def delete_event(event_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> None:
-    statement = await session.execute(select(CompanyEvent).where(CompanyEvent.id == event_id))
+    statement = await session.execute(select(CompanyEvent).where(CompanyEvent.id == event_id).where(CompanyEvent.status != EventStatus.DELETED))
     db_event = statement.scalars().first()
     if not db_event:
         raise HTTPException(status_code=404, detail="Event with the specified ID not found")
