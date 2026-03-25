@@ -1,0 +1,25 @@
+from pydantic import BaseModel, ConfigDict
+from swarm.database.models.content_draft import ContentPlatform, ContentStatus
+from typing import Optional
+from datetime import datetime
+import uuid
+
+class ContentDraftResponse(BaseModel):
+    id: uuid.UUID
+    event_id: uuid.UUID
+    platform: ContentPlatform
+    content: str
+    hashtags: list[str]
+    status: ContentStatus
+    rejection_reason: Optional[str] = None
+    platform_post_id: Optional[str] = None
+    platform_post_url: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+    approved_at: Optional[datetime] = None
+    posted_at: Optional[datetime] = None
+    generation_metadata: dict
+    model_config = ConfigDict(from_attributes=True)
+
+class RejectDraftRequest(BaseModel):
+    rejection_reason: str
