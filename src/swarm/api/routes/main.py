@@ -1,14 +1,17 @@
 from dotenv import load_dotenv
 
+
 load_dotenv()
 
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
-from swarm.api.routes import chatwoot_webhook, events, content, drafts, publish
+from swarm.api.routes import chatwoot_webhook, events, content, drafts, publish, linkedin
 from swarm.api.services.conversation import ChatwootClient, ConversationService
 from swarm.integrations.llm.service import LLMService
 from swarm.integrations.llm.config import LLMIntegrationConfig
+from swarm.integrations.linkedin.client import LinkedinClient
+from swarm.integrations.linkedin.config import get_linkedin_config
 from swarm.prompts.prompt_manager import PromptManager
 from swarm.prompts.context import SalesContext
 from swarm.database.session import engine
@@ -26,6 +29,12 @@ async def lifespan(app: FastAPI):
             port=config.redis_port,
             password=config.redis_password
         )
+    )
+    linkedin_config = get_linkedin_config()
+    app.state.linkedin_client = LinkedinClient(
+        linkedin_config.client_id,
+        linkedin_config.client_secret,
+        linkedin_config.redirect_uri
     )
     app.state.chatwoot_client = ChatwootClient(
         base_url=os.getenv("SWARM_CHATWOOT_BASE_URL"),
@@ -45,6 +54,7 @@ async def lifespan(app: FastAPI):
     )
     yield
     await app.state.chatwoot_client.close()
+    await app.state.linkedin_client.close()
     await db_engine.dispose()
     await app.state.redis_pool.aclose()
 
@@ -77,3 +87,4 @@ app.include_router(events.router, prefix="/api", tags=["Events"])
 app.include_router(content.router, prefix="/api", tags=["Content"])
 app.include_router(drafts.router, prefix="/api", tags=["Drafts"])
 app.include_router(publish.router, prefix="/api", tags=["Publish"])
+app.include_router(linkedin.router, prefix="/api", tags=["LinkedIn"])
