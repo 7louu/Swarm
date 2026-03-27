@@ -35,7 +35,8 @@ dependencies = [
     "asyncpg",
     "alembic",
     "arq",
-    "authlib"
+    "authlib",
+    "PyJWT"
 ]
 
 [tool.setuptools.packages.find]
