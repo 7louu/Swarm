@@ -34,7 +34,7 @@ class LinkedinCredential(SQLModel, table=True):
         )
     )
     token_expires_at: datetime
-    linkedin_user_id: str
+    linkedin_user_id: str = Field(unique=True)
     linkedin_username: str
     is_active: bool = True
     created_at: datetime = Field(
