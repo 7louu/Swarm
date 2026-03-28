@@ -5,10 +5,25 @@ from swarm.api.models.drafts import ContentDraftResponse, RejectDraftRequest
 from swarm.api.services.dependencies import get_session
 from swarm.database.models.content_draft import ContentDraft, ContentStatus
 from datetime import datetime, UTC
+from typing import Optional
 import uuid
 import logging
 
 router = APIRouter()
+
+@router.get("/content/drafts")
+async def get_all_content_drafts(session: AsyncSession = Depends(get_session), status: Optional[ContentStatus] = None) -> list[ContentDraftResponse]:
+    query = select(ContentDraft)
+    if status:
+        query = query.where(ContentDraft.status == status)
+
+    statement = await session.execute(query)
+    drafts = statement.scalars().all()
+    if not drafts:
+        logging.debug(f"No content drafts found with status: {status}")
+        return []
+
+    return [ContentDraftResponse.model_validate(draft) for draft in drafts]
 
 @router.get("/content/drafts/{event_id}")
 async def get_content_draft(event_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> list[ContentDraftResponse]:
