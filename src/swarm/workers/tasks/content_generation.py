@@ -75,4 +75,13 @@ async def content_generation(ctx, event_id) -> ContentDraft:
         ))
         await session.commit()
 
+        openclaw_client = ctx.get("openclaw_client")
+        if openclaw_client:
+            await openclaw_client.send_draft_for_approval(
+                draft_id=str(content_draft.id),
+                content=content_draft.content,
+                hashtags=content_draft.hashtags,
+                platform=content_draft.platform.value
+            )
+
         return content_draft

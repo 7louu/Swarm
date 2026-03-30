@@ -12,6 +12,8 @@ from swarm.integrations.llm.service import LLMService
 from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.linkedin.config import get_linkedin_config
+from swarm.integrations.openclaw.client import OpenClawClient
+from swarm.integrations.openclaw.config import get_openclaw_config
 from swarm.prompts.prompt_manager import PromptManager
 from swarm.prompts.context import SalesContext
 from swarm.database.session import engine
@@ -36,6 +38,12 @@ async def lifespan(app: FastAPI):
         linkedin_config.client_secret,
         linkedin_config.redirect_uri
     )
+    openclaw_config = get_openclaw_config()
+    app.state.openclaw_client = OpenClawClient(
+        webhook_url=openclaw_config.webhook_url,
+        webhook_token=openclaw_config.webhook_token,
+        telegram_chat_id=openclaw_config.telegram_chat_id
+    )
     app.state.chatwoot_client = ChatwootClient(
         base_url=os.getenv("SWARM_CHATWOOT_BASE_URL"),
         api_key=os.getenv("SWARM_CHATWOOT_API_KEY"),
@@ -55,6 +63,7 @@ async def lifespan(app: FastAPI):
     yield
     await app.state.chatwoot_client.close()
     await app.state.linkedin_client.close()
+    await app.state.openclaw_client.close()
     await db_engine.dispose()
     await app.state.redis_pool.aclose()
 
