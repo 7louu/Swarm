@@ -6,8 +6,8 @@ from swarm.integrations.llm.service import LLMService
 from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.linkedin.config import get_linkedin_config
-from swarm.integrations.openclaw.client import OpenClawClient
-from swarm.integrations.openclaw.config import get_openclaw_config
+from swarm.integrations.telegram.client import TelegramClient
+from swarm.integrations.telegram.config import get_telegram_config
 from swarm.database.session import session_factory, engine
 from swarm.prompts.prompt_manager import PromptManager
 async def on_startup(ctx):
@@ -21,18 +21,17 @@ async def on_startup(ctx):
             client_secret=linkedin_config.client_secret,
             redirect_uri=linkedin_config.redirect_uri
         )
-        openclaw_config = get_openclaw_config()
-        ctx["openclaw_client"] = OpenClawClient(
-            webhook_url=openclaw_config.webhook_url,
-            webhook_token=openclaw_config.webhook_token,
-            telegram_chat_id=openclaw_config.telegram_chat_id
+        telegram_config = get_telegram_config()
+        ctx["telegram_client"] = TelegramClient(
+            bot_token=telegram_config.bot_token,
+            chat_id=telegram_config.chat_id
         )
 
 
 async def on_shutdown(ctx):
     ctx["llm_service"].unload_model()
     await ctx["linkedin_client"].close()
-    await ctx["openclaw_client"].close()
+    await ctx["telegram_client"].close()
     await ctx["db_engine"].dispose()
 
 class WorkerSettings():
