@@ -44,7 +44,7 @@ class CompanyEvent(SQLModel, table=True):
     updated_at: datetime = Field(
         sa_column_kwargs = {
             "server_default": text("NOW()"),
-            "onupdate": lambda: datetime.now(UTC)
+            "onupdate": lambda: datetime.now(UTC).replace(tzinfo=None)
         }
     )
     deleted_at: Optional[datetime] = Field(

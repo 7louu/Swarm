@@ -49,7 +49,7 @@ async def approve_content_draft(draft_id: uuid.UUID, session: AsyncSession = Dep
         raise HTTPException(status_code=400, detail="Only content drafts in pending status can be approved")
 
     draft.status = ContentStatus.APPROVED
-    draft.approved_at = datetime.now(UTC)
+    draft.approved_at = datetime.now(UTC).replace(tzinfo=None)
     await session.commit()
     await session.refresh(draft)
 

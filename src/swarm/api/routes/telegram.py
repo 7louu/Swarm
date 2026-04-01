@@ -113,7 +113,7 @@ async def _on_approve(
         return f"Draft already {draft.status.value}"
 
     draft.status = ContentStatus.APPROVED
-    draft.approved_at = datetime.now(UTC)
+    draft.approved_at = datetime.now(UTC).replace(tzinfo=None)
     await session.commit()
 
     await telegram_client.edit_message_text(

@@ -23,14 +23,14 @@ async def linkedin_publishing(ctx, draft_id) -> None:
             logging.error(f"No active LinkedIn credentials found for publishing draft {draft_id}")
             return None
 
-        if credential.token_expires_at and credential.token_expires_at < datetime.now(UTC):
+        if credential.token_expires_at and credential.token_expires_at < datetime.now(UTC).replace(tzinfo=None):
             response = await linkedin_client.refresh_access_token(credential.refresh_token)
             if response:
                 credential.access_token = response["access_token"]
                 await session.execute(update(LinkedinCredential).where(LinkedinCredential.id == credential.id).values(
                     access_token=response["access_token"],
                     refresh_token=response.get("refresh_token", credential.refresh_token),
-                    token_expires_at=datetime.now(UTC) + timedelta(seconds=response["expires_in"])
+                    token_expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=response["expires_in"])
                 ))
                 await session.commit()
             else:
@@ -57,7 +57,7 @@ async def linkedin_publishing(ctx, draft_id) -> None:
 
         await session.execute(update(ContentDraft).where(ContentDraft.id == content_draft.id).values(
             status=ContentStatus.POSTED,
-            posted_at=datetime.now(UTC),
+            posted_at=datetime.now(UTC).replace(tzinfo=None),
             platform_post_id=publish_response.get("id")
 
         ))

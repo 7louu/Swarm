@@ -47,7 +47,7 @@ async def linkedin_callback(code: str, state: str, request: Request, session: As
     statement = pg_insert(LinkedinCredential).values(
         access_token=token_response["access_token"],
         refresh_token=token_response.get("refresh_token"),
-        token_expires_at=datetime.now(UTC) + timedelta(seconds=token_response["expires_in"]),
+        token_expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=token_response["expires_in"]),
         linkedin_user_id=user_id,
         linkedin_username=user_name
     ).on_conflict_do_update(
@@ -55,7 +55,7 @@ async def linkedin_callback(code: str, state: str, request: Request, session: As
         set_={
             "access_token": token_response["access_token"],
             "refresh_token": token_response.get("refresh_token"),
-            "token_expires_at": datetime.now(UTC) + timedelta(seconds=token_response["expires_in"]),
+            "token_expires_at": datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=token_response["expires_in"]),
             "linkedin_username": user_name
         }
     )

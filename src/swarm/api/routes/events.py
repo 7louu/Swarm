@@ -89,6 +89,6 @@ async def delete_event(event_id: uuid.UUID, session: AsyncSession = Depends(get_
 
     await session.execute(update(CompanyEvent).where(CompanyEvent.id == event_id).values(
         status=EventStatus.DELETED,
-        deleted_at=datetime.now(UTC)
+        deleted_at=datetime.now(UTC).replace(tzinfo=None)
     ))
     await session.commit()
