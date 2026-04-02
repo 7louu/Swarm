@@ -32,7 +32,8 @@ class LLMService():
             self.config.model_name,
             quantization_config=quantization_config,
             device_map="cuda:0",
-            dtype=torch.float16
+            dtype=torch.float16,
+            low_cpu_mem_usage=True
         )
 
         tokenizer = AutoTokenizer.from_pretrained(

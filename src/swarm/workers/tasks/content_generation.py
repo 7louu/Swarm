@@ -35,7 +35,7 @@ async def content_generation(ctx, event_id) -> ContentDraft:
             )
 
         except Exception as e:
-            logging.error(f"LLM failed to generate content for event {event_id}, resetting event status to pending")
+            logging.error(f"LLM failed to generate content for event {event_id}, resetting event status to pending: {e}", exc_info=True)
             await session.execute(update(CompanyEvent).where(CompanyEvent.id == uuid.UUID(event_id)).values(
             status=EventStatus.PENDING
             ))
