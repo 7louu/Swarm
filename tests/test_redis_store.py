@@ -1,5 +1,6 @@
 import json
 import pytest
+import pytest_asyncio
 import fakeredis.aioredis
 
 from swarm.memory.config import RedisStoreConfig
@@ -20,7 +21,7 @@ def config():
     )
 
 
-@pytest.fixture
+@pytest_asyncio.fixture
 async def redis_store(config):
     store = RedisStore(config)
     store._redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
