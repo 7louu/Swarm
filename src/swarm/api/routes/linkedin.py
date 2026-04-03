@@ -12,23 +12,23 @@ router = APIRouter()
 
 @router.get("/linkedin/auth")
 async def get_linkedin_auth_url(request: Request) -> str:
-    redis_pool = request.app.state.redis_pool
+    redis_store = request.app.state.redis_store
     state = secrets.token_urlsafe(16)
-    await redis_pool.set(f"linkedin_state:{state}", "1", ex=300)
+    await redis_store.set_auth_state(state, "1", ttl=300)
     linkedin_client = request.app.state.linkedin_client
 
     return linkedin_client.get_auth_url(state)
 
 @router.get("/linkedin/callback")
 async def linkedin_callback(code: str, state: str, request: Request, session: AsyncSession = Depends(get_session)) -> dict:
-    redis_pool = request.app.state.redis_pool
-    stored_state = await redis_pool.get(f"linkedin_state:{state}")
+    redis_store = request.app.state.redis_store
+    stored_state = await redis_store.get_auth_state(state)
 
     if not stored_state:
-        logging.warning(f"Invalid LinkedIn OAuth state: {state}")
+        logging.warning(f"Invalid LinkedIn OAuth state")
         raise HTTPException(status_code=400, detail="Invalid state parameter")
 
-    await redis_pool.delete(f"linkedin_state:{state}")
+    await redis_store.delete_auth_state(state)
     linkedin_client = request.app.state.linkedin_client
     token_response = await linkedin_client.exchange_code_for_token(code)
 
