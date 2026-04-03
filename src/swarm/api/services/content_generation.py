@@ -20,7 +20,7 @@ class ContentGenerationService:
         if event is None or event.status == EventStatus.DELETED:
             raise EventNotFoundError("Event not found or has been deleted.")
 
-        if event.status in [EventStatus.IN_PROGRESS, EventStatus.POSTED]:
+        if event.status in [EventStatus.IN_PROGRESS, EventStatus.COMPLETED]:
             raise EventAlreadyProcessingError(f"Content generation is already {event.status.value} for this event.")
 
         event.status = EventStatus.IN_PROGRESS

@@ -20,11 +20,8 @@ class EventPriority(str, Enum):
 
 class EventStatus(str, Enum):
     PENDING = "pending"
-    APPROVED = "approved"
-    REJECTED = "rejected"
     IN_PROGRESS = "in_progress"
-    POSTED = "posted"
-    FAILED = "failed"
+    COMPLETED = "completed"
     DELETED = "deleted"
 
 class CompanyEvent(SQLModel, table=True):

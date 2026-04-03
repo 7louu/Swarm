@@ -71,7 +71,7 @@ async def content_generation(ctx, event_id) -> ContentDraft:
 
         session.add(content_draft)
         await session.execute(update(CompanyEvent).where(CompanyEvent.id == uuid.UUID(event_id)).values(
-            status=EventStatus.APPROVED
+            status=EventStatus.COMPLETED
         ))
         await session.commit()
 
