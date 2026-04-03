@@ -1,8 +1,11 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field
 
-class AdapterPathEnv(BaseSettings):
-    adapter_path: str = Field(validation_alias="ADAPTER_OUTPUT_SAVE_PATH")
+class FineTuningConfig(BaseSettings):
+    model_name: str
+    adapter_version: str
+    adapter_output_save_path: str = Field(validation_alias="ADAPTER_OUTPUT_SAVE_PATH")
+    dataset_path: str
 
     model_config = SettingsConfigDict(
         extra="ignore",
@@ -10,11 +13,6 @@ class AdapterPathEnv(BaseSettings):
         env_file_encoding="utf-8"
     )
 
-class FineTuningConfig(BaseSettings):
-    model_name: str
-    adapter_version: str
-    adapter_output_save_path: str = AdapterPathEnv().adapter_path
-    dataset_path: str
     lora_rank: int = 8
     lora_alpha: int = 16
     lora_dropout: float = 0.05

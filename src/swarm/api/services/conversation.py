@@ -1,4 +1,4 @@
-from swarm.api.services.chatwoot_client import ChatwootClient
+from swarm.integrations.chatwoot.client import ChatwootClient
 from swarm.integrations.llm.service import LLMService
 import logging
 

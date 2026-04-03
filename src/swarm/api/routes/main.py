@@ -1,25 +1,21 @@
-from dotenv import load_dotenv
-
-
-load_dotenv()
-
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
 from fastapi.middleware.cors import CORSMiddleware
 from swarm.api.routes import chatwoot_webhook, events, content, drafts, publish, linkedin, telegram
-from swarm.api.services.conversation import ChatwootClient, ConversationService
+from swarm.api.services.conversation import ConversationService
 from swarm.integrations.llm.service import LLMService
 from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.linkedin.config import get_linkedin_config
 from swarm.integrations.telegram.client import TelegramClient
 from swarm.integrations.telegram.config import get_telegram_config
+from swarm.integrations.chatwoot.client import ChatwootClient
+from swarm.integrations.chatwoot.config import get_chatwoot_config
 from swarm.prompts.prompt_manager import PromptManager
 from swarm.prompts.context import SalesContext
 from swarm.database.session import engine
 from arq.connections import RedisSettings, create_pool
 from swarm.database.config import get_config
-import os
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -47,10 +43,11 @@ async def lifespan(app: FastAPI):
         webhook_url=f"{telegram_config.webhook_url}/api/telegram/webhook",
         secret_token=telegram_config.webhook_secret
     )
+    chatwoot_config = get_chatwoot_config()
     app.state.chatwoot_client = ChatwootClient(
-        base_url=os.getenv("SWARM_CHATWOOT_BASE_URL"),
-        api_key=os.getenv("SWARM_CHATWOOT_API_KEY"),
-        account_id=int(os.getenv("SWARM_CHATWOOT_ACCOUNT_ID"))
+        base_url=chatwoot_config.base_url,
+        api_key=chatwoot_config.api_key,
+        account_id=chatwoot_config.account_id
     )
     app.state.prompt_manager = PromptManager(templates_dir="src/swarm/prompts")
     app.state.system_prompt = app.state.prompt_manager.get_system_prompt(
