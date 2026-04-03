@@ -34,7 +34,7 @@ class LinkedinCredential(SQLModel, table=True):
         )
     )
     token_expires_at: datetime
-    linkedin_user_id: str
+    linkedin_user_id: str = Field(unique=True)
     linkedin_username: str
     is_active: bool = True
     created_at: datetime = Field(
@@ -45,6 +45,6 @@ class LinkedinCredential(SQLModel, table=True):
     updated_at: datetime = Field(
         sa_column_kwargs = {
             "server_default": text("NOW()"),
-            "onupdate": lambda: datetime.now(UTC)
+            "onupdate": lambda: datetime.now(UTC).replace(tzinfo=None)
         }
     )
