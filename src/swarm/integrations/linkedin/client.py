@@ -38,7 +38,8 @@ class LinkedinClient:
                     "redirect_uri": self.redirect_uri,
                     "client_id": self.client_id,
                     "client_secret": self.client_secret
-                }
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"}
             )
             response.raise_for_status()
             return response.json()
@@ -57,7 +58,8 @@ class LinkedinClient:
                     "refresh_token": refresh_token,
                     "client_id": self.client_id,
                     "client_secret": self.client_secret
-                }
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"}
             )
             response.raise_for_status()
             return response.json()
