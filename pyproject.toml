@@ -38,7 +38,8 @@ dependencies = [
     "authlib",
     "PyJWT",
     "pytest-asyncio",
-    "redis[hiredis]"
+    "redis[hiredis]",
+    "fakeredis"
 ]
 
 [tool.setuptools.packages.find]
