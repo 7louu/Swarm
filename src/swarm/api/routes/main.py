@@ -16,6 +16,8 @@ from swarm.prompts.context import SalesContext
 from swarm.database.session import engine
 from arq.connections import RedisSettings, create_pool
 from swarm.database.config import get_config
+from swarm.memory import RedisStore
+from swarm.memory.config import get_redis_store_config
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -28,6 +30,9 @@ async def lifespan(app: FastAPI):
             password=config.redis_password
         )
     )
+    redis_store = RedisStore(get_redis_store_config())
+    await redis_store.connect()
+    app.state.redis_store = redis_store
     linkedin_config = get_linkedin_config()
     app.state.linkedin_client = LinkedinClient(
         linkedin_config.client_id,
@@ -66,6 +71,7 @@ async def lifespan(app: FastAPI):
     await app.state.telegram_client.close()
     await db_engine.dispose()
     await app.state.redis_pool.aclose()
+    await app.state.redis_store.close()
 
 app = FastAPI(
     title="Swarm API",
