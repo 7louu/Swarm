@@ -4,13 +4,19 @@ import redis.asyncio as aioredis
 import json
 import logging
 
-JsonSerializable = Union[dict | list | str | int | float | bool | None]
+JsonSerializable = Union[dict, list, str, int, float, bool, None]
 
 class RedisStore:
 
     def __init__(self, config: RedisStoreConfig):
         self._config = config
         self._redis: Optional[aioredis.Redis] = None
+
+    @property
+    def _conn(self) -> aioredis.Redis:
+        if self._redis is None:
+            raise RuntimeError("RedisStore is not connected. Call connect() first.")
+        return self._redis
 
     async def connect(self) -> None:
         self._redis = aioredis.Redis(
@@ -29,72 +35,76 @@ class RedisStore:
             logging.info("RedisStore connection closed")
 
     async def ping(self) -> bool:
-        return await self._redis.ping()
+        return await self._conn.ping()
 
     def _key(self, *parts: str) -> str:
         return ":".join((self._config.key_prefix, *parts))
 
     async def get_messages(self, conversation_id: str) -> list[dict]:
-        raw = await self._redis.lrange(self._key("conv", conversation_id, "messages"), 0, -1)
+        raw = await self._conn.lrange(self._key("conv", conversation_id, "messages"), 0, -1)
         return [json.loads(item) for item in raw]
 
     async def add_message(self, conversation_id: str, message: dict) -> None:
         key = self._key("conv", conversation_id, "messages")
-        await self._redis.rpush(key, json.dumps(message))
-        await self._redis.ltrim(key, -self._config.max_messages, -1)
-        await self._redis.expire(key, self._config.conversation_ttl)
+        async with self._conn.pipeline(transaction=True) as pipe:
+            pipe.rpush(key, json.dumps(message))
+            pipe.ltrim(key, -self._config.max_messages, -1)
+            pipe.expire(key, self._config.conversation_ttl)
+            await pipe.execute()
 
     async def get_current_agent(self, conversation_id: str) -> Optional[str]:
-        return await self._redis.get(self._key("conv", conversation_id, "current_agent"))
+        return await self._conn.get(self._key("conv", conversation_id, "current_agent"))
 
     async def set_current_agent(self, conversation_id: str, agent_name: str) -> None:
         key = self._key("conv", conversation_id, "current_agent")
-        await self._redis.set(key, agent_name, ex=self._config.conversation_ttl)
+        await self._conn.set(key, agent_name, ex=self._config.conversation_ttl)
 
     async def get_user_info(self, conversation_id: str) -> Optional[dict]:
-        raw = await self._redis.get(self._key("conv", conversation_id, "user_info"))
+        raw = await self._conn.get(self._key("conv", conversation_id, "user_info"))
         return json.loads(raw) if raw else None
 
     async def set_user_info(self, conversation_id: str, info: dict) -> None:
         key = self._key("conv", conversation_id, "user_info")
-        await self._redis.set(key, json.dumps(info), ex=self._config.conversation_ttl)
+        await self._conn.set(key, json.dumps(info), ex=self._config.conversation_ttl)
 
     async def get_transfer_history(self, conversation_id: str) -> list[dict]:
-        raw = await self._redis.lrange(self._key("conv", conversation_id, "transfers"), 0, -1)
+        raw = await self._conn.lrange(self._key("conv", conversation_id, "transfers"), 0, -1)
         return [json.loads(item) for item in raw]
 
     async def add_transfer(self, conversation_id: str, transfer: dict) -> None:
         key = self._key("conv", conversation_id, "transfers")
-        await self._redis.rpush(key, json.dumps(transfer))
-        await self._redis.expire(key, self._config.conversation_ttl)
+        async with self._conn.pipeline(transaction=True) as pipe:
+            pipe.rpush(key, json.dumps(transfer))
+            pipe.expire(key, self._config.conversation_ttl)
+            await pipe.execute()
 
     async def get_session(self, session_id: str) -> Optional[dict]:
-        raw = await self._redis.get(self._key("session", session_id))
+        raw = await self._conn.get(self._key("session", session_id))
         return json.loads(raw) if raw else None
 
     async def create_session(self, session_id: str, data: dict) -> None:
         key = self._key("session", session_id)
-        await self._redis.set(key, json.dumps(data), ex=self._config.session_ttl)
+        await self._conn.set(key, json.dumps(data), ex=self._config.session_ttl)
 
     async def delete_session(self, session_id: str) -> None:
-        await self._redis.delete(self._key("session", session_id))
+        await self._conn.delete(self._key("session", session_id))
 
     async def get_auth_state(self, state_key: str) -> Optional[str]:
-        return await self._redis.get(self._key("session", "auth", state_key))
+        return await self._conn.get(self._key("session", "auth", state_key))
 
     async def set_auth_state(self, state_key: str, value: str, ttl: Optional[int] = None) -> None:
         key = self._key("session", "auth", state_key)
-        await self._redis.set(key, value, ex=ttl or self._config.session_ttl)
+        await self._conn.set(key, value, ex=ttl or self._config.session_ttl)
 
     async def delete_auth_state(self, state_key: str) -> None:
-        await self._redis.delete(self._key("session", "auth", state_key))
+        await self._conn.delete(self._key("session", "auth", state_key))
 
     async def get_cached(self, key: str) -> Optional[JsonSerializable]:
-        raw = await self._redis.get(self._key("cache", key))
+        raw = await self._conn.get(self._key("cache", key))
         return json.loads(raw) if raw else None
 
     async def set_cached(self, key: str, value: JsonSerializable, ttl: Optional[int] = None) -> None:
-        await self._redis.set(
+        await self._conn.set(
             self._key("cache", key),
             json.dumps(value),
             ex=ttl or self._config.cache_ttl,
