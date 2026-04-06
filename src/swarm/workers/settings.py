@@ -8,10 +8,15 @@ from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.linkedin.config import get_linkedin_config
 from swarm.integrations.telegram.client import TelegramClient
 from swarm.integrations.telegram.config import get_telegram_config
+from swarm.integrations.qdrant.client import QdrantService
+from swarm.integrations.qdrant.config import get_qdrant_config
+from swarm.integrations.qdrant.ingestion import DocumentIngester
 from swarm.database.session import session_factory, engine
 from swarm.prompts.prompt_manager import PromptManager
+from swarm.knowledge import KnowledgeLoader
 from swarm.memory import RedisStore
 from swarm.memory.config import get_redis_store_config
+import logging
 
 async def on_startup(ctx):
     ctx["db_session"] = session_factory
@@ -33,12 +38,32 @@ async def on_startup(ctx):
     await redis_store.connect()
     ctx["redis_store"] = redis_store
 
+    knowledge_loader = KnowledgeLoader(knowledge_dir="src/swarm/knowledge")
+    ctx["knowledge_loader"] = knowledge_loader
+
+    for domain in knowledge_loader.list_domains():
+        cached = await redis_store.get_knowledge(domain)
+        if cached is None:
+            content = knowledge_loader.load_domain(domain)
+            await redis_store.set_knowledge(domain, content)
+            logging.info("Cached knowledge for domain '%s' in Redis", domain)
+        else:
+            logging.info("Knowledge for domain '%s' already cached in Redis", domain)
+
+    qdrant_config = get_qdrant_config()
+    qdrant_service = QdrantService(qdrant_config)
+    ctx["qdrant_service"] = qdrant_service
+
+    ingester = DocumentIngester(qdrant_service, knowledge_loader)
+    ingester.ingest_all()
+
 
 async def on_shutdown(ctx):
     ctx["llm_service"].unload_model()
     await ctx["linkedin_client"].close()
     await ctx["telegram_client"].close()
     await ctx["redis_store"].close()
+    ctx["qdrant_service"].close()
     await ctx["db_engine"].dispose()
 
 class WorkerSettings():
