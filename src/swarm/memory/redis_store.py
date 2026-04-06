@@ -109,3 +109,17 @@ class RedisStore:
             json.dumps(value),
             ex=ttl or self._config.cache_ttl,
         )
+
+    async def get_knowledge(self, domain: str) -> Optional[str]:
+        raw = await self._conn.get(self._key("knowledge", domain))
+        return raw if raw else None
+
+    async def set_knowledge(self, domain: str, content: str, ttl: Optional[int] = None) -> None:
+        await self._conn.set(
+            self._key("knowledge", domain),
+            content,
+            ex=ttl or self._config.knowledge_ttl,
+        )
+
+    async def invalidate_knowledge(self, domain: str) -> None:
+        await self._conn.delete(self._key("knowledge", domain))

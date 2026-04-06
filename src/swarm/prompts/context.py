@@ -23,6 +23,7 @@ class ProspectInformation():
 class PromptContext():
     agent_name: str = None
     current_date: Optional[datetime] = None #let's keep it Optional for now until agents need awareness of the current date
+    knowledge_base: str = ""
 
 @dataclass
 class SalesContext(PromptContext):
