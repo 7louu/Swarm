@@ -24,6 +24,10 @@ class KnowledgeLoader:
             f.name for f in domain_path.iterdir() if f.suffix == ".md"
         ])
 
+    def get_document_paths(self, domain: str) -> list[Path]:
+        domain_path = self._domain_path(domain)
+        return sorted(domain_path.glob("*.md"))
+
     def load_domain(self, domain: str) -> str:
         domain_path = self._domain_path(domain)
         doc_files = sorted(domain_path.glob("*.md"))

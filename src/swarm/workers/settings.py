@@ -16,6 +16,7 @@ from swarm.prompts.prompt_manager import PromptManager
 from swarm.knowledge import KnowledgeLoader
 from swarm.memory import RedisStore
 from swarm.memory.config import get_redis_store_config
+import asyncio
 import logging
 
 async def on_startup(ctx):
@@ -55,7 +56,7 @@ async def on_startup(ctx):
     ctx["qdrant_service"] = qdrant_service
 
     ingester = DocumentIngester(qdrant_service, knowledge_loader)
-    ingester.ingest_all()
+    await asyncio.to_thread(ingester.ingest_all)
 
 
 async def on_shutdown(ctx):

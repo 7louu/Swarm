@@ -58,7 +58,7 @@ class DocumentIngester:
 
     def ingest_domain(self, domain: str) -> int:
         self._qdrant.ensure_collection(domain)
-        doc_files = sorted(self._loader._domain_path(domain).glob("*.md"))
+        doc_files = self._loader.get_document_paths(domain)
 
         all_chunks: list[DocumentChunk] = []
         for doc_file in doc_files:

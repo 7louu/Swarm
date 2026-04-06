@@ -9,8 +9,6 @@ class QdrantConfig(BaseSettings):
     grpc_port: int = Field(validation_alias="SWARM_QDRANT_GRPC_PORT", default=6334)
     collection_prefix: str = "swarm_knowledge"
     embedding_model: str = "BAAI/bge-small-en-v1.5"
-    chunk_size: int = 512
-    chunk_overlap: int = 50
 
     model_config = SettingsConfigDict(
         extra="ignore",
@@ -31,20 +29,6 @@ class QdrantConfig(BaseSettings):
         if not value.strip():
             raise ValueError("Collection prefix cannot be empty.")
         return value.strip()
-
-    @field_validator("chunk_size")
-    @classmethod
-    def validate_chunk_size(cls, value: int) -> int:
-        if value < 64:
-            raise ValueError("Chunk size must be at least 64.")
-        return value
-
-    @field_validator("chunk_overlap")
-    @classmethod
-    def validate_chunk_overlap(cls, value: int) -> int:
-        if value < 0:
-            raise ValueError("Chunk overlap cannot be negative.")
-        return value
 
     def collection_name(self, domain: str) -> str:
         return f"{self.collection_prefix}_{domain}"
