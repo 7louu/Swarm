@@ -40,8 +40,22 @@ dependencies = [
     "pytest-asyncio",
     "redis[hiredis]",
     "fakeredis",
-    "qdrant-client[fastembed]"
+    "qdrant-client[fastembed]",
+    "typer[all]",
+    "ruff"
 ]
+
+[project.scripts]
+swarm = "swarm.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+
+[tool.ruff.format]
+quote-style = "double"
