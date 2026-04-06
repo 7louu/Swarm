@@ -39,7 +39,8 @@ dependencies = [
     "PyJWT",
     "pytest-asyncio",
     "redis[hiredis]",
-    "fakeredis"
+    "fakeredis",
+    "qdrant-client[fastembed]"
 ]
 
 [tool.setuptools.packages.find]
