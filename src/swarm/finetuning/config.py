@@ -8,7 +8,7 @@ class FineTuningConfig(BaseSettings):
     adapter_output_save_path: str = Field(validation_alias="ADAPTER_OUTPUT_SAVE_PATH")
     dataset_path: str
 
-    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 
     lora_rank: int = 8
     lora_alpha: int = 16

@@ -11,7 +11,7 @@ class QdrantConfig(BaseSettings):
     collection_prefix: str = "swarm_knowledge"
     embedding_model: str = "BAAI/bge-small-en-v1.5"
 
-    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 
     @field_validator("port", "grpc_port")
     @classmethod

@@ -22,4 +22,4 @@ class OpenRouterConfig(BaseSettings):
     openrouter_base_url: str = Field(validation_alias="SWARM_OPENROUTER_BASE_URL")
     openrouter_timeout: int = 30
 
-    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)

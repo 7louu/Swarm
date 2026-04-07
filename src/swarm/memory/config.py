@@ -16,7 +16,7 @@ class RedisStoreConfig(BaseSettings):
     knowledge_ttl: int = 86400
     max_messages: int = 50
 
-    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 
     @field_validator("redis_port")
     @classmethod

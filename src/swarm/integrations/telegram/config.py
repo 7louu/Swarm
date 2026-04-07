@@ -10,7 +10,7 @@ class TelegramConfig(BaseSettings):
     webhook_secret: str = Field(validation_alias="SWARM_TELEGRAM_WEBHOOK_SECRET")
     webhook_url: str = Field(validation_alias="SWARM_TELEGRAM_WEBHOOK_URL")
 
-    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 
     @field_validator("bot_token")
     @classmethod

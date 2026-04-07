@@ -14,7 +14,7 @@ class DatabaseConfig(BaseSettings):
     max_overflow: int = 10
     echo_sql: bool = False
 
-    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 
     @field_validator("encryption_key")
     @classmethod

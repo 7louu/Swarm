@@ -9,7 +9,7 @@ class LinkedinConfig(BaseSettings):
     client_secret: str = Field(validation_alias="SWARM_LINKEDIN_CLIENT_SECRET")
     redirect_uri: str = Field(validation_alias="SWARM_LINKEDIN_REDIRECT_URI")
 
-    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 
     @field_validator("client_secret")
     @classmethod

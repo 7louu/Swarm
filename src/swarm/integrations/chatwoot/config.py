@@ -9,7 +9,7 @@ class ChatwootConfig(BaseSettings):
     api_key: str = Field(validation_alias="SWARM_CHATWOOT_API_KEY")
     account_id: int = Field(validation_alias="SWARM_CHATWOOT_ACCOUNT_ID")
 
-    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 
     @field_validator("base_url")
     @classmethod
