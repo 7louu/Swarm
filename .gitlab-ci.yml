@@ -18,6 +18,8 @@ workflow:
 lint:
   stage: lint
   image: python:3.10
+  tags:
+    - docker
   script:
     - pip install ruff
     - ruff check src/ tests/
@@ -26,6 +28,8 @@ lint:
 test:
   stage: test
   image: python:3.10
+  tags:
+    - docker
   script:
     - pip install -e .
     - pytest -m "not gpu" tests/
