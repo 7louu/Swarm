@@ -80,3 +80,9 @@ secrets/
 # Alembic
 alembic/
 alembic.ini
+
+# Ruff
+.ruff_cache/
+
+# Plan Docs
+PLAN.md
