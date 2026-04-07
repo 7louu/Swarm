@@ -399,6 +399,102 @@ class TestFactoryQuantizationConfig:
         result = factory_quantization_config(QuantizationType.INT8)
         assert result is bnb_8bit_config
 
+
+# ============================================================
+# Tool Calling Tests (mocked, no GPU)
+# ============================================================
+
+
+class TestParseToolCalls:
+    def test_single_tool_call(self):
+        raw = '<tool_call>\n{"name": "get_weather", "arguments": {"city": "Paris"}}\n</tool_call>'
+        content, tool_calls = LLMService._parse_tool_calls(raw)
+        assert content == ""
+        assert len(tool_calls) == 1
+        assert tool_calls[0]["name"] == "get_weather"
+        assert tool_calls[0]["args"] == {"city": "Paris"}
+        assert isinstance(tool_calls[0]["id"], str)
+
+    def test_multiple_tool_calls(self):
+        raw = (
+            '<tool_call>\n{"name": "get_weather", "arguments": {"city": "Paris"}}\n</tool_call>'
+            '<tool_call>\n{"name": "get_time", "arguments": {"timezone": "UTC"}}\n</tool_call>'
+        )
+        content, tool_calls = LLMService._parse_tool_calls(raw)
+        assert content == ""
+        assert len(tool_calls) == 2
+        assert tool_calls[0]["name"] == "get_weather"
+        assert tool_calls[1]["name"] == "get_time"
+
+    def test_no_tool_calls_returns_original_content(self):
+        raw = "The weather in Paris is sunny today."
+        content, tool_calls = LLMService._parse_tool_calls(raw)
+        assert content == raw
+        assert tool_calls == []
+
+    def test_mixed_content_and_tool_calls(self):
+        raw = (
+            "Let me check that for you.\n"
+            '<tool_call>\n{"name": "get_weather", "arguments": {"city": "Paris"}}\n</tool_call>\n'
+            "I will get back to you."
+        )
+        content, tool_calls = LLMService._parse_tool_calls(raw)
+        assert "Let me check that for you." in content
+        assert "I will get back to you." in content
+        assert "<tool_call>" not in content
+        assert len(tool_calls) == 1
+
+    def test_malformed_json_is_skipped(self):
+        raw = "<tool_call>\n{not valid json}\n</tool_call>"
+        content, tool_calls = LLMService._parse_tool_calls(raw)
+        assert tool_calls == []
+        assert content == ""
+
+    def test_missing_name_key_is_skipped(self):
+        raw = '<tool_call>\n{"function": "get_weather", "arguments": {}}\n</tool_call>'
+        content, tool_calls = LLMService._parse_tool_calls(raw)
+        assert tool_calls == []
+
+    def test_missing_arguments_defaults_to_empty_dict(self):
+        raw = '<tool_call>\n{"name": "list_items"}\n</tool_call>'
+        content, tool_calls = LLMService._parse_tool_calls(raw)
+        assert len(tool_calls) == 1
+        assert tool_calls[0]["args"] == {}
+
+    def test_each_tool_call_gets_unique_id(self):
+        raw = (
+            '<tool_call>\n{"name": "a", "arguments": {}}\n</tool_call>'
+            '<tool_call>\n{"name": "b", "arguments": {}}\n</tool_call>'
+        )
+        _, tool_calls = LLMService._parse_tool_calls(raw)
+        assert tool_calls[0]["id"] != tool_calls[1]["id"]
+
+
+class TestToolsForwarding:
+    def test_tools_passed_to_apply_chat_template(self, mock_service):
+        tools = [{"type": "function", "function": {"name": "get_weather"}}]
+        mock_service.generate_response("Hello", tools=tools)
+        call_kwargs = mock_service.tokenizer.apply_chat_template.call_args[1]
+        assert call_kwargs["tools"] == tools
+
+    def test_no_tools_omits_tools_kwarg(self, mock_service):
+        mock_service.generate_response("Hello")
+        call_kwargs = mock_service.tokenizer.apply_chat_template.call_args[1]
+        assert "tools" not in call_kwargs
+
+    def test_response_with_tool_calls_sets_finish_reason(self, mock_service):
+        mock_service.tokenizer.batch_decode.return_value = [
+            '<tool_call>\n{"name": "get_weather", "arguments": {"city": "Paris"}}\n</tool_call>'
+        ]
+        response = mock_service.generate_response("What is the weather?")
+        assert response.finish_reason == "tool_calls"
+        assert len(response.tool_calls) == 1
+
+    def test_response_without_tool_calls_keeps_stop(self, mock_service):
+        response = mock_service.generate_response("Hello")
+        assert response.finish_reason == "stop"
+        assert response.tool_calls == []
+
     def test_none_returns_none(self):
         result = factory_quantization_config(QuantizationType.NONE)
         assert result is None

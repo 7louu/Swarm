@@ -1,3 +1,4 @@
+import json
 from typing import Any, List, Optional, Tuple
 
 from langchain_core.callbacks import (
@@ -36,15 +37,18 @@ class LocalQwenChatModel(BaseChatModel):
         **kwargs: Any,
     ) -> ChatResult:
         user_message, chat_history, system_prompt = self._parse_messages(messages)
+        tools = kwargs.get("tools")
 
         response = self.llm_service.generate_response(
             message=user_message,
             chat_history=chat_history,
             system_prompt=system_prompt,
             adapter_name=self.adapter_name,
+            tools=tools,
         )
 
-        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=response.content))])
+        ai_message = AIMessage(content=response.content, tool_calls=response.tool_calls)
+        return ChatResult(generations=[ChatGeneration(message=ai_message)])
 
     async def _agenerate(
         self,
@@ -54,15 +58,18 @@ class LocalQwenChatModel(BaseChatModel):
         **kwargs: Any,
     ) -> ChatResult:
         user_message, chat_history, system_prompt = self._parse_messages(messages)
+        tools = kwargs.get("tools")
 
         response = await self.llm_service.generate_async(
             message=user_message,
             chat_history=chat_history,
             system_prompt=system_prompt,
             adapter_name=self.adapter_name,
+            tools=tools,
         )
 
-        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=response.content))])
+        ai_message = AIMessage(content=response.content, tool_calls=response.tool_calls)
+        return ChatResult(generations=[ChatGeneration(message=ai_message)])
 
     @staticmethod
     def _parse_messages(
@@ -80,9 +87,22 @@ class LocalQwenChatModel(BaseChatModel):
                     chat_history.append({"role": "user", "content": user_message})
                 user_message = msg.content
             elif isinstance(msg, AIMessage):
-                chat_history.append({"role": "assistant", "content": msg.content})
+                entry = {"role": "assistant", "content": msg.content}
+                if msg.tool_calls:
+                    entry["tool_calls"] = [
+                        {
+                            "id": tc["id"],
+                            "type": "function",
+                            "function": {
+                                "name": tc["name"],
+                                "arguments": json.dumps(tc["args"]),
+                            },
+                        }
+                        for tc in msg.tool_calls
+                    ]
+                chat_history.append(entry)
             elif isinstance(msg, ToolMessage):
-                chat_history.append({"role": "tool", "content": msg.content})
+                chat_history.append({"role": "tool", "content": msg.content, "tool_call_id": msg.tool_call_id})
 
         if not user_message:
             raise ValueError("Messages must contain at least one HumanMessage.")
