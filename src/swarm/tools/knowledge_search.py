@@ -1,8 +1,10 @@
-from swarm.integrations.qdrant.client import QdrantService, SearchResult
-from swarm.tools.response import ToolResponse
-from swarm.tools.base import SwarmBaseTool
-from pydantic import BaseModel, Field, ConfigDict
 from typing import Optional, Type
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from swarm.integrations.qdrant.client import QdrantService, SearchResult
+from swarm.tools.base import SwarmBaseTool
+from swarm.tools.response import ToolResponse
 
 
 class KnowledgeSearchInput(BaseModel):

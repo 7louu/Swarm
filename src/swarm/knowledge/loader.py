@@ -1,28 +1,23 @@
-from pathlib import Path
 import logging
+from pathlib import Path
 
 DOCUMENT_SEPARATOR = "\n\n---\n\n"
 
 
 class KnowledgeLoader:
-
     def __init__(self, knowledge_dir: str):
         self._base_path = Path(knowledge_dir)
         if not self._base_path.is_dir():
             raise FileNotFoundError(f"Knowledge directory not found: {self._base_path}")
 
     def list_domains(self) -> list[str]:
-        return sorted([
-            entry.name
-            for entry in self._base_path.iterdir()
-            if entry.is_dir() and not entry.name.startswith("_")
-        ])
+        return sorted(
+            [entry.name for entry in self._base_path.iterdir() if entry.is_dir() and not entry.name.startswith("_")]
+        )
 
     def list_documents(self, domain: str) -> list[str]:
         domain_path = self._domain_path(domain)
-        return sorted([
-            f.name for f in domain_path.iterdir() if f.suffix == ".md"
-        ])
+        return sorted([f.name for f in domain_path.iterdir() if f.suffix == ".md"])
 
     def get_document_paths(self, domain: str) -> list[Path]:
         domain_path = self._domain_path(domain)
@@ -45,7 +40,9 @@ class KnowledgeLoader:
         assembled = DOCUMENT_SEPARATOR.join(sections)
         logging.info(
             "Loaded %d documents for domain '%s' (%d chars)",
-            len(sections), domain, len(assembled),
+            len(sections),
+            domain,
+            len(assembled),
         )
         return assembled
 

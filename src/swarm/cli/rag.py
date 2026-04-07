@@ -1,12 +1,15 @@
+import logging
+from typing import Optional
+
+import typer
+
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.integrations.qdrant.config import get_qdrant_config
 from swarm.integrations.qdrant.ingestion import DocumentIngester
 from swarm.knowledge.loader import KnowledgeLoader
-from typing import Optional
-import logging
-import typer
 
 app = typer.Typer(no_args_is_help=True)
+
 
 @app.command()
 def ingest(

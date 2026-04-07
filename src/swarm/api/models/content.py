@@ -1,8 +1,10 @@
-from pydantic import BaseModel, ConfigDict
-from typing import Optional
-from datetime import datetime
-from swarm.database.models.content_draft import ContentPlatform, ContentStatus
 import uuid
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict
+
+from swarm.database.models.content_draft import ContentPlatform, ContentStatus
 
 
 class ContentRequest(BaseModel):
@@ -15,6 +17,7 @@ class ContentResponse(BaseModel):
     job_id: str
     event_id: uuid.UUID
     status: str
+
 
 # What we retrieve from the database when fetching content drafts for an event
 class ContentDraftResponse(BaseModel):

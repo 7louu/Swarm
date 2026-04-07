@@ -1,8 +1,10 @@
-from typing import Optional
 import subprocess
+from typing import Optional
+
 import typer
 
 app = typer.Typer(no_args_is_help=True)
+
 
 @app.command()
 def up(

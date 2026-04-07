@@ -1,17 +1,31 @@
-from swarm.integrations.llm.config import LLMIntegrationConfig
-from swarm.integrations.llm.quantization import factory_quantization_config, QuantizationType
-from swarm.utils.response import ModelResponse
-from swarm.utils.exceptions import ModelNotLoadedError, GenerationError, QuantizationError
-from swarm.finetuning.adapter_manager import AdapterManager
-from transformers import AutoModelForCausalLM, AutoTokenizer
-from typing import Optional, Dict, Any
-import torch
-import logging
 import asyncio
+import logging
 import time
+from typing import Any, Dict, Optional
 
-class LLMService():
-    def __init__(self, config: LLMIntegrationConfig, adapter_output_save_path: Optional[str] = None):
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+from swarm.finetuning.adapter_manager import AdapterManager
+from swarm.integrations.llm.config import LLMIntegrationConfig
+from swarm.integrations.llm.quantization import (
+    QuantizationType,
+    factory_quantization_config,
+)
+from swarm.utils.exceptions import (
+    GenerationError,
+    ModelNotLoadedError,
+    QuantizationError,
+)
+from swarm.utils.response import ModelResponse
+
+
+class LLMService:
+    def __init__(
+        self,
+        config: LLMIntegrationConfig,
+        adapter_output_save_path: Optional[str] = None,
+    ):
         self.config = config
         self.model = None
         self.tokenizer = None
@@ -33,12 +47,10 @@ class LLMService():
             quantization_config=quantization_config,
             device_map="cuda:0",
             dtype=torch.float16,
-            low_cpu_mem_usage=True
+            low_cpu_mem_usage=True,
         )
 
-        tokenizer = AutoTokenizer.from_pretrained(
-            self.config.model_name
-        )
+        tokenizer = AutoTokenizer.from_pretrained(self.config.model_name)
 
         self.model = model
         self.tokenizer = tokenizer
@@ -46,13 +58,13 @@ class LLMService():
         self.model_info = {
             "model_name": self.config.model_name,
             "quantization": quantization_config.__dict__ if quantization_config else None,
-            "device": self.config.device
+            "device": self.config.device,
         }
 
         logging.info(f"  - CUDA available: {torch.cuda.is_available()}")
         if torch.cuda.is_available():
-            logging.info(f"  - VRAM Allocated: {torch.cuda.memory_allocated(0) / (1024 ** 3):.2f} GB")
-            logging.info(f"  - VRAM Cached: {torch.cuda.memory_reserved(0) / (1024 ** 3):.2f} GB")
+            logging.info(f"  - VRAM Allocated: {torch.cuda.memory_allocated(0) / (1024**3):.2f} GB")
+            logging.info(f"  - VRAM Cached: {torch.cuda.memory_reserved(0) / (1024**3):.2f} GB")
 
     def unload_model(self) -> None:
         if self.model:
@@ -66,12 +78,12 @@ class LLMService():
         torch.cuda.empty_cache()
 
     def generate_response(
-            self,
-            message: str,
-            chat_history: list = None,
-            system_prompt: str = None,
-            adapter_name: Optional[str] = None
-        ) -> ModelResponse:
+        self,
+        message: str,
+        chat_history: list = None,
+        system_prompt: str = None,
+        adapter_name: Optional[str] = None,
+    ) -> ModelResponse:
 
         if not self.is_loaded:
             self.load_model()
@@ -85,43 +97,34 @@ class LLMService():
             messages.append({"role": "system", "content": system_prompt})
         messages += history + [{"role": "user", "content": message}]
 
-        text = self.tokenizer.apply_chat_template(
-            messages,
-            tokenize=False,
-            add_generation_prompt=True
-        )
+        text = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
 
-        model_inputs = self.tokenizer(
-            [text],
-            return_tensors="pt"
-        ).to(self.config.device)
+        model_inputs = self.tokenizer([text], return_tensors="pt").to(self.config.device)
 
         if adapter_name is None:
             generation_model = self.model
 
         elif self.adapter_manager is None:
-            logging.info(f"No active model found, initializing Adapter Manager")
+            logging.info("No active model found, initializing Adapter Manager")
             self.adapter_manager = AdapterManager(
                 adapter_output_save_path=self.adapter_output_save_path,
-                base_model=self.model
+                base_model=self.model,
             )
             self.adapter_manager.load_adapter(adapter_name)
             generation_model = self.adapter_manager.active_model
 
         elif self.adapter_manager is not None and adapter_name not in self.adapter_manager.list_available_adapters():
-            logging.info(f"Adapter is not available, using base model for generation.")
+            logging.info("Adapter is not available, using base model for generation.")
             generation_model = self.model
 
         elif self.adapter_manager is not None and adapter_name in self.adapter_manager.list_active_adapters():
             logging.info(f"Using active adapter {adapter_name} for generation.")
             generation_model = self.adapter_manager.active_model
 
-        else :
+        else:
             logging.info(f"Adapter {adapter_name} is not active ... Hot-Swapping adapter for generation.")
             self.adapter_manager.hot_swap_adapter(adapter_name)
             generation_model = self.adapter_manager.active_model
-
-
 
         gen_start = time.time()
 
@@ -132,7 +135,7 @@ class LLMService():
             do_sample=self.config.do_sample,
             temperature=self.config.temperature,
             top_k=self.config.top_k,
-            top_p=self.config.top_p
+            top_p=self.config.top_p,
         )
 
         if generated_ids is None:
@@ -141,8 +144,7 @@ class LLMService():
         gen_time = time.time() - gen_start
 
         generated_ids = [
-            output_ids[len(input_ids):]
-            for input_ids, output_ids in zip(model_inputs.input_ids, generated_ids)
+            output_ids[len(input_ids) :] for input_ids, output_ids in zip(model_inputs.input_ids, generated_ids)
         ]
 
         response = self.tokenizer.batch_decode(generated_ids, skip_special_tokens=True)[0]
@@ -154,8 +156,14 @@ class LLMService():
             input_tokens=model_inputs.input_ids.shape[1],
             output_tokens=generated_ids[0].shape[0],
             finish_reason="stop",
-            created_at=time.time()
+            created_at=time.time(),
         )
 
-    async def generate_async(self, message: str, chat_history: list = None, system_prompt: str = None, adapter_name: Optional[str] = None) -> ModelResponse:
+    async def generate_async(
+        self,
+        message: str,
+        chat_history: list = None,
+        system_prompt: str = None,
+        adapter_name: Optional[str] = None,
+    ) -> ModelResponse:
         return await asyncio.to_thread(self.generate_response, message, chat_history, system_prompt, adapter_name)

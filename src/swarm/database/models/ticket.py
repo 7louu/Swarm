@@ -1,10 +1,11 @@
-from sqlmodel import SQLModel, Field
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy import Column, text
-from enum import Enum
-from datetime import datetime, date, UTC
-from typing import Optional
 import uuid
+from datetime import UTC, date, datetime
+from enum import Enum
+from typing import Optional
+
+from sqlalchemy import Column, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlmodel import Field, SQLModel
 
 
 class TicketStatus(str, Enum):
@@ -30,20 +31,11 @@ class Ticket(SQLModel, table=True):
     priority: TicketPriority = TicketPriority.MEDIUM
     assigned_to: Optional[str] = None
     due_date: Optional[date] = None
-    tags: list[str] = Field(
-        sa_column=Column(
-            JSONB,
-            default=list
-        )
-    )
-    created_at: datetime = Field(
-        sa_column_kwargs={
-            "server_default": text("NOW()")
-        }
-    )
+    tags: list[str] = Field(sa_column=Column(JSONB, default=list))
+    created_at: datetime = Field(sa_column_kwargs={"server_default": text("NOW()")})
     updated_at: datetime = Field(
         sa_column_kwargs={
             "server_default": text("NOW()"),
-            "onupdate": lambda: datetime.now(UTC).replace(tzinfo=None)
+            "onupdate": lambda: datetime.now(UTC).replace(tzinfo=None),
         }
     )

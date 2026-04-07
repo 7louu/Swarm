@@ -1,14 +1,17 @@
-from fastapi import APIRouter, HTTPException, Depends, Request
+import logging
+import secrets
+from datetime import UTC, datetime, timedelta
+
+import jwt
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from swarm.api.services.dependencies import get_session
 from swarm.database.models.linkedin_credential import LinkedinCredential
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.dialects.postgresql import insert as pg_insert
-from datetime import datetime, timedelta, UTC
-import jwt
-import secrets
-import logging
 
 router = APIRouter()
+
 
 @router.get("/linkedin/auth")
 async def get_linkedin_auth_url(request: Request) -> str:
@@ -19,13 +22,19 @@ async def get_linkedin_auth_url(request: Request) -> str:
 
     return linkedin_client.get_auth_url(state)
 
+
 @router.get("/linkedin/callback")
-async def linkedin_callback(code: str, state: str, request: Request, session: AsyncSession = Depends(get_session)) -> dict:
+async def linkedin_callback(
+    code: str,
+    state: str,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
     redis_store = request.app.state.redis_store
     stored_state = await redis_store.get_auth_state(state)
 
     if not stored_state:
-        logging.warning(f"Invalid LinkedIn OAuth state")
+        logging.warning("Invalid LinkedIn OAuth state")
         raise HTTPException(status_code=400, detail="Invalid state parameter")
 
     await redis_store.delete_auth_state(state)
@@ -44,22 +53,31 @@ async def linkedin_callback(code: str, state: str, request: Request, session: As
         logging.error("Failed to decode user ID from LinkedIn ID token")
         raise HTTPException(status_code=400, detail="Failed to decode user ID from token")
 
-    statement = pg_insert(LinkedinCredential).values(
-        access_token=token_response["access_token"],
-        refresh_token=token_response.get("refresh_token"),
-        token_expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=token_response["expires_in"]),
-        linkedin_user_id=user_id,
-        linkedin_username=user_name
-    ).on_conflict_do_update(
-        index_elements=["linkedin_user_id"],
-        set_={
-            "access_token": token_response["access_token"],
-            "refresh_token": token_response.get("refresh_token"),
-            "token_expires_at": datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=token_response["expires_in"]),
-            "linkedin_username": user_name
-        }
+    statement = (
+        pg_insert(LinkedinCredential)
+        .values(
+            access_token=token_response["access_token"],
+            refresh_token=token_response.get("refresh_token"),
+            token_expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=token_response["expires_in"]),
+            linkedin_user_id=user_id,
+            linkedin_username=user_name,
+        )
+        .on_conflict_do_update(
+            index_elements=["linkedin_user_id"],
+            set_={
+                "access_token": token_response["access_token"],
+                "refresh_token": token_response.get("refresh_token"),
+                "token_expires_at": datetime.now(UTC).replace(tzinfo=None)
+                + timedelta(seconds=token_response["expires_in"]),
+                "linkedin_username": user_name,
+            },
+        )
     )
     await session.execute(statement)
     await session.commit()
 
-    return {"message": "LinkedIn account linked successfully.", "linkedin_user_id": user_id, "linkedin_username": user_name}
+    return {
+        "message": "LinkedIn account linked successfully.",
+        "linkedin_user_id": user_id,
+        "linkedin_username": user_name,
+    }

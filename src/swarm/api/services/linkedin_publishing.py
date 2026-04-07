@@ -1,9 +1,20 @@
-from sqlalchemy.ext.asyncio import AsyncSession
-from swarm.database.models.content_draft import ContentDraft, ContentPlatform, ContentStatus
-from swarm.utils.exceptions import DraftNotFoundError, DraftNotApprovedError, InvalidPlatformError
+import uuid
+
 from arq.connections import ArqRedis
 from sqlalchemy import select
-import uuid
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from swarm.database.models.content_draft import (
+    ContentDraft,
+    ContentPlatform,
+    ContentStatus,
+)
+from swarm.utils.exceptions import (
+    DraftNotApprovedError,
+    DraftNotFoundError,
+    InvalidPlatformError,
+)
+
 
 class LinkedinPublishService:
     def __init__(self, redis_pool: ArqRedis, db_session: AsyncSession):
@@ -11,9 +22,7 @@ class LinkedinPublishService:
         self.db_session = db_session
 
     async def publish(self, draft_id: uuid.UUID) -> str:
-        statement = await self.db_session.execute(
-            select(ContentDraft).where(ContentDraft.id == draft_id)
-        )
+        statement = await self.db_session.execute(select(ContentDraft).where(ContentDraft.id == draft_id))
         draft = statement.scalars().first()
 
         if draft is None:
@@ -28,8 +37,5 @@ class LinkedinPublishService:
         draft.status = ContentStatus.IN_PROGRESS
         await self.db_session.commit()
 
-        job = await self.redis_pool.enqueue_job(
-            "linkedin_publishing",
-            str(draft_id)
-        )
+        job = await self.redis_pool.enqueue_job("linkedin_publishing", str(draft_id))
         return job.job_id

@@ -1,6 +1,8 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field, field_validator
 from functools import lru_cache
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
 
 class DatabaseConfig(BaseSettings):
     database_url: str = Field(validation_alias="SWARM_DATABASE_URL")
@@ -12,11 +14,7 @@ class DatabaseConfig(BaseSettings):
     max_overflow: int = 10
     echo_sql: bool = False
 
-    model_config = SettingsConfigDict(
-        extra="ignore",
-        env_file=".env",
-        env_file_encoding="utf-8"
-    )
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 
     @field_validator("encryption_key")
     @classmethod
@@ -45,6 +43,7 @@ class DatabaseConfig(BaseSettings):
         if value.strip() == "":
             raise ValueError("Redis password cannot be empty.")
         return value
+
 
 @lru_cache()
 def get_config() -> DatabaseConfig:

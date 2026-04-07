@@ -1,17 +1,18 @@
+from unittest.mock import MagicMock, patch
+
 import pytest
 import torch
-from unittest.mock import MagicMock, patch
+
 from swarm.integrations.llm.config import LLMIntegrationConfig
-from swarm.integrations.llm.service import LLMService
 from swarm.integrations.llm.quantization import (
     QuantizationType,
-    factory_quantization_config,
     bnb_4bit_config,
     bnb_8bit_config,
+    factory_quantization_config,
 )
+from swarm.integrations.llm.service import LLMService
+from swarm.utils.exceptions import GenerationError, ModelNotLoadedError
 from swarm.utils.response import ModelResponse
-from swarm.utils.exceptions import ModelNotLoadedError, GenerationError
-
 
 ADAPTER_PATH = "src/swarm/finetuning/adapters"
 ADAPTER_NAME = "v3"
@@ -22,8 +23,8 @@ ADAPTER_NAME = "v3"
 # ============================================================
 
 
+@pytest.mark.gpu
 class TestLoadModelIntegration:
-
     def test_model_is_loaded(self):
         config = LLMIntegrationConfig()
         service = LLMService(config, adapter_output_save_path=ADAPTER_PATH)
@@ -57,8 +58,8 @@ class TestLoadModelIntegration:
             service.unload_model()
 
 
+@pytest.mark.gpu
 class TestUnloadModelIntegration:
-
     def test_unload_resets_state(self):
         config = LLMIntegrationConfig()
         service = LLMService(config, adapter_output_save_path=ADAPTER_PATH)
@@ -82,8 +83,8 @@ class TestUnloadModelIntegration:
         assert vram_after_unload < vram_after_load
 
 
+@pytest.mark.gpu
 class TestGenerateResponseIntegration:
-
     def test_returns_model_response(self, llm_service):
         response = llm_service.generate_response("What is 2 + 2?")
         assert isinstance(response, ModelResponse)
@@ -111,10 +112,7 @@ class TestGenerateResponseIntegration:
         assert response.finish_reason == "stop"
 
     def test_with_system_prompt(self, llm_service):
-        response = llm_service.generate_response(
-            "What do you do?",
-            system_prompt="You are a helpful assistant."
-        )
+        response = llm_service.generate_response("What do you do?", system_prompt="You are a helpful assistant.")
         assert isinstance(response, ModelResponse)
         assert len(response.content.strip()) > 0
 
@@ -123,10 +121,7 @@ class TestGenerateResponseIntegration:
             {"role": "user", "content": "Hi"},
             {"role": "assistant", "content": "Hello, how can I help?"},
         ]
-        response = llm_service.generate_response(
-            "Tell me a joke.",
-            chat_history=history
-        )
+        response = llm_service.generate_response("Tell me a joke.", chat_history=history)
         assert isinstance(response, ModelResponse)
         assert len(response.content.strip()) > 0
 
@@ -138,19 +133,16 @@ class TestGenerateResponseIntegration:
         response = llm_service.generate_response(
             "What is your name?",
             chat_history=history,
-            system_prompt="You are an assistant named Bob."
+            system_prompt="You are an assistant named Bob.",
         )
         assert isinstance(response, ModelResponse)
         assert len(response.content.strip()) > 0
 
 
+@pytest.mark.gpu
 class TestGenerateWithAdapterIntegration:
-
     def test_adapter_returns_valid_response(self, llm_service):
-        response = llm_service.generate_response(
-            "Introduce yourself.",
-            adapter_name=ADAPTER_NAME
-        )
+        response = llm_service.generate_response("Introduce yourself.", adapter_name=ADAPTER_NAME)
         assert isinstance(response, ModelResponse)
         assert len(response.content.strip()) > 0
 
@@ -164,16 +156,13 @@ class TestGenerateWithAdapterIntegration:
         assert active_before == active_after
 
     def test_nonexistent_adapter_falls_back_to_base_model(self, llm_service):
-        response = llm_service.generate_response(
-            "Say hello.",
-            adapter_name="nonexistent_adapter_xyz"
-        )
+        response = llm_service.generate_response("Say hello.", adapter_name="nonexistent_adapter_xyz")
         assert isinstance(response, ModelResponse)
         assert len(response.content.strip()) > 0
 
 
+@pytest.mark.gpu
 class TestGenerateAsyncIntegration:
-
     @pytest.mark.asyncio(loop_scope="module")
     async def test_async_returns_model_response(self, llm_service):
         response = await llm_service.generate_async("What is 1 + 1?")
@@ -187,7 +176,6 @@ class TestGenerateAsyncIntegration:
 
 
 class TestLLMServiceInit:
-
     def test_defaults_are_correct(self):
         config = LLMIntegrationConfig()
         service = LLMService(config)
@@ -214,7 +202,6 @@ class TestLLMServiceInit:
 
 
 class TestMessageConstruction:
-
     def test_message_only(self, mock_service):
         mock_service.generate_response("Hello")
         call_args = mock_service.tokenizer.apply_chat_template.call_args[0][0]
@@ -246,9 +233,7 @@ class TestMessageConstruction:
             {"role": "user", "content": "Hi"},
             {"role": "assistant", "content": "Hey"},
         ]
-        mock_service.generate_response(
-            "Hello", chat_history=history, system_prompt="Be helpful."
-        )
+        mock_service.generate_response("Hello", chat_history=history, system_prompt="Be helpful.")
         call_args = mock_service.tokenizer.apply_chat_template.call_args[0][0]
         assert call_args == [
             {"role": "system", "content": "Be helpful."},
@@ -259,7 +244,6 @@ class TestMessageConstruction:
 
 
 class TestErrorHandling:
-
     def test_raises_model_not_loaded_when_model_is_none(self):
         config = LLMIntegrationConfig()
         service = LLMService(config)
@@ -313,7 +297,6 @@ class TestErrorHandling:
 
 
 class TestAdapterRouting:
-
     def test_no_adapter_uses_base_model(self, mock_service):
         mock_service.generate_response("Hello")
         mock_service.model.generate.assert_called_once()
@@ -375,7 +358,6 @@ class TestAdapterRouting:
 
 
 class TestLLMIntegrationConfig:
-
     def test_default_model_name(self):
         config = LLMIntegrationConfig()
         assert config.model_name == "Qwen/Qwen2.5-3B-Instruct"
@@ -409,7 +391,6 @@ class TestLLMIntegrationConfig:
 
 
 class TestFactoryQuantizationConfig:
-
     def test_int4_returns_4bit_config(self):
         result = factory_quantization_config(QuantizationType.INT4)
         assert result is bnb_4bit_config

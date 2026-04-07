@@ -1,8 +1,9 @@
 from pathlib import Path
+
 from swarm.prompts.context import PromptContext
 
-class PromptManager:
 
+class PromptManager:
     def __init__(self, templates_dir: str):
         self.templates_dir = Path(templates_dir) / "system"
         self.cache = {}
@@ -23,4 +24,3 @@ class PromptManager:
     def get_system_prompt(self, agent_name: str, context: PromptContext) -> str:
         template = self._load_template(agent_name)
         return template.format(**vars(context))
-

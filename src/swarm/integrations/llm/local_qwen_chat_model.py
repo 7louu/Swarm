@@ -1,10 +1,21 @@
+from typing import Any, List, Optional, Tuple
+
+from langchain_core.callbacks import (
+    AsyncCallbackManagerForLLMRun,
+    CallbackManagerForLLMRun,
+)
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import BaseMessage, AIMessage, HumanMessage, SystemMessage, ToolMessage
-from langchain_core.outputs import ChatResult, ChatGeneration
-from langchain_core.callbacks import CallbackManagerForLLMRun, AsyncCallbackManagerForLLMRun
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
+from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import ConfigDict
+
 from swarm.integrations.llm.service import LLMService
-from typing import Optional, List, Any, Tuple
 
 
 class LocalQwenChatModel(BaseChatModel):
@@ -33,9 +44,7 @@ class LocalQwenChatModel(BaseChatModel):
             adapter_name=self.adapter_name,
         )
 
-        return ChatResult(generations=[
-            ChatGeneration(message=AIMessage(content=response.content))
-        ])
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=response.content))])
 
     async def _agenerate(
         self,
@@ -53,9 +62,7 @@ class LocalQwenChatModel(BaseChatModel):
             adapter_name=self.adapter_name,
         )
 
-        return ChatResult(generations=[
-            ChatGeneration(message=AIMessage(content=response.content))
-        ])
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=response.content))])
 
     @staticmethod
     def _parse_messages(

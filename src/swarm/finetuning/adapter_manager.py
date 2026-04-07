@@ -1,22 +1,37 @@
-from transformers import PreTrainedModel
-from peft import PeftModel
-import os
 import logging
-class AdapterManager():
-    def __init__(self, adapter_output_save_path: str, base_model: PreTrainedModel, active_model: PeftModel | None = None):
+import os
+
+from peft import PeftModel
+from transformers import PreTrainedModel
+
+
+class AdapterManager:
+    def __init__(
+        self,
+        adapter_output_save_path: str,
+        base_model: PreTrainedModel,
+        active_model: PeftModel | None = None,
+    ):
         self.base_model = base_model
         self.adapter_output_save_path = adapter_output_save_path
         self.active_model = active_model
 
     def list_available_adapters(self) -> list[str]:
         if os.path.exists(self.adapter_output_save_path):
-            adapters_directory_names = [directory for directory in os.listdir(self.adapter_output_save_path) if os.path.isdir(os.path.join(self.adapter_output_save_path, directory))]
+            adapters_directory_names = [
+                directory
+                for directory in os.listdir(self.adapter_output_save_path)
+                if os.path.isdir(os.path.join(self.adapter_output_save_path, directory))
+            ]
 
             available_adapters = []
             for entry in adapters_directory_names:
                 if len(os.listdir(os.path.join(self.adapter_output_save_path, entry))) < 2:
-                    logging.warning(f"Adapter {entry} is missing files, please check if adapter contains both config and model files.")
-                else :
+                    logging.warning(
+                        f"Adapter {entry} is missing files, "
+                        "please check if adapter contains both config and model files."
+                    )
+                else:
                     available_adapters.append(entry)
             return available_adapters
         return []
@@ -25,19 +40,17 @@ class AdapterManager():
         available_adapters = self.list_available_adapters()
         return adapter_name in available_adapters
 
-
     def load_adapter(self, adapter_name: str) -> PeftModel:
         if self.check_available_adapter(adapter_name):
             adapter_path = os.path.join(self.adapter_output_save_path, adapter_name)
-            peft_model = PeftModel.from_pretrained(
-                self.base_model,
-                adapter_path,
-                adapter_name=adapter_name
-            )
+            peft_model = PeftModel.from_pretrained(self.base_model, adapter_path, adapter_name=adapter_name)
             self.active_model = peft_model
             return peft_model
 
-        raise FileNotFoundError(f"Adapter {adapter_name} not found in {self.adapter_output_save_path}. Available adapters: {self.list_available_adapters()}")
+        raise FileNotFoundError(
+            f"Adapter {adapter_name} not found in {self.adapter_output_save_path}. "
+            f"Available adapters: {self.list_available_adapters()}"
+        )
 
     def unload_adapter(self, adapter_name: str) -> None:
         if self.active_model is None:

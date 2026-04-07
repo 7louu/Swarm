@@ -1,7 +1,8 @@
-from pydantic import BaseModel
-from typing import Optional, Dict
 from datetime import datetime
-from swarm.api.models.contact_model import Sender
+from typing import Dict, Optional
+
+from pydantic import BaseModel
+
 
 class BrowserInfo(BaseModel):
     device_name: Optional[str] = None
@@ -9,6 +10,7 @@ class BrowserInfo(BaseModel):
     platform_name: Optional[str] = None
     browser_version: Optional[str] = None
     platform_version: Optional[str] = None
+
 
 class ContactInbox(BaseModel):
     id: int
@@ -20,14 +22,17 @@ class ContactInbox(BaseModel):
     hmac_verified: Optional[bool] = None
     pubsub_token: Optional[str] = None
 
+
 class MessageContactInbox(BaseModel):
     source_id: Optional[str] = None
+
 
 class MessageConversation(BaseModel):
     assignee_id: Optional[int] = None
     unread_count: Optional[int] = None
     last_activity_at: Optional[int] = None
     contact_inbox: Optional[MessageContactInbox] = None
+
 
 class Messages(BaseModel):
     id: int
@@ -58,6 +63,7 @@ class ConversationAdditionalAttributes(BaseModel):
     initiated_at: Optional[Dict[str, str]] = None
     browser_language: Optional[str] = None
 
+
 class ConversationModel(BaseModel):
     additional_attributes: Optional[ConversationAdditionalAttributes] = None
     can_reply: Optional[bool] = None
@@ -68,4 +74,3 @@ class ConversationModel(BaseModel):
     assignee_id: Optional[int] = None
     unread_count: Optional[int] = None
     last_activity_at: Optional[datetime] = None
-

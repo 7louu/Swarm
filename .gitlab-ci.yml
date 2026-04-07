@@ -1,0 +1,35 @@
+stages:
+  - lint
+  - test
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+cache:
+  key: "$CI_COMMIT_REF_SLUG"
+  paths:
+    - .cache/pip
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "main"
+
+lint:
+  stage: lint
+  image: python:3.10
+  tags:
+    - docker
+  script:
+    - pip install ruff
+    - ruff check src/ tests/
+    - ruff format --check src/ tests/
+
+test:
+  stage: test
+  image: python:3.10
+  tags:
+    - docker
+  script:
+    - pip install -e .
+    - pytest -m "not gpu" tests/

@@ -1,9 +1,16 @@
-from swarm.database.models.company_event import CompanyEvent, EventStatus
-from swarm.database.models.content_draft import ContentDraft, ContentStatus, ContentPlatform
-from swarm.prompts.context import SalesContext
-from sqlalchemy import select, update
-import uuid
 import logging
+import uuid
+
+from sqlalchemy import select, update
+
+from swarm.database.models.company_event import CompanyEvent, EventStatus
+from swarm.database.models.content_draft import (
+    ContentDraft,
+    ContentPlatform,
+    ContentStatus,
+)
+from swarm.prompts.context import SalesContext
+
 
 async def content_generation(ctx, event_id) -> ContentDraft:
     db_session = ctx["db_session"]
@@ -17,28 +24,31 @@ async def content_generation(ctx, event_id) -> ContentDraft:
             logging.error(f"CompanyEvent with ID {event_id} not found")
             return None
 
-        system_prompt = prompt_manager.get_system_prompt(
-            agent_name="sales",
-            context=SalesContext.from_defaults()
-        )
+        system_prompt = prompt_manager.get_system_prompt(agent_name="sales", context=SalesContext.from_defaults())
 
-        message = f"Generate a LinkedIn post for the following event:\n\nTitle: {company_event.title}\nDescription: {company_event.description}\nSource URL: {company_event.source_url}\n Include 3-5 relevant hashtags to the event at the end of the post, all the hashtags should be starting with # and should be placed on one line separated by spaces at the end of the post."
+        message = (
+            f"Generate a LinkedIn post for the following event:\n\n"
+            f"Title: {company_event.title}\n"
+            f"Description: {company_event.description}\n"
+            f"Source URL: {company_event.source_url}\n"
+            f" Include 3-5 relevant hashtags to the event at the end of the post, "
+            f"all the hashtags should be starting with # and should be placed on "
+            f"one line separated by spaces at the end of the post."
+        )
 
         logging.info(f"Generating content for event {event_id}: ")
 
         try:
-
-            response = await llm_service.generate_async(
-                message=message,
-                system_prompt=system_prompt,
-                chat_history=[]
-            )
+            response = await llm_service.generate_async(message=message, system_prompt=system_prompt, chat_history=[])
 
         except Exception as e:
-            logging.error(f"LLM failed to generate content for event {event_id}, resetting event status to pending: {e}", exc_info=True)
-            await session.execute(update(CompanyEvent).where(CompanyEvent.id == uuid.UUID(event_id)).values(
-            status=EventStatus.PENDING
-            ))
+            logging.error(
+                f"LLM failed to generate content for event {event_id}, resetting event status to pending: {e}",
+                exc_info=True,
+            )
+            await session.execute(
+                update(CompanyEvent).where(CompanyEvent.id == uuid.UUID(event_id)).values(status=EventStatus.PENDING)
+            )
             await session.commit()
             return None
 
@@ -57,22 +67,22 @@ async def content_generation(ctx, event_id) -> ContentDraft:
                 "response_time": response.generation_time_seconds,
                 "input_tokens": response.input_tokens,
                 "output_tokens": response.output_tokens,
-                "event_type": company_event.type.value
-            }
+                "event_type": company_event.type.value,
+            },
         )
 
         if not content_draft.content:
             logging.error(f"Failed to generate content for event {event_id}, resetting event status to pending")
-            await session.execute(update(CompanyEvent).where(CompanyEvent.id == uuid.UUID(event_id)).values(
-                status=EventStatus.PENDING
-            ))
+            await session.execute(
+                update(CompanyEvent).where(CompanyEvent.id == uuid.UUID(event_id)).values(status=EventStatus.PENDING)
+            )
             await session.commit()
             return None
 
         session.add(content_draft)
-        await session.execute(update(CompanyEvent).where(CompanyEvent.id == uuid.UUID(event_id)).values(
-            status=EventStatus.COMPLETED
-        ))
+        await session.execute(
+            update(CompanyEvent).where(CompanyEvent.id == uuid.UUID(event_id)).values(status=EventStatus.COMPLETED)
+        )
         await session.commit()
 
         telegram_client = ctx.get("telegram_client")
@@ -81,7 +91,7 @@ async def content_generation(ctx, event_id) -> ContentDraft:
                 draft_id=str(content_draft.id),
                 content=content_draft.content,
                 hashtags=content_draft.hashtags,
-                platform=content_draft.platform.value
+                platform=content_draft.platform.value,
             )
 
         return content_draft

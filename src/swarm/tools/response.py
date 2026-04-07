@@ -1,5 +1,6 @@
-from typing import Any, Dict, Optional
 from dataclasses import dataclass as data_class
+from typing import Any, Dict, Optional
+
 
 @data_class
 class ToolResponse:

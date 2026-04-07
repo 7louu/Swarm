@@ -1,13 +1,15 @@
-from swarm.memory.config import RedisStoreConfig
-from typing import Optional, Union
-import redis.asyncio as aioredis
 import json
 import logging
+from typing import Optional, Union
+
+import redis.asyncio as aioredis
+
+from swarm.memory.config import RedisStoreConfig
 
 JsonSerializable = Union[dict, list, str, int, float, bool, None]
 
-class RedisStore:
 
+class RedisStore:
     def __init__(self, config: RedisStoreConfig):
         self._config = config
         self._redis: Optional[aioredis.Redis] = None
@@ -26,7 +28,11 @@ class RedisStore:
             decode_responses=True,
         )
         await self.ping()
-        logging.info("RedisStore connected to %s:%d", self._config.redis_host, self._config.redis_port)
+        logging.info(
+            "RedisStore connected to %s:%d",
+            self._config.redis_host,
+            self._config.redis_port,
+        )
 
     async def close(self) -> None:
         if self._redis:

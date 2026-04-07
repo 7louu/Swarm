@@ -1,36 +1,37 @@
-from fastapi import APIRouter, Request, HTTPException, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
+import logging
+import uuid
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
-from swarm.api.models.telegram import TelegramWebhookPayload, TelegramCallbackQuery, TelegramMessage
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from swarm.api.models.telegram import (
+    TelegramCallbackQuery,
+    TelegramMessage,
+    TelegramWebhookPayload,
+)
 from swarm.api.services.dependencies import get_session
 from swarm.database.models.content_draft import ContentDraft, ContentStatus
 from swarm.integrations.telegram.client import TelegramClient
 from swarm.integrations.telegram.config import (
-    get_telegram_config,
-    REJECTION_REASONS,
     REDIS_CUSTOM_REJECT_PREFIX,
     REDIS_CUSTOM_REJECT_TTL,
+    REJECTION_REASONS,
+    get_telegram_config,
 )
-from datetime import datetime, UTC
-import uuid
-import logging
 
 router = APIRouter()
 
 
 def _build_rejection_keyboard(draft_id: str) -> dict:
-    rows = [
-        [{"text": reason, "callback_data": f"reason:{draft_id}:{reason}"}]
-        for reason in REJECTION_REASONS
-    ]
+    rows = [[{"text": reason, "callback_data": f"reason:{draft_id}:{reason}"}] for reason in REJECTION_REASONS]
     rows.append([{"text": "Custom reason", "callback_data": f"custom:{draft_id}"}])
     return {"inline_keyboard": rows}
 
 
 async def _get_draft(draft_id: str, session: AsyncSession) -> ContentDraft | None:
-    statement = await session.execute(
-        select(ContentDraft).where(ContentDraft.id == uuid.UUID(draft_id))
-    )
+    statement = await session.execute(select(ContentDraft).where(ContentDraft.id == uuid.UUID(draft_id)))
     return statement.scalars().first()
 
 
@@ -107,18 +108,14 @@ async def _on_approve(
         return "Draft not found"
 
     if draft.status != ContentStatus.PENDING:
-        await telegram_client.edit_message_text(
-            chat_id, message_id, f"Draft already {draft.status.value}."
-        )
+        await telegram_client.edit_message_text(chat_id, message_id, f"Draft already {draft.status.value}.")
         return f"Draft already {draft.status.value}"
 
     draft.status = ContentStatus.APPROVED
     draft.approved_at = datetime.now(UTC).replace(tzinfo=None)
     await session.commit()
 
-    await telegram_client.edit_message_text(
-        chat_id, message_id, f"<b>APPROVED</b>\n\n{original_text}"
-    )
+    await telegram_client.edit_message_text(chat_id, message_id, f"<b>APPROVED</b>\n\n{original_text}")
     logging.info(f"Draft {draft_id} approved via Telegram")
     return "Draft approved"
 
@@ -133,7 +130,8 @@ async def _on_reject(
 ) -> str | None:
     draft_id = parts[1]
     await telegram_client.edit_message_text(
-        chat_id, message_id,
+        chat_id,
+        message_id,
         f"<b>Select rejection reason:</b>\n\n{original_text}",
         reply_markup=_build_rejection_keyboard(draft_id),
     )
@@ -216,9 +214,7 @@ async def _apply_rejection(
         return "Draft not found"
 
     if draft.status != ContentStatus.PENDING:
-        await telegram_client.edit_message_text(
-            chat_id, message_id, f"Draft already {draft.status.value}."
-        )
+        await telegram_client.edit_message_text(chat_id, message_id, f"Draft already {draft.status.value}.")
         return f"Draft already {draft.status.value}"
 
     draft.status = ContentStatus.REJECTED
@@ -226,8 +222,6 @@ async def _apply_rejection(
     await session.commit()
 
     display_text = original_text or f"Draft {draft_id}"
-    await telegram_client.edit_message_text(
-        chat_id, message_id, f"<b>REJECTED:</b> {reason}\n\n{display_text}"
-    )
+    await telegram_client.edit_message_text(chat_id, message_id, f"<b>REJECTED:</b> {reason}\n\n{display_text}")
     logging.info(f"Draft {draft_id} rejected via Telegram: {reason}")
     return "Draft rejected"

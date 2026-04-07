@@ -1,6 +1,8 @@
-import pytest
 import json
 import os
+
+import pytest
+
 from swarm.finetuning.dataset import DatasetHandler
 
 DATASETS_ROOT = os.path.join(os.path.dirname(__file__), "..", "src", "swarm", "finetuning", "datasets")
@@ -12,6 +14,7 @@ MIN_EVAL_EXAMPLES = 20
 # ============================================================
 # Dynamic dataset discovery
 # ============================================================
+
 
 def discover_datasets():
     """Scan the datasets directory and return all (agent_name, train_path, eval_path) tuples."""
@@ -56,13 +59,20 @@ def _load_conversations(path):
 # Fixtures
 # ============================================================
 
-@pytest.fixture(params=DISCOVERED_FILES, ids=[f"{agent}/{split}" for agent, split, _ in DISCOVERED_FILES])
+
+@pytest.fixture(
+    params=DISCOVERED_FILES,
+    ids=[f"{agent}/{split}" for agent, split, _ in DISCOVERED_FILES],
+)
 def jsonl_path(request):
     """Yields (agent_name, split_name, path) for each dataset file."""
     return request.param
 
 
-@pytest.fixture(params=DISCOVERED_FILES, ids=[f"{agent}/{split}" for agent, split, _ in DISCOVERED_FILES])
+@pytest.fixture(
+    params=DISCOVERED_FILES,
+    ids=[f"{agent}/{split}" for agent, split, _ in DISCOVERED_FILES],
+)
 def raw_conversations(request):
     """Load all conversations as raw dicts from a JSONL file."""
     _, _, path = request.param
@@ -73,8 +83,8 @@ def raw_conversations(request):
 # 1. File & loading tests
 # ============================================================
 
-class TestDatasetLoading:
 
+class TestDatasetLoading:
     @pytest.mark.parametrize(
         "agent_name, train_path, eval_path",
         DISCOVERED_DATASETS,
@@ -126,63 +136,61 @@ class TestDatasetLoading:
 # 2. Schema validation tests
 # ============================================================
 
-class TestSchemaValidation:
 
+class TestSchemaValidation:
     def test_every_entry_has_messages_key(self, raw_conversations):
         for i, conv in enumerate(raw_conversations):
-            assert "messages" in conv, f"Conversation {i+1} missing 'messages' key"
+            assert "messages" in conv, f"Conversation {i + 1} missing 'messages' key"
 
     def test_messages_is_a_list(self, raw_conversations):
         for i, conv in enumerate(raw_conversations):
-            assert isinstance(conv["messages"], list), f"Conversation {i+1}: 'messages' is not a list"
+            assert isinstance(conv["messages"], list), f"Conversation {i + 1}: 'messages' is not a list"
 
     def test_every_message_has_role_and_content(self, raw_conversations):
         for i, conv in enumerate(raw_conversations):
             for j, msg in enumerate(conv["messages"]):
-                assert "role" in msg, f"Conversation {i+1}, message {j+1}: missing 'role'"
-                assert "content" in msg, f"Conversation {i+1}, message {j+1}: missing 'content'"
+                assert "role" in msg, f"Conversation {i + 1}, message {j + 1}: missing 'role'"
+                assert "content" in msg, f"Conversation {i + 1}, message {j + 1}: missing 'content'"
 
     def test_roles_are_valid(self, raw_conversations):
         for i, conv in enumerate(raw_conversations):
             for j, msg in enumerate(conv["messages"]):
                 assert msg["role"] in VALID_ROLES, (
-                    f"Conversation {i+1}, message {j+1}: invalid role '{msg['role']}'"
+                    f"Conversation {i + 1}, message {j + 1}: invalid role '{msg['role']}'"
                 )
 
     def test_content_is_non_empty_string(self, raw_conversations):
         for i, conv in enumerate(raw_conversations):
             for j, msg in enumerate(conv["messages"]):
                 assert isinstance(msg["content"], str), (
-                    f"Conversation {i+1}, message {j+1}: content is not a string"
+                    f"Conversation {i + 1}, message {j + 1}: content is not a string"
                 )
-                assert len(msg["content"].strip()) > 0, (
-                    f"Conversation {i+1}, message {j+1}: content is empty"
-                )
+                assert len(msg["content"].strip()) > 0, f"Conversation {i + 1}, message {j + 1}: content is empty"
 
 
 # ============================================================
 # 3. Conversation structure tests
 # ============================================================
 
-class TestConversationStructure:
 
+class TestConversationStructure:
     def test_first_message_is_system(self, raw_conversations):
         for i, conv in enumerate(raw_conversations):
             assert conv["messages"][0]["role"] == "system", (
-                f"Conversation {i+1}: first message role is '{conv['messages'][0]['role']}', expected 'system'"
+                f"Conversation {i + 1}: first message role is '{conv['messages'][0]['role']}', expected 'system'"
             )
 
     def test_last_message_is_assistant(self, raw_conversations):
         for i, conv in enumerate(raw_conversations):
             assert conv["messages"][-1]["role"] == "assistant", (
-                f"Conversation {i+1}: last message role is '{conv['messages'][-1]['role']}', expected 'assistant'"
+                f"Conversation {i + 1}: last message role is '{conv['messages'][-1]['role']}', expected 'assistant'"
             )
 
     def test_minimum_three_messages(self, raw_conversations):
         """Each conversation needs at least: system + user + assistant."""
         for i, conv in enumerate(raw_conversations):
             assert len(conv["messages"]) >= 3, (
-                f"Conversation {i+1}: only {len(conv['messages'])} messages, need at least 3"
+                f"Conversation {i + 1}: only {len(conv['messages'])} messages, need at least 3"
             )
 
     def test_roles_alternate_after_system(self, raw_conversations):
@@ -194,12 +202,10 @@ class TestConversationStructure:
                 expected = "user" if j % 2 == 0 else "assistant"
                 actual = non_system[j]["role"]
                 assert actual == expected, (
-                    f"Conversation {i+1}, position {j+2}: expected '{expected}', got '{actual}'"
+                    f"Conversation {i + 1}, position {j + 2}: expected '{expected}', got '{actual}'"
                 )
 
     def test_only_one_system_message(self, raw_conversations):
         for i, conv in enumerate(raw_conversations):
             system_count = sum(1 for msg in conv["messages"] if msg["role"] == "system")
-            assert system_count == 1, (
-                f"Conversation {i+1}: has {system_count} system messages, expected 1"
-            )
+            assert system_count == 1, f"Conversation {i + 1}: has {system_count} system messages, expected 1"

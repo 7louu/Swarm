@@ -1,17 +1,15 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field, field_validator
 from functools import lru_cache
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
 
 class ChatwootConfig(BaseSettings):
     base_url: str = Field(validation_alias="SWARM_CHATWOOT_BASE_URL")
     api_key: str = Field(validation_alias="SWARM_CHATWOOT_API_KEY")
     account_id: int = Field(validation_alias="SWARM_CHATWOOT_ACCOUNT_ID")
 
-    model_config = SettingsConfigDict(
-        extra="ignore",
-        env_file=".env",
-        env_file_encoding="utf-8"
-    )
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 
     @field_validator("base_url")
     @classmethod
@@ -33,6 +31,7 @@ class ChatwootConfig(BaseSettings):
         if value <= 0:
             raise ValueError("Chatwoot account ID must be a positive integer.")
         return value
+
 
 @lru_cache()
 def get_chatwoot_config() -> ChatwootConfig:

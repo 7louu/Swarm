@@ -1,9 +1,11 @@
-from langchain_core.tools import BaseTool as LangChainBaseTool
-from sqlalchemy.ext.asyncio import AsyncSession
-from swarm.tools.response import ToolResponse
-from pydantic import ConfigDict
 from abc import abstractmethod
 from typing import Any, Dict, Optional
+
+from langchain_core.tools import BaseTool as LangChainBaseTool
+from pydantic import ConfigDict
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from swarm.tools.response import ToolResponse
 
 
 class SwarmBaseTool(LangChainBaseTool):
@@ -19,9 +21,7 @@ class SwarmBaseTool(LangChainBaseTool):
             error=error,
         )
 
-    def _build_success_response(
-        self, data: Dict[str, Any], metadata: Optional[Dict[str, Any]] = None
-    ) -> ToolResponse:
+    def _build_success_response(self, data: Dict[str, Any], metadata: Optional[Dict[str, Any]] = None) -> ToolResponse:
         base_metadata = {"tool": self.name}
         if metadata:
             base_metadata.update(metadata)

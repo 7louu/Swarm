@@ -1,7 +1,8 @@
 import json
 import logging
-from jsonschema import validate, ValidationError
+
 from datasets import Dataset
+from jsonschema import ValidationError, validate
 
 dataset_schema = {
     "$schema": "http://json-schema.org/draft-07/schema#",
@@ -9,36 +10,28 @@ dataset_schema = {
     "type": "object",
     "properties": {
         "messages": {
-        "type": "array",
-        "items": {
-            "type": "object",
-            "properties": {
-            "role": {
-                "enum": ["system", "user", "assistant"]
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "role": {"enum": ["system", "user", "assistant"]},
+                    "content": {"type": "string"},
+                },
+                "required": ["role", "content"],
             },
-            "content": {
-                "type": "string"
-            }
-            },
-            "required": [
-            "role",
-            "content"
-            ]
-        }
         }
     },
-    "required": [
-        "messages"
-    ]
+    "required": ["messages"],
 }
 
-class DatasetHandler():
+
+class DatasetHandler:
     def __init__(self, dataset_path: str):
         self.dataset_path = dataset_path
 
     def load_dataset(self) -> Dataset:
         try:
-            with open(self.dataset_path, 'r', encoding='utf-8') as f:
+            with open(self.dataset_path, "r", encoding="utf-8") as f:
                 dataset = []
                 for line_number, line in enumerate(f, start=1):
                     entry = json.loads(line)
@@ -75,7 +68,7 @@ class DatasetHandler():
             dataset = dataset.shuffle(seed=seed)
             split_dataset = dataset.train_test_split(test_size=eval_ratio, seed=seed)
 
-            return split_dataset['train'], split_dataset['test']
+            return split_dataset["train"], split_dataset["test"]
 
         split_dataset = dataset.train_test_split(test_size=eval_ratio, shuffle=False)
-        return split_dataset['train'], split_dataset['test']
+        return split_dataset["train"], split_dataset["test"]

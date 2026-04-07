@@ -1,9 +1,11 @@
-from sqlmodel import SQLModel, Field
-from sqlalchemy import text
-from enum import Enum
-from datetime import datetime, UTC
-from typing import Optional
 import uuid
+from datetime import UTC, datetime
+from enum import Enum
+from typing import Optional
+
+from sqlalchemy import text
+from sqlmodel import Field, SQLModel
+
 
 class EventType(str, Enum):
     PRD = "product"
@@ -13,10 +15,12 @@ class EventType(str, Enum):
     EVT = "event"
     MLS = "milestone"
 
+
 class EventPriority(str, Enum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
+
 
 class EventStatus(str, Enum):
     PENDING = "pending"
@@ -24,8 +28,9 @@ class EventStatus(str, Enum):
     COMPLETED = "completed"
     DELETED = "deleted"
 
+
 class CompanyEvent(SQLModel, table=True):
-    __tablename__= "company_event"
+    __tablename__ = "company_event"
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     type: EventType
     title: str
@@ -33,19 +38,11 @@ class CompanyEvent(SQLModel, table=True):
     source_url: Optional[str] = None
     priority: EventPriority = EventPriority.MEDIUM
     status: EventStatus = EventStatus.PENDING
-    created_at: datetime = Field(
-        sa_column_kwargs = {
-            "server_default": text("NOW()")
-        }
-    )
+    created_at: datetime = Field(sa_column_kwargs={"server_default": text("NOW()")})
     updated_at: datetime = Field(
-        sa_column_kwargs = {
+        sa_column_kwargs={
             "server_default": text("NOW()"),
-            "onupdate": lambda: datetime.now(UTC).replace(tzinfo=None)
+            "onupdate": lambda: datetime.now(UTC).replace(tzinfo=None),
         }
     )
-    deleted_at: Optional[datetime] = Field(
-        sa_column_kwargs = {
-            "nullable": True
-        }
-    )
+    deleted_at: Optional[datetime] = Field(sa_column_kwargs={"nullable": True})

@@ -1,9 +1,10 @@
-from sqlmodel import SQLModel, Field
-from sqlalchemy import text
-from enum import Enum
-from datetime import datetime, UTC
-from typing import Optional
 import uuid
+from datetime import UTC, datetime
+from enum import Enum
+from typing import Optional
+
+from sqlalchemy import text
+from sqlmodel import Field, SQLModel
 
 
 class ProjectStatus(str, Enum):
@@ -19,14 +20,10 @@ class Project(SQLModel, table=True):
     name: str
     description: Optional[str] = None
     status: ProjectStatus = ProjectStatus.ACTIVE
-    created_at: datetime = Field(
-        sa_column_kwargs={
-            "server_default": text("NOW()")
-        }
-    )
+    created_at: datetime = Field(sa_column_kwargs={"server_default": text("NOW()")})
     updated_at: datetime = Field(
         sa_column_kwargs={
             "server_default": text("NOW()"),
-            "onupdate": lambda: datetime.now(UTC).replace(tzinfo=None)
+            "onupdate": lambda: datetime.now(UTC).replace(tzinfo=None),
         }
     )

@@ -1,6 +1,7 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field, field_validator
 from functools import lru_cache
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class RedisStoreConfig(BaseSettings):
@@ -15,11 +16,7 @@ class RedisStoreConfig(BaseSettings):
     knowledge_ttl: int = 86400
     max_messages: int = 50
 
-    model_config = SettingsConfigDict(
-        extra="ignore",
-        env_file=".env",
-        env_file_encoding="utf-8"
-    )
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 
     @field_validator("redis_port")
     @classmethod
@@ -60,4 +57,3 @@ class RedisStoreConfig(BaseSettings):
 @lru_cache()
 def get_redis_store_config() -> RedisStoreConfig:
     return RedisStoreConfig()
-
