@@ -1,8 +1,11 @@
-from qdrant_client import QdrantClient
-from swarm.integrations.qdrant.config import QdrantConfig
-from dataclasses import dataclass
 import asyncio
 import logging
+from dataclasses import dataclass
+
+from qdrant_client import QdrantClient
+
+from swarm.integrations.qdrant.config import QdrantConfig
+
 
 @dataclass
 class SearchResult:
@@ -12,7 +15,6 @@ class SearchResult:
 
 
 class QdrantService:
-
     def __init__(self, config: QdrantConfig):
         self._config = config
         self._client = QdrantClient(
@@ -23,7 +25,9 @@ class QdrantService:
         self._client.set_model(config.embedding_model)
         logging.info(
             "QdrantService initialized at %s:%d with model '%s'",
-            config.host, config.port, config.embedding_model,
+            config.host,
+            config.port,
+            config.embedding_model,
         )
 
     def ensure_collection(self, domain: str) -> None:
@@ -68,10 +72,7 @@ class QdrantService:
             SearchResult(
                 document=hit.document,
                 score=hit.score,
-                metadata={
-                    k: v for k, v in (hit.metadata or {}).items()
-                    if k != "document"
-                },
+                metadata={k: v for k, v in (hit.metadata or {}).items() if k != "document"},
             )
             for hit in raw_results
         ]

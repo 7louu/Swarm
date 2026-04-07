@@ -1,13 +1,14 @@
-from swarm.tools.response import ToolResponse
-from swarm.tools.base import SwarmBaseTool
-from typing import Any, Optional, Type
+from typing import Optional, Type
+
 from pydantic import BaseModel, Field
+
+from swarm.tools.base import SwarmBaseTool
+from swarm.tools.response import ToolResponse
+
 
 class PostToLinkedinInput(BaseModel):
     text: str = Field(description="The text content to post on LinkedIn.")
-    image_url: Optional[str] = Field(
-        default=None, description="Optional image URL to attach to the post."
-    )
+    image_url: Optional[str] = Field(default=None, description="Optional image URL to attach to the post.")
 
 
 class PostToLinkedinTool(SwarmBaseTool):

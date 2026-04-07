@@ -1,12 +1,13 @@
-from swarm.cli.db import app as db_app
-from swarm.cli.docker import app as docker_app
-from swarm.cli.rag import app as rag_app
-from swarm.cli.dev import dev
-from swarm.cli.worker import worker
-from swarm.cli.test_cmd import test
-from swarm.cli.lint import lint
-from swarm.cli.finetune import finetune
 import typer
+
+from swarm.cli.db import app as db_app
+from swarm.cli.dev import dev
+from swarm.cli.docker import app as docker_app
+from swarm.cli.finetune import finetune
+from swarm.cli.lint import lint
+from swarm.cli.rag import app as rag_app
+from swarm.cli.test_cmd import test
+from swarm.cli.worker import worker
 
 app = typer.Typer(name="swarm", help="Swarm CLI", no_args_is_help=True)
 

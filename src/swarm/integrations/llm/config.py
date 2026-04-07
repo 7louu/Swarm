@@ -1,6 +1,8 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
 from swarm.integrations.llm.quantization import QuantizationType
+
 
 class LLMIntegrationConfig(BaseSettings):
     model_name: str = "Qwen/Qwen2.5-3B-Instruct"
@@ -13,14 +15,11 @@ class LLMIntegrationConfig(BaseSettings):
     do_sample: bool = True
     device: str = "cuda:0"
 
+
 class OpenRouterConfig(BaseSettings):
     openrouter_api_key: str = Field(validation_alias="SWARM_OPENROUTER_API_KEY")
     openrouter_model: str = Field(validation_alias="SWARM_OPENROUTER_MODEL")
     openrouter_base_url: str = Field(validation_alias="SWARM_OPENROUTER_BASE_URL")
     openrouter_timeout: int = 30
 
-    model_config = SettingsConfigDict(
-        extra="ignore",
-        env_file=".env",
-        env_file_encoding="utf-8"
-    )
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8")

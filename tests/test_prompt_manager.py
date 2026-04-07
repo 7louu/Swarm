@@ -1,11 +1,18 @@
-import pytest
 from dataclasses import dataclass
 from typing import Optional
-from swarm.prompts.prompt_manager import PromptManager
-from swarm.prompts.context import PromptContext, SalesContext, CommunicationStyle, ProspectInformation
 
+import pytest
+
+from swarm.prompts.context import (
+    CommunicationStyle,
+    PromptContext,
+    ProspectInformation,
+    SalesContext,
+)
+from swarm.prompts.prompt_manager import PromptManager
 
 # --- Fixtures ---
+
 
 @pytest.fixture
 def tmp_templates_dir(tmp_path):
@@ -47,6 +54,7 @@ def sales_template(tmp_templates_dir):
 
 # --- Helper contexts ---
 
+
 @dataclass
 class SimpleContext(PromptContext):
     company: str = ""
@@ -59,8 +67,8 @@ class NestedContext(PromptContext):
 
 # --- Tests: _load_template ---
 
-class TestLoadTemplate:
 
+class TestLoadTemplate:
     def test_loads_existing_template(self, simple_template):
         pm = PromptManager(templates_dir=str(simple_template))
         result = pm._load_template("simple")
@@ -81,10 +89,11 @@ class TestLoadTemplate:
         result = pm._load_template("simple")
         assert result == "Hello {agent_name}, welcome to {company}."
 
+
 # --- Tests: get_system_prompt ---
 
-class TestGetSystemPrompt:
 
+class TestGetSystemPrompt:
     def test_renders_flat_variables(self, simple_template):
         pm = PromptManager(templates_dir=str(simple_template))
         ctx = SimpleContext(agent_name="TestBot", company="Acme")
@@ -95,7 +104,7 @@ class TestGetSystemPrompt:
         pm = PromptManager(templates_dir=str(nested_template))
         ctx = NestedContext(
             agent_name="Bot",
-            communication_style=CommunicationStyle(tone="friendly", rule="be helpful")
+            communication_style=CommunicationStyle(tone="friendly", rule="be helpful"),
         )
         result = pm.get_system_prompt("nested", ctx)
         assert result == "Tone: friendly, Rule: be helpful"
@@ -112,7 +121,7 @@ class TestGetSystemPrompt:
             target_audience="CTOs",
             unique_selling_points="fast",
             sector="tech",
-            prospect=ProspectInformation(name="John")
+            prospect=ProspectInformation(name="John"),
         )
         result = pm.get_system_prompt("sales", ctx)
         assert "Eva" in result
@@ -126,8 +135,8 @@ class TestGetSystemPrompt:
 
 # --- Tests: SalesContext.from_defaults ---
 
-class TestSalesContextFromDefaults:
 
+class TestSalesContextFromDefaults:
     def test_returns_sales_context_instance(self):
         ctx = SalesContext.from_defaults()
         assert isinstance(ctx, SalesContext)
@@ -148,8 +157,8 @@ class TestSalesContextFromDefaults:
 
 # --- Tests: Integration with real sales.txt ---
 
-class TestIntegrationWithRealTemplate:
 
+class TestIntegrationWithRealTemplate:
     def test_real_sales_template_renders_without_error(self):
         """Ensures from_defaults() + the actual sales.txt don't produce a KeyError."""
         pm = PromptManager(templates_dir="src/swarm/prompts")

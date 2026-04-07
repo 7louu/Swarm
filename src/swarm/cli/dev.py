@@ -1,6 +1,8 @@
 import subprocess
 import sys
+
 import typer
+
 
 def dev(
     host: str = typer.Option("0.0.0.0", help="Bind host."),
@@ -9,10 +11,14 @@ def dev(
 ) -> None:
     """Start the FastAPI development server."""
     cmd = [
-        sys.executable, "-m", "uvicorn",
+        sys.executable,
+        "-m",
+        "uvicorn",
         "swarm.api.routes.main:app",
-        "--host", host,
-        "--port", str(port),
+        "--host",
+        host,
+        "--port",
+        str(port),
     ]
     if reload:
         cmd.append("--reload")

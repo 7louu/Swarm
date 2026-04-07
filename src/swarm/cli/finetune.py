@@ -1,12 +1,18 @@
+import logging
+from typing import Optional
+
+import typer
+
 from swarm.finetuning.config import FineTuningConfig
 from swarm.finetuning.trainer import Trainer
 from swarm.integrations.llm.config import LLMIntegrationConfig
-from typing import Optional
-import logging
-import typer
+
 
 def finetune(
-    dataset: str = typer.Option(..., help="Path to dataset directory (e.g. src/swarm/finetuning/datasets/sales)."),
+    dataset: str = typer.Option(
+        ...,
+        help="Path to dataset directory (e.g. src/swarm/finetuning/datasets/sales).",
+    ),
     adapter_version: str = typer.Option(..., "--adapter-version", help="Adapter version tag (e.g. v4)."),
     epochs: Optional[int] = typer.Option(None, help="Number of training epochs."),
     lr: Optional[float] = typer.Option(None, help="Learning rate."),

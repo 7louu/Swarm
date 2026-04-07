@@ -1,23 +1,26 @@
+import asyncio
+import logging
+
 from arq.connections import RedisSettings
+
 from swarm.database.config import get_config
-from swarm.workers.tasks.content_generation import content_generation
-from swarm.workers.tasks.linkedin_publishing import linkedin_publishing
-from swarm.integrations.llm.service import LLMService
-from swarm.integrations.llm.config import LLMIntegrationConfig
+from swarm.database.session import engine, session_factory
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.linkedin.config import get_linkedin_config
-from swarm.integrations.telegram.client import TelegramClient
-from swarm.integrations.telegram.config import get_telegram_config
+from swarm.integrations.llm.config import LLMIntegrationConfig
+from swarm.integrations.llm.service import LLMService
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.integrations.qdrant.config import get_qdrant_config
 from swarm.integrations.qdrant.ingestion import DocumentIngester
-from swarm.database.session import session_factory, engine
-from swarm.prompts.prompt_manager import PromptManager
+from swarm.integrations.telegram.client import TelegramClient
+from swarm.integrations.telegram.config import get_telegram_config
 from swarm.knowledge import KnowledgeLoader
 from swarm.memory import RedisStore
 from swarm.memory.config import get_redis_store_config
-import asyncio
-import logging
+from swarm.prompts.prompt_manager import PromptManager
+from swarm.workers.tasks.content_generation import content_generation
+from swarm.workers.tasks.linkedin_publishing import linkedin_publishing
+
 
 async def on_startup(ctx):
     ctx["db_session"] = session_factory
@@ -28,13 +31,10 @@ async def on_startup(ctx):
     ctx["linkedin_client"] = LinkedinClient(
         client_id=linkedin_config.client_id,
         client_secret=linkedin_config.client_secret,
-        redirect_uri=linkedin_config.redirect_uri
+        redirect_uri=linkedin_config.redirect_uri,
     )
     telegram_config = get_telegram_config()
-    ctx["telegram_client"] = TelegramClient(
-        bot_token=telegram_config.bot_token,
-        chat_id=telegram_config.chat_id
-    )
+    ctx["telegram_client"] = TelegramClient(bot_token=telegram_config.bot_token, chat_id=telegram_config.chat_id)
     redis_store = RedisStore(get_redis_store_config())
     await redis_store.connect()
     ctx["redis_store"] = redis_store
@@ -67,13 +67,12 @@ async def on_shutdown(ctx):
     ctx["qdrant_service"].close()
     await ctx["db_engine"].dispose()
 
-class WorkerSettings():
+
+class WorkerSettings:
     config = get_config()
 
     redis_settings: RedisSettings = RedisSettings(
-        host=config.redis_host,
-        port=config.redis_port,
-        password=config.redis_password
+        host=config.redis_host, port=config.redis_port, password=config.redis_password
     )
 
     functions = [content_generation, linkedin_publishing]

@@ -1,9 +1,10 @@
+from unittest.mock import MagicMock
+
 import pytest
 import torch
-from unittest.mock import MagicMock
+
 from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.llm.service import LLMService
-
 
 ADAPTER_PATH = "src/swarm/finetuning/adapters"
 

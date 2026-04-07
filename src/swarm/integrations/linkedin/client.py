@@ -1,6 +1,8 @@
-import httpx
-from urllib.parse import urlencode
 import logging
+from urllib.parse import urlencode
+
+import httpx
+
 
 class LinkedinClient:
     def __init__(self, client_id: str, client_secret: str, redirect_uri: str):
@@ -11,8 +13,8 @@ class LinkedinClient:
             timeout=httpx.Timeout(30.0, connect=5.0),
             headers={
                 "Content-Type": "application/json",
-                "X-Restli-Protocol-Version": "2.0.0"
-            }
+                "X-Restli-Protocol-Version": "2.0.0",
+            },
         )
 
     def get_auth_url(self, state: str) -> str:
@@ -21,7 +23,7 @@ class LinkedinClient:
             "client_id": self.client_id,
             "redirect_uri": self.redirect_uri,
             "state": state,
-            "scope": "openid profile w_member_social"
+            "scope": "openid profile w_member_social",
         }
         query_string = urlencode(params)
         auth_url = f"https://www.linkedin.com/oauth/v2/authorization?{query_string}"
@@ -37,9 +39,9 @@ class LinkedinClient:
                     "code": code,
                     "redirect_uri": self.redirect_uri,
                     "client_id": self.client_id,
-                    "client_secret": self.client_secret
+                    "client_secret": self.client_secret,
                 },
-                headers={"Content-Type": "application/x-www-form-urlencoded"}
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
             response.raise_for_status()
             return response.json()
@@ -57,9 +59,9 @@ class LinkedinClient:
                     "grant_type": "refresh_token",
                     "refresh_token": refresh_token,
                     "client_id": self.client_id,
-                    "client_secret": self.client_secret
+                    "client_secret": self.client_secret,
                 },
-                headers={"Content-Type": "application/x-www-form-urlencoded"}
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
             response.raise_for_status()
             return response.json()
@@ -78,19 +80,13 @@ class LinkedinClient:
                     "lifecycleState": "PUBLISHED",
                     "specificContent": {
                         "com.linkedin.ugc.ShareContent": {
-                            "shareCommentary": {
-                                "text": content
-                            },
-                            "shareMediaCategory": "NONE"
+                            "shareCommentary": {"text": content},
+                            "shareMediaCategory": "NONE",
                         }
                     },
-                    "visibility": {
-                        "com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC"
-                    }
+                    "visibility": {"com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC"},
                 },
-                headers={
-                    "Authorization": f"Bearer {access_token}"
-                }
+                headers={"Authorization": f"Bearer {access_token}"},
             )
             response.raise_for_status()
             return response.json()

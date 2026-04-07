@@ -1,18 +1,23 @@
-from fastapi import APIRouter, HTTPException, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
+import logging
+import uuid
+from datetime import UTC, datetime
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from swarm.api.models.drafts import ContentDraftResponse, RejectDraftRequest
 from swarm.api.services.dependencies import get_session
 from swarm.database.models.content_draft import ContentDraft, ContentStatus
-from datetime import datetime, UTC
-from typing import Optional
-import uuid
-import logging
 
 router = APIRouter()
 
+
 @router.get("/content/drafts")
-async def get_all_content_drafts(session: AsyncSession = Depends(get_session), status: Optional[ContentStatus] = None) -> list[ContentDraftResponse]:
+async def get_all_content_drafts(
+    session: AsyncSession = Depends(get_session), status: Optional[ContentStatus] = None
+) -> list[ContentDraftResponse]:
     query = select(ContentDraft)
     if status:
         query = query.where(ContentDraft.status == status)
@@ -25,8 +30,11 @@ async def get_all_content_drafts(session: AsyncSession = Depends(get_session), s
 
     return [ContentDraftResponse.model_validate(draft) for draft in drafts]
 
+
 @router.get("/content/drafts/{event_id}")
-async def get_content_draft(event_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> list[ContentDraftResponse]:
+async def get_content_draft(
+    event_id: uuid.UUID, session: AsyncSession = Depends(get_session)
+) -> list[ContentDraftResponse]:
     statement = await session.execute(select(ContentDraft).where(ContentDraft.event_id == event_id))
     drafts = statement.scalars().all()
     if not drafts:
@@ -37,7 +45,9 @@ async def get_content_draft(event_id: uuid.UUID, session: AsyncSession = Depends
 
 
 @router.patch("/content/drafts/{draft_id}/approve")
-async def approve_content_draft(draft_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> ContentDraftResponse:
+async def approve_content_draft(
+    draft_id: uuid.UUID, session: AsyncSession = Depends(get_session)
+) -> ContentDraftResponse:
     statement = await session.execute(select(ContentDraft).where(ContentDraft.id == draft_id))
     draft = statement.scalars().first()
     if not draft:
@@ -46,7 +56,10 @@ async def approve_content_draft(draft_id: uuid.UUID, session: AsyncSession = Dep
 
     if draft.status != ContentStatus.PENDING:
         logging.warning(f"Attempt to approve content draft with ID {draft_id} that is not in pending status")
-        raise HTTPException(status_code=400, detail="Only content drafts in pending status can be approved")
+        raise HTTPException(
+            status_code=400,
+            detail="Only content drafts in pending status can be approved",
+        )
 
     draft.status = ContentStatus.APPROVED
     draft.approved_at = datetime.now(UTC).replace(tzinfo=None)
@@ -55,8 +68,13 @@ async def approve_content_draft(draft_id: uuid.UUID, session: AsyncSession = Dep
 
     return ContentDraftResponse.model_validate(draft)
 
+
 @router.patch("/content/drafts/{draft_id}/reject")
-async def reject_content_draft(draft_id: uuid.UUID, request: RejectDraftRequest, session: AsyncSession = Depends(get_session)) -> ContentDraftResponse:
+async def reject_content_draft(
+    draft_id: uuid.UUID,
+    request: RejectDraftRequest,
+    session: AsyncSession = Depends(get_session),
+) -> ContentDraftResponse:
     statement = await session.execute(select(ContentDraft).where(ContentDraft.id == draft_id))
     draft = statement.scalars().first()
     if not draft:
@@ -65,7 +83,10 @@ async def reject_content_draft(draft_id: uuid.UUID, request: RejectDraftRequest,
 
     if draft.status != ContentStatus.PENDING:
         logging.warning(f"Attempt to reject content draft with ID {draft_id} that is not in pending status")
-        raise HTTPException(status_code=400, detail="Only content drafts in pending status can be rejected")
+        raise HTTPException(
+            status_code=400,
+            detail="Only content drafts in pending status can be rejected",
+        )
 
     draft.status = ContentStatus.REJECTED
     draft.rejection_reason = request.rejection_reason

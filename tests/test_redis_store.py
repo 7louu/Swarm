@@ -1,7 +1,8 @@
 import json
+
+import fakeredis.aioredis
 import pytest
 import pytest_asyncio
-import fakeredis.aioredis
 
 from swarm.memory.config import RedisStoreConfig
 from swarm.memory.redis_store import RedisStore
@@ -35,7 +36,6 @@ async def redis_store(config):
 
 
 class TestLifecycle:
-
     @pytest.mark.asyncio
     async def test_connect_sets_redis_client(self, config):
         store = RedisStore(config)
@@ -68,7 +68,6 @@ class TestLifecycle:
 
 
 class TestKeyNamespacing:
-
     def test_key_uses_configured_prefix(self, redis_store):
         assert redis_store._key("conv", "123", "messages") == "swarm:conv:123:messages"
 
@@ -89,7 +88,6 @@ class TestKeyNamespacing:
 
 
 class TestConversationDomain:
-
     @pytest.mark.asyncio
     async def test_add_and_get_messages(self, redis_store):
         msgs = [
@@ -160,7 +158,6 @@ class TestConversationDomain:
 
 
 class TestSessionDomain:
-
     @pytest.mark.asyncio
     async def test_create_and_get_session(self, redis_store):
         data = {"user_id": "u1", "authenticated": True}
@@ -205,7 +202,6 @@ class TestSessionDomain:
 
 
 class TestCacheDomain:
-
     @pytest.mark.asyncio
     async def test_set_and_get_cached_dict(self, redis_store):
         data = {"prompt": "system prompt", "tokens": 150}
@@ -248,7 +244,6 @@ class TestCacheDomain:
 
 
 class TestTTLBehavior:
-
     @pytest.mark.asyncio
     async def test_message_key_has_ttl(self, redis_store):
         await redis_store.add_message("conv1", {"role": "user", "content": "hi"})
@@ -286,7 +281,6 @@ class TestTTLBehavior:
 
 
 class TestJsonSerialization:
-
     @pytest.mark.asyncio
     async def test_message_stored_as_json(self, redis_store):
         msg = {"role": "user", "content": "test"}

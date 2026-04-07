@@ -1,9 +1,13 @@
-from pydantic import BaseModel
 from typing import Optional
-#the agent who sent the message
+
+from pydantic import BaseModel
+
+
+# the agent who sent the message
 class Account(BaseModel):
     id: int
     name: str
+
 
 class Sender(BaseModel):
     account: Optional[Account] = None
@@ -19,7 +23,8 @@ class Sender(BaseModel):
     blocked: Optional[bool] = None
     type: Optional[str] = None
 
-#the user who sent the message
+
+# the user who sent the message
 class Assignee(BaseModel):
     id: int
     name: str
@@ -28,4 +33,3 @@ class Assignee(BaseModel):
     type: Optional[str] = None
     availability_status: Optional[str] = None
     thumbnail: Optional[str] = None
-

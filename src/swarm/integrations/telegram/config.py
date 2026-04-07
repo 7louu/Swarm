@@ -1,6 +1,7 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field, field_validator
 from functools import lru_cache
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class TelegramConfig(BaseSettings):
@@ -9,11 +10,7 @@ class TelegramConfig(BaseSettings):
     webhook_secret: str = Field(validation_alias="SWARM_TELEGRAM_WEBHOOK_SECRET")
     webhook_url: str = Field(validation_alias="SWARM_TELEGRAM_WEBHOOK_URL")
 
-    model_config = SettingsConfigDict(
-        extra="ignore",
-        env_file=".env",
-        env_file_encoding="utf-8"
-    )
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8")
 
     @field_validator("bot_token")
     @classmethod

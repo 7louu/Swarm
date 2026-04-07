@@ -1,8 +1,11 @@
-from pydantic import BaseModel, ConfigDict
-from swarm.database.models.content_draft import ContentPlatform, ContentStatus
-from typing import Optional
-from datetime import datetime
 import uuid
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict
+
+from swarm.database.models.content_draft import ContentPlatform, ContentStatus
+
 
 class ContentDraftResponse(BaseModel):
     id: uuid.UUID
@@ -20,6 +23,7 @@ class ContentDraftResponse(BaseModel):
     posted_at: Optional[datetime] = None
     generation_metadata: dict
     model_config = ConfigDict(from_attributes=True)
+
 
 class RejectDraftRequest(BaseModel):
     rejection_reason: str

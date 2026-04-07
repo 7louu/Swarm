@@ -1,6 +1,8 @@
 import subprocess
 import sys
+
 import typer
+
 
 def lint(
     fix: bool = typer.Option(False, "--fix", help="Auto-fix lint issues and format code."),

@@ -1,9 +1,10 @@
-from sqlmodel import SQLModel, Field
-from sqlalchemy import text
-from enum import Enum
-from datetime import datetime, date, UTC
-from typing import Optional
 import uuid
+from datetime import UTC, date, datetime
+from enum import Enum
+from typing import Optional
+
+from sqlalchemy import text
+from sqlmodel import Field, SQLModel
 
 
 class TaskStatus(str, Enum):
@@ -30,14 +31,10 @@ class Task(SQLModel, table=True):
     priority: TaskPriority = TaskPriority.MEDIUM
     assigned_to: Optional[str] = None
     due_date: Optional[date] = None
-    created_at: datetime = Field(
-        sa_column_kwargs={
-            "server_default": text("NOW()")
-        }
-    )
+    created_at: datetime = Field(sa_column_kwargs={"server_default": text("NOW()")})
     updated_at: datetime = Field(
         sa_column_kwargs={
             "server_default": text("NOW()"),
-            "onupdate": lambda: datetime.now(UTC).replace(tzinfo=None)
+            "onupdate": lambda: datetime.now(UTC).replace(tzinfo=None),
         }
     )

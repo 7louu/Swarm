@@ -1,5 +1,6 @@
-import httpx
 import logging
+
+import httpx
 
 
 class TelegramClient:
@@ -7,9 +8,7 @@ class TelegramClient:
         self.bot_token = bot_token
         self.chat_id = chat_id
         self.base_url = f"https://api.telegram.org/bot{bot_token}"
-        self.http_client = httpx.AsyncClient(
-            timeout=httpx.Timeout(30.0, connect=5.0)
-        )
+        self.http_client = httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=5.0))
 
     async def set_webhook(self, webhook_url: str, secret_token: str) -> bool:
         url = f"{self.base_url}/setWebhook"
@@ -19,8 +18,8 @@ class TelegramClient:
                 json={
                     "url": webhook_url,
                     "secret_token": secret_token,
-                    "allowed_updates": ["message", "callback_query"]
-                }
+                    "allowed_updates": ["message", "callback_query"],
+                },
             )
             response.raise_for_status()
             result = response.json()
@@ -34,19 +33,16 @@ class TelegramClient:
             logging.error(f"Failed to set Telegram webhook: {e}")
             return False
 
-    async def send_draft_for_approval(self, draft_id: str, content: str, hashtags: list[str], platform: str) -> dict | None:
+    async def send_draft_for_approval(
+        self, draft_id: str, content: str, hashtags: list[str], platform: str
+    ) -> dict | None:
         url = f"{self.base_url}/sendMessage"
-        text = (
-            f"<b>New Draft for Approval</b>\n"
-            f"<b>Platform:</b> {platform}\n\n"
-            f"{content}\n\n"
-            f"{' '.join(hashtags)}"
-        )
+        text = f"<b>New Draft for Approval</b>\n<b>Platform:</b> {platform}\n\n{content}\n\n{' '.join(hashtags)}"
         inline_keyboard = {
             "inline_keyboard": [
                 [
                     {"text": "Approve", "callback_data": f"approve:{draft_id}"},
-                    {"text": "Reject", "callback_data": f"reject:{draft_id}"}
+                    {"text": "Reject", "callback_data": f"reject:{draft_id}"},
                 ]
             ]
         }
@@ -58,8 +54,8 @@ class TelegramClient:
                     "chat_id": self.chat_id,
                     "text": text,
                     "parse_mode": "HTML",
-                    "reply_markup": inline_keyboard
-                }
+                    "reply_markup": inline_keyboard,
+                },
             )
             response.raise_for_status()
             result = response.json()
@@ -73,13 +69,15 @@ class TelegramClient:
             logging.error(f"Failed to send draft {draft_id} to Telegram: {e}")
             return None
 
-    async def edit_message_text(self, chat_id: str, message_id: int, text: str, reply_markup: dict | None = None) -> bool:
+    async def edit_message_text(
+        self, chat_id: str, message_id: int, text: str, reply_markup: dict | None = None
+    ) -> bool:
         url = f"{self.base_url}/editMessageText"
         payload = {
             "chat_id": chat_id,
             "message_id": message_id,
             "text": text,
-            "parse_mode": "HTML"
+            "parse_mode": "HTML",
         }
         if reply_markup:
             payload["reply_markup"] = reply_markup
@@ -96,14 +94,7 @@ class TelegramClient:
     async def send_message(self, chat_id: str, text: str) -> dict | None:
         url = f"{self.base_url}/sendMessage"
         try:
-            response = await self.http_client.post(
-                url,
-                json={
-                    "chat_id": chat_id,
-                    "text": text,
-                    "parse_mode": "HTML"
-                }
-            )
+            response = await self.http_client.post(url, json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"})
             response.raise_for_status()
             result = response.json()
             if result.get("ok"):

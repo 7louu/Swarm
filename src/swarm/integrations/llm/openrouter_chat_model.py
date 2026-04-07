@@ -1,12 +1,17 @@
-from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import BaseMessage, AIMessage, SystemMessage, ToolMessage
-from langchain_core.outputs import ChatResult, ChatGeneration
-from langchain_core.callbacks import CallbackManagerForLLMRun, AsyncCallbackManagerForLLMRun
-from swarm.integrations.llm.config import OpenRouterConfig
-from typing import Optional, List, Any
-import requests
 import asyncio
 import json
+from typing import Any, List, Optional
+
+import requests
+from langchain_core.callbacks import (
+    AsyncCallbackManagerForLLMRun,
+    CallbackManagerForLLMRun,
+)
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage, SystemMessage, ToolMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+
+from swarm.integrations.llm.config import OpenRouterConfig
 
 
 class OpenRouterChatModel(BaseChatModel):
@@ -57,9 +62,7 @@ class OpenRouterChatModel(BaseChatModel):
             for tc in choice.get("tool_calls", [])
         ]
 
-        return ChatResult(generations=[
-            ChatGeneration(message=AIMessage(content=content, tool_calls=tool_calls))
-        ])
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=content, tool_calls=tool_calls))])
 
     async def _agenerate(
         self,
@@ -68,9 +71,7 @@ class OpenRouterChatModel(BaseChatModel):
         run_manager: Optional[AsyncCallbackManagerForLLMRun] = None,
         **kwargs: Any,
     ) -> ChatResult:
-        return await asyncio.to_thread(
-            self._generate, messages, stop, run_manager, **kwargs
-        )
+        return await asyncio.to_thread(self._generate, messages, stop, run_manager, **kwargs)
 
     @staticmethod
     def _to_openai_message(message: BaseMessage) -> dict:
