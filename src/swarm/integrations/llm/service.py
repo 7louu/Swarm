@@ -1,6 +1,9 @@
 import asyncio
+import json
 import logging
+import re
 import time
+import uuid
 from typing import Any, Dict, Optional
 
 import torch
@@ -9,7 +12,6 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from swarm.finetuning.adapter_manager import AdapterManager
 from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.llm.quantization import (
-    QuantizationType,
     factory_quantization_config,
 )
 from swarm.utils.exceptions import (
@@ -35,17 +37,17 @@ class LLMService:
         self.adapter_output_save_path: Optional[str] = adapter_output_save_path
 
     def load_model(self) -> None:
-        quantization_config = factory_quantization_config(QuantizationType.INT4)
+        quantization_config = factory_quantization_config(self.config.quantization_type)
 
         if quantization_config is None:
-            raise QuantizationError(f"Unsupported quantization type: {self.config.quantization}")
+            raise QuantizationError(f"Unsupported quantization type: {self.config.quantization_type}")
 
         logging.info(f"Loading model {self.config.model_name} with quantization {quantization_config}")
 
         model = AutoModelForCausalLM.from_pretrained(
             self.config.model_name,
             quantization_config=quantization_config,
-            device_map="cuda:0",
+            device_map=self.config.device,
             dtype=torch.float16,
             low_cpu_mem_usage=True,
         )
@@ -83,6 +85,7 @@ class LLMService:
         chat_history: list = None,
         system_prompt: str = None,
         adapter_name: Optional[str] = None,
+        tools: Optional[list[dict]] = None,
     ) -> ModelResponse:
 
         if not self.is_loaded:
@@ -97,7 +100,11 @@ class LLMService:
             messages.append({"role": "system", "content": system_prompt})
         messages += history + [{"role": "user", "content": message}]
 
-        text = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        template_kwargs = {"tokenize": False, "add_generation_prompt": True}
+        if tools:
+            template_kwargs["tools"] = tools
+
+        text = self.tokenizer.apply_chat_template(messages, **template_kwargs)
 
         model_inputs = self.tokenizer([text], return_tensors="pt").to(self.config.device)
 
@@ -147,17 +154,41 @@ class LLMService:
             output_ids[len(input_ids) :] for input_ids, output_ids in zip(model_inputs.input_ids, generated_ids)
         ]
 
-        response = self.tokenizer.batch_decode(generated_ids, skip_special_tokens=True)[0]
+        raw_output = self.tokenizer.batch_decode(generated_ids, skip_special_tokens=True)[0]
+
+        content, tool_calls = self._parse_tool_calls(raw_output)
 
         return ModelResponse(
-            content=response,
+            content=content,
             model_name=self.config.model_name,
             generation_time_seconds=gen_time,
             input_tokens=model_inputs.input_ids.shape[1],
             output_tokens=generated_ids[0].shape[0],
-            finish_reason="stop",
+            finish_reason="tool_calls" if tool_calls else "stop",
             created_at=time.time(),
+            tool_calls=tool_calls,
         )
+
+    @staticmethod
+    def _parse_tool_calls(raw_output: str) -> tuple[str, list[dict]]:
+        tool_calls = []
+        pattern = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", re.DOTALL)
+
+        for match in pattern.finditer(raw_output):
+            try:
+                parsed = json.loads(match.group(1))
+                tool_calls.append(
+                    {
+                        "name": parsed["name"],
+                        "args": parsed.get("arguments", {}),
+                        "id": str(uuid.uuid4()),
+                    }
+                )
+            except (json.JSONDecodeError, KeyError) as e:
+                logging.warning(f"Failed to parse tool call block: {e}")
+
+        content = pattern.sub("", raw_output).strip()
+        return content, tool_calls
 
     async def generate_async(
         self,
@@ -165,5 +196,8 @@ class LLMService:
         chat_history: list = None,
         system_prompt: str = None,
         adapter_name: Optional[str] = None,
+        tools: Optional[list[dict]] = None,
     ) -> ModelResponse:
-        return await asyncio.to_thread(self.generate_response, message, chat_history, system_prompt, adapter_name)
+        return await asyncio.to_thread(
+            self.generate_response, message, chat_history, system_prompt, adapter_name, tools
+        )
