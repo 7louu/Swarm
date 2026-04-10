@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime, time
+from datetime import datetime, time, timezone
 
 from sqlalchemy import Column, text
 from sqlalchemy.dialects.postgresql import JSONB
@@ -20,6 +20,6 @@ class PostingSchedule(SQLModel, table=True):
     updated_at: datetime = Field(
         sa_column_kwargs={
             "server_default": text("NOW()"),
-            "onupdate": lambda: datetime.now(UTC).replace(tzinfo=None),
+            "onupdate": lambda: datetime.now(timezone.utc).replace(tzinfo=None),
         }
     )

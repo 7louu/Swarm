@@ -1,6 +1,6 @@
 import logging
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -58,7 +58,8 @@ async def linkedin_callback(
         .values(
             access_token=token_response["access_token"],
             refresh_token=token_response.get("refresh_token"),
-            token_expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=token_response["expires_in"]),
+            token_expires_at=datetime.now(timezone.utc).replace(tzinfo=None)
+            + timedelta(seconds=token_response["expires_in"]),
             linkedin_user_id=user_id,
             linkedin_username=user_name,
         )
@@ -67,7 +68,7 @@ async def linkedin_callback(
             set_={
                 "access_token": token_response["access_token"],
                 "refresh_token": token_response.get("refresh_token"),
-                "token_expires_at": datetime.now(UTC).replace(tzinfo=None)
+                "token_expires_at": datetime.now(timezone.utc).replace(tzinfo=None)
                 + timedelta(seconds=token_response["expires_in"]),
                 "linkedin_username": user_name,
             },

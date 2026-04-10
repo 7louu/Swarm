@@ -1,6 +1,6 @@
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -113,7 +113,7 @@ async def delete_event(event_id: uuid.UUID, session: AsyncSession = Depends(get_
         .where(CompanyEvent.id == event_id)
         .values(
             status=EventStatus.DELETED,
-            deleted_at=datetime.now(UTC).replace(tzinfo=None),
+            deleted_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
     )
     await session.commit()

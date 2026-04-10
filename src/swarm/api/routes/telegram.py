@@ -1,6 +1,6 @@
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
@@ -112,7 +112,7 @@ async def _on_approve(
         return f"Draft already {draft.status.value}"
 
     draft.status = ContentStatus.APPROVED
-    draft.approved_at = datetime.now(UTC).replace(tzinfo=None)
+    draft.approved_at = datetime.now(timezone.utc).replace(tzinfo=None)
     await session.commit()
 
     await telegram_client.edit_message_text(chat_id, message_id, f"<b>APPROVED</b>\n\n{original_text}")
