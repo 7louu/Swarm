@@ -66,3 +66,19 @@ class SalesContext(PromptContext):
             sector="",
             prospect=ProspectInformation(name="", company="", role="", industry="", signal=""),
         )
+
+
+@dataclass
+class RouterContext(PromptContext):
+    user_message: str = ""
+    conversation_summary: str = ""
+
+
+@dataclass
+class TechSupportContext(PromptContext):
+    pass
+
+
+@dataclass
+class ProjectManagerContext(PromptContext):
+    pass

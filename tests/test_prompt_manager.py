@@ -5,9 +5,12 @@ import pytest
 
 from swarm.prompts.context import (
     CommunicationStyle,
+    ProjectManagerContext,
     PromptContext,
     ProspectInformation,
+    RouterContext,
     SalesContext,
+    TechSupportContext,
 )
 from swarm.prompts.prompt_manager import PromptManager
 
@@ -167,3 +170,81 @@ class TestIntegrationWithRealTemplate:
         assert "Eva Marchal" in result
         assert "Ask Innovation" in result
         assert len(result) > 100
+
+    def test_real_router_template_renders_without_error(self):
+        pm = PromptManager(templates_dir="src/swarm/prompts")
+        ctx = RouterContext(
+            user_message="My app keeps crashing after the update.",
+            conversation_summary="User previously reported slow performance.",
+        )
+        result = pm.get_system_prompt("router", ctx)
+        assert "My app keeps crashing after the update." in result
+        assert "User previously reported slow performance." in result
+        assert "tech_support" in result
+        assert "sales" in result
+        assert "project_management" in result
+
+    def test_real_tech_support_template_renders_without_error(self):
+        pm = PromptManager(templates_dir="src/swarm/prompts")
+        ctx = TechSupportContext(
+            agent_name="Clement SAMSON",
+            knowledge_base="## FAQ\nRestart the service to fix error 503.",
+        )
+        result = pm.get_system_prompt("tech_support", ctx)
+        assert "Clement SAMSON" in result
+        assert "Restart the service to fix error 503." in result
+        assert "Information Gathering" in result
+
+    def test_real_project_manager_template_renders_without_error(self):
+        pm = PromptManager(templates_dir="src/swarm/prompts")
+        ctx = ProjectManagerContext(
+            agent_name="Nathalie ROCHE",
+            knowledge_base="## Projects\nQ3 website redesign - on track.",
+        )
+        result = pm.get_system_prompt("project_manager", ctx)
+        assert "Nathalie ROCHE" in result
+        assert "Q3 website redesign - on track." in result
+        assert "Understand the Request" in result
+
+
+# --- Tests: New context classes ---
+
+
+class TestRouterContext:
+    def test_inherits_from_prompt_context(self):
+        ctx = RouterContext()
+        assert isinstance(ctx, PromptContext)
+
+    def test_has_user_message_and_summary(self):
+        ctx = RouterContext(
+            user_message="Help me with pricing",
+            conversation_summary="New conversation",
+        )
+        assert ctx.user_message == "Help me with pricing"
+        assert ctx.conversation_summary == "New conversation"
+
+    def test_defaults_to_empty_strings(self):
+        ctx = RouterContext()
+        assert ctx.user_message == ""
+        assert ctx.conversation_summary == ""
+        assert ctx.knowledge_base == ""
+
+
+class TestTechSupportContext:
+    def test_inherits_from_prompt_context(self):
+        ctx = TechSupportContext()
+        assert isinstance(ctx, PromptContext)
+
+    def test_knowledge_base_inherited(self):
+        ctx = TechSupportContext(knowledge_base="troubleshooting docs")
+        assert ctx.knowledge_base == "troubleshooting docs"
+
+
+class TestProjectManagerContext:
+    def test_inherits_from_prompt_context(self):
+        ctx = ProjectManagerContext()
+        assert isinstance(ctx, PromptContext)
+
+    def test_knowledge_base_inherited(self):
+        ctx = ProjectManagerContext(knowledge_base="project docs")
+        assert ctx.knowledge_base == "project docs"
