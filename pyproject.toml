@@ -32,6 +32,7 @@ dependencies = [
     "trl",
     "sqlmodel",
     "sqlalchemy",
+    "sqlalchemy-utils",
     "asyncpg",
     "alembic",
     "arq",
