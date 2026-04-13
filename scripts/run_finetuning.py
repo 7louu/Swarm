@@ -1,7 +1,9 @@
-from swarm.integrations.llm.config import LLMIntegrationConfig
+import logging
+
 from swarm.finetuning.config import FineTuningConfig
 from swarm.finetuning.trainer import Trainer
-import logging
+from swarm.integrations.llm.config import LLMIntegrationConfig
+
 
 def main():
     try:
@@ -16,6 +18,7 @@ def main():
 
     except Exception as e:
         logging.error(f"An error occurred: {e}")
+
 
 if __name__ == "__main__":
     main()

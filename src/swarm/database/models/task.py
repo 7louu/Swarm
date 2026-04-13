@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, date, datetime
+from datetime import date, datetime, timezone
 from enum import Enum
 from typing import Optional
 
@@ -35,6 +35,6 @@ class Task(SQLModel, table=True):
     updated_at: datetime = Field(
         sa_column_kwargs={
             "server_default": text("NOW()"),
-            "onupdate": lambda: datetime.now(UTC).replace(tzinfo=None),
+            "onupdate": lambda: datetime.now(timezone.utc).replace(tzinfo=None),
         }
     )

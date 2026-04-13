@@ -1,6 +1,6 @@
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -62,7 +62,7 @@ async def approve_content_draft(
         )
 
     draft.status = ContentStatus.APPROVED
-    draft.approved_at = datetime.now(UTC).replace(tzinfo=None)
+    draft.approved_at = datetime.now(timezone.utc).replace(tzinfo=None)
     await session.commit()
     await session.refresh(draft)
 

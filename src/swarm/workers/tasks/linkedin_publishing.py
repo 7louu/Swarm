@@ -1,6 +1,6 @@
 import logging
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select, update
 
@@ -28,7 +28,9 @@ async def linkedin_publishing(ctx, draft_id) -> None:
             logging.error(f"No active LinkedIn credentials found for publishing draft {draft_id}")
             return None
 
-        if credential.token_expires_at and credential.token_expires_at < datetime.now(UTC).replace(tzinfo=None):
+        if credential.token_expires_at and credential.token_expires_at < datetime.now(timezone.utc).replace(
+            tzinfo=None
+        ):
             response = await linkedin_client.refresh_access_token(credential.refresh_token)
             if response:
                 credential.access_token = response["access_token"]
@@ -38,7 +40,7 @@ async def linkedin_publishing(ctx, draft_id) -> None:
                     .values(
                         access_token=response["access_token"],
                         refresh_token=response.get("refresh_token", credential.refresh_token),
-                        token_expires_at=datetime.now(UTC).replace(tzinfo=None)
+                        token_expires_at=datetime.now(timezone.utc).replace(tzinfo=None)
                         + timedelta(seconds=response["expires_in"]),
                     )
                 )
@@ -70,7 +72,7 @@ async def linkedin_publishing(ctx, draft_id) -> None:
             .where(ContentDraft.id == content_draft.id)
             .values(
                 status=ContentStatus.POSTED,
-                posted_at=datetime.now(UTC).replace(tzinfo=None),
+                posted_at=datetime.now(timezone.utc).replace(tzinfo=None),
                 platform_post_id=publish_response.get("id"),
             )
         )
