@@ -1,5 +1,6 @@
 import json
 import logging
+import time
 from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, SystemMessage
@@ -10,15 +11,17 @@ from swarm.prompts.prompt_manager import PromptManager
 
 
 async def router_agent_node(state: AgentState, config: dict) -> dict:
+    start_time = time.time()
+    session_id = state.get("session_id", "unknown")
+
     try:
         context_builder: ContextBuilder = config["configurable"]["context_builder"]
         router_llm: Any = config["configurable"]["router_llm"]
         prompt_manager: PromptManager = config["configurable"]["prompt_manager"]
-        session_id = state["session_id"]
 
         logging.info(
             "Router node: start",
-            extra={"session_id": session_id},
+            extra={"session_id": session_id, "message_count": len(state["messages"])},
         )
 
         user_message = ""
@@ -60,10 +63,13 @@ async def router_agent_node(state: AgentState, config: dict) -> dict:
             f"Router: invoking LLM, message_count={len(messages)}",
             extra={"session_id": session_id},
         )
+
+        llm_start = time.time()
         response = await router_llm.ainvoke(messages, tool_choice="none")
+        llm_elapsed = time.time() - llm_start
 
         logging.debug(
-            f"Router: LLM response received, content_length={len(response.content)}",
+            f"Router: LLM response received, content_length={len(response.content)}, duration={llm_elapsed:.2f}s",
             extra={"session_id": session_id},
         )
 
@@ -118,18 +124,37 @@ async def router_agent_node(state: AgentState, config: dict) -> dict:
         state["classification_confidence"] = confidence
         state["current_agent"] = "router"
 
+        elapsed = time.time() - start_time
         logging.info(
             f"Router node: exit, classification={classification}, confidence={confidence:.2f}",
-            extra={"session_id": session_id},
+            extra={
+                "session_id": session_id,
+                "duration_seconds": elapsed,
+            },
         )
 
         return state
 
+    except KeyError as e:
+        elapsed = time.time() - start_time
+        logging.error(
+            f"Router node: config key error: {str(e)}",
+            extra={"session_id": session_id, "duration_seconds": elapsed},
+        )
+
+        error_msg = "[Router configuration error. Please contact support.]"
+        state["messages"].append(AIMessage(content=error_msg))
+        state["classification"] = "unknown"
+        state["classification_confidence"] = 0.0
+        state["current_agent"] = "router"
+
+        return state
+
     except Exception as e:
-        session_id = state.get("session_id", "unknown")
+        elapsed = time.time() - start_time
         logging.exception(
             f"Router node error: {type(e).__name__}: {str(e)}",
-            extra={"session_id": session_id},
+            extra={"session_id": session_id, "duration_seconds": elapsed},
         )
 
         error_msg = f"[Router Error: {type(e).__name__}. Please try again.]"

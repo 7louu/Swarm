@@ -1,6 +1,6 @@
 from typing import Optional
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.tools.crm_tools import CreateLeadTool, QualifyLeadTool, UpdateLeadTool
@@ -10,32 +10,35 @@ from swarm.tools.ticket_tools import CreateTicketTool, EscalateTicketTool, ListT
 
 
 class ToolRegistry:
-    def __init__(self, session: AsyncSession, qdrant_service: Optional[QdrantService] = None):
-        self.session = session
+    def __init__(self, session_factory: async_sessionmaker, qdrant_service: Optional[QdrantService] = None):
+        self.session_factory = session_factory
         self.qdrant_service = qdrant_service
 
-    def get_tech_support_tools(self) -> list:
-        return [
-            CreateTicketTool(session=self.session),
-            UpdateTicketTool(session=self.session),
-            ListTicketsTool(session=self.session),
-            EscalateTicketTool(session=self.session),
-            KnowledgeSearchTool(qdrant_service=self.qdrant_service),
-        ]
+    async def get_tech_support_tools(self) -> list:
+        async with self.session_factory() as session:
+            return [
+                CreateTicketTool(session=session),
+                UpdateTicketTool(session=session),
+                ListTicketsTool(session=session),
+                EscalateTicketTool(session=session),
+                KnowledgeSearchTool(qdrant_service=self.qdrant_service),
+            ]
 
-    def get_sales_tools(self) -> list:
-        return [
-            CreateLeadTool(session=self.session),
-            UpdateLeadTool(session=self.session),
-            QualifyLeadTool(session=self.session),
-            KnowledgeSearchTool(qdrant_service=self.qdrant_service),
-        ]
+    async def get_sales_tools(self) -> list:
+        async with self.session_factory() as session:
+            return [
+                CreateLeadTool(session=session),
+                UpdateLeadTool(session=session),
+                QualifyLeadTool(session=session),
+                KnowledgeSearchTool(qdrant_service=self.qdrant_service),
+            ]
 
-    def get_pm_tools(self) -> list:
-        return [
-            CreateProjectTool(session=self.session),
-            CreateTaskTool(session=self.session),
-            UpdateTaskTool(session=self.session),
-            ListTasksTool(session=self.session),
-            KnowledgeSearchTool(qdrant_service=self.qdrant_service),
-        ]
+    async def get_pm_tools(self) -> list:
+        async with self.session_factory() as session:
+            return [
+                CreateProjectTool(session=session),
+                CreateTaskTool(session=session),
+                UpdateTaskTool(session=session),
+                ListTasksTool(session=session),
+                KnowledgeSearchTool(qdrant_service=self.qdrant_service),
+            ]
