@@ -18,8 +18,6 @@ from swarm.tools.ticket_tools import CreateTicketTool, EscalateTicketTool, ListT
 # FIXTURES
 # ============================================================================
 
-pytestmark = pytest.mark.skip(reason="CI pipeline errors - will fix later")
-
 
 @pytest.fixture
 def mock_session():
@@ -71,6 +69,7 @@ def task_id():
 # ============================================================================
 
 
+@pytest.mark.skip(reason="CI pipeline errors - will fix later")
 class TestCreateTicketTool:
     """Tests for CreateTicketTool."""
 
@@ -115,6 +114,7 @@ class TestCreateTicketTool:
         assert "Database session not initialized" in response.error
 
 
+@pytest.mark.skip(reason="CI pipeline errors - will fix later")
 class TestUpdateTicketTool:
     """Tests for UpdateTicketTool."""
 
@@ -152,6 +152,7 @@ class TestUpdateTicketTool:
         assert "Ticket not found" in response.error
 
 
+@pytest.mark.skip(reason="CI pipeline errors - will fix later")
 class TestListTicketsTool:
     """Tests for ListTicketsTool."""
 
@@ -188,6 +189,7 @@ class TestListTicketsTool:
         assert response.data["total"] == 1
 
 
+@pytest.mark.skip(reason="CI pipeline errors - will fix later")
 class TestEscalateTicketTool:
     """Tests for EscalateTicketTool."""
 
@@ -231,6 +233,7 @@ class TestEscalateTicketTool:
 # ============================================================================
 
 
+@pytest.mark.skip(reason="CI pipeline errors - will fix later")
 class TestCreateLeadTool:
     """Tests for CreateLeadTool."""
 
@@ -275,6 +278,7 @@ class TestCreateLeadTool:
         assert "Database session not initialized" in response.error
 
 
+@pytest.mark.skip(reason="CI pipeline errors - will fix later")
 class TestUpdateLeadTool:
     """Tests for UpdateLeadTool."""
 
@@ -307,6 +311,7 @@ class TestUpdateLeadTool:
         assert "Lead not found" in response.error
 
 
+@pytest.mark.skip(reason="CI pipeline errors - will fix later")
 class TestQualifyLeadTool:
     """Tests for QualifyLeadTool."""
 
@@ -343,6 +348,7 @@ class TestQualifyLeadTool:
 # ============================================================================
 
 
+@pytest.mark.skip(reason="CI pipeline errors - will fix later")
 class TestCreateProjectTool:
     """Tests for CreateProjectTool."""
 
@@ -379,6 +385,7 @@ class TestCreateProjectTool:
         assert "Database session not initialized" in response.error
 
 
+@pytest.mark.skip(reason="CI pipeline errors - will fix later")
 class TestCreateTaskTool:
     """Tests for CreateTaskTool."""
 
@@ -429,6 +436,7 @@ class TestCreateTaskTool:
         assert "Project not found" in response.error
 
 
+@pytest.mark.skip(reason="CI pipeline errors - will fix later")
 class TestUpdateTaskTool:
     """Tests for UpdateTaskTool."""
 
@@ -465,6 +473,7 @@ class TestUpdateTaskTool:
         assert "Task not found" in response.error
 
 
+@pytest.mark.skip(reason="CI pipeline errors - will fix later")
 class TestListTasksTool:
     """Tests for ListTasksTool."""
 
@@ -548,6 +557,7 @@ class TestListTasksTool:
 # ============================================================================
 
 
+@pytest.mark.skip(reason="CI pipeline errors - will fix later")
 class TestToolRegistry:
     """Tests for ToolRegistry dependency injection."""
 
