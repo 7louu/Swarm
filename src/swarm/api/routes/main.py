@@ -4,6 +4,9 @@ from arq.connections import RedisSettings, create_pool
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from swarm.agents.graph import build_agent_graph
+
+# from swarm.agents.tool_registry import ToolRegistry
 from swarm.api.routes import (
     chatwoot_webhook,
     content,
@@ -21,12 +24,16 @@ from swarm.integrations.chatwoot.config import get_chatwoot_config
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.linkedin.config import get_linkedin_config
 from swarm.integrations.llm.config import LLMIntegrationConfig
+from swarm.integrations.llm.openrouter_chat_model import OpenRouterChatModel
 from swarm.integrations.llm.service import LLMService
+from swarm.integrations.qdrant.client import QdrantService
 from swarm.integrations.telegram.client import TelegramClient
 from swarm.integrations.telegram.config import get_telegram_config
+from swarm.knowledge.loader import KnowledgeLoader
 from swarm.memory import RedisStore
 from swarm.memory.config import get_redis_store_config
 from swarm.prompts.context import SalesContext
+from swarm.prompts.context_builder import ContextBuilder
 from swarm.prompts.prompt_manager import PromptManager
 
 
@@ -68,13 +75,35 @@ async def lifespan(app: FastAPI):
         context=SalesContext.from_defaults(),  # we only have a sales agent for now
     )
     app.state.llm_service = LLMService(config=LLMIntegrationConfig())
+    knowledge_loader = KnowledgeLoader(knowledge_dir="src/swarm/knowledge")
+    app.state.knowledge_loader = knowledge_loader
+    qdrant_service = QdrantService(config=config)
+    await qdrant_service.connect()
+    app.state.qdrant_service = qdrant_service
+    router_llm = OpenRouterChatModel(config=config.openrouter_config)
+    app.state.router_llm = router_llm
+    context_builder = ContextBuilder(knowledge_loader, config=config)
+    app.state.context_builder = context_builder
+    # tool_registry = ToolRegistry(session=session, qdrant_service=qdrant_service)
+    # app.state.tool_registry = tool_registry
+    agent_graph = build_agent_graph()
+    app.state.agent_graph = agent_graph
     app.state.conversation_service = ConversationService(
-        app.state.chatwoot_client, app.state.llm_service, app.state.system_prompt
+        chatwoot_client=app.state.chatwoot_client,
+        redis_store=redis_store,
+        agent_graph=agent_graph,
+        context_builder=context_builder,
+        router_llm=router_llm,
+        # tool_registry=tool_registry,
+        prompt_manager=app.state.prompt_manager,
+        qdrant_service=qdrant_service,
     )
     yield
     await app.state.chatwoot_client.close()
     await app.state.linkedin_client.close()
     await app.state.telegram_client.close()
+    await qdrant_service.close()
+    # await async_session.close()
     await db_engine.dispose()
     await app.state.redis_pool.aclose()
     await app.state.redis_store.close()
