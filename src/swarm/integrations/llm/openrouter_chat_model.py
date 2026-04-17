@@ -53,16 +53,18 @@ class OpenRouterChatModel(BaseChatModel):
         choice = response.json()["choices"][0]["message"]
         content = choice.get("content", "") or ""
 
+        raw_tool_calls = choice.get("tool_calls") or []
         tool_calls = [
             {
                 "name": tc["function"]["name"],
                 "args": json.loads(tc["function"]["arguments"]),
                 "id": tc["id"],
             }
-            for tc in choice.get("tool_calls", [])
+            for tc in raw_tool_calls
         ]
 
-        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=content, tool_calls=tool_calls))])
+        msg = AIMessage(content=content, tool_calls=tool_calls) if tool_calls else AIMessage(content=content)
+        return ChatResult(generations=[ChatGeneration(message=msg)])
 
     async def _agenerate(
         self,
