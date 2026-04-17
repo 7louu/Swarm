@@ -4,9 +4,6 @@ from dataclasses import dataclass as data_class
 from typing import Any, Dict, List
 
 import requests
-from dotenv import load_dotenv  # type: ignore
-
-load_dotenv()
 
 
 @data_class
@@ -59,8 +56,7 @@ class BaseAgent(ABC):
 
             data = response.json()
 
-            if "choices" not in data or len(data["choices"]) > 0:
-                data["choices"][0]["message"]["content"]
+            if "choices" not in data or len(data["choices"]) == 0:
                 return AgentResponse(
                     success=False,
                     content="",

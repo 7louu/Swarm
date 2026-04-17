@@ -1,3 +1,14 @@
+import os
+
+# Test environment defaults — must be set before any swarm imports that trigger
+# DatabaseConfig / get_config() validation (e.g. linkedin_credential.py at import time).
+os.environ.setdefault("SWARM_DATABASE_URL", "postgresql+asyncpg://test:test@localhost:5432/testdb")
+os.environ.setdefault("SWARM_DB_ENCRYPTION_KEY", "a" * 64)
+os.environ.setdefault("SWARM_REDIS_PASSWORD", "testpassword")
+os.environ.setdefault("SWARM_OPENROUTER_API_KEY", "test-key")
+os.environ.setdefault("SWARM_OPENROUTER_MODEL", "test-model")
+os.environ.setdefault("SWARM_OPENROUTER_BASE_URL", "https://test.example.com/api/v1")
+
 from unittest.mock import MagicMock
 
 import pytest
