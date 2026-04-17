@@ -9,7 +9,7 @@ from swarm.database.models.content_draft import (
     ContentPlatform,
     ContentStatus,
 )
-from swarm.prompts.context import SalesContext
+from swarm.prompts.context import MarketingContext
 
 
 async def content_generation(ctx, event_id) -> ContentDraft:
@@ -21,10 +21,12 @@ async def content_generation(ctx, event_id) -> ContentDraft:
         statement = await session.execute(select(CompanyEvent).where(CompanyEvent.id == uuid.UUID(event_id)))
         company_event = statement.scalars().first()
         if not company_event:
-            logging.error(f"CompanyEvent with ID {event_id} not found")
+            logging.error("CompanyEvent with ID %s not found", event_id)
             return None
 
-        system_prompt = prompt_manager.get_system_prompt(agent_name="sales", context=SalesContext.from_defaults())
+        system_prompt = prompt_manager.get_system_prompt(
+            agent_name="marketing", context=MarketingContext.from_defaults()
+        )
 
         message = (
             f"Generate a LinkedIn post for the following event:\n\n"
@@ -36,14 +38,16 @@ async def content_generation(ctx, event_id) -> ContentDraft:
             f"one line separated by spaces at the end of the post."
         )
 
-        logging.info(f"Generating content for event {event_id}: ")
+        logging.info("Generating content for event %s", event_id)
 
         try:
             response = await llm_service.generate_async(message=message, system_prompt=system_prompt, chat_history=[])
 
         except Exception as e:
             logging.error(
-                f"LLM failed to generate content for event {event_id}, resetting event status to pending: {e}",
+                "LLM failed to generate content for event %s, resetting event status to pending: %s",
+                event_id,
+                e,
                 exc_info=True,
             )
             await session.execute(
@@ -72,7 +76,7 @@ async def content_generation(ctx, event_id) -> ContentDraft:
         )
 
         if not content_draft.content:
-            logging.error(f"Failed to generate content for event {event_id}, resetting event status to pending")
+            logging.error("Failed to generate content for event %s, resetting event status to pending", event_id)
             await session.execute(
                 update(CompanyEvent).where(CompanyEvent.id == uuid.UUID(event_id)).values(status=EventStatus.PENDING)
             )

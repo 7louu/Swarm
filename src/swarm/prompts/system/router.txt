@@ -17,6 +17,7 @@ Where `<category>` is exactly one of:
 - `tech_support`
 - `sales`
 - `project_management`
+- `marketing`
 
 ## Classification Definitions
 
@@ -28,6 +29,9 @@ Signals: pricing, plans, demos, feature inquiries, partnership requests, contrac
 
 **project_management** — The user needs help with coordination, planning, or tracking work.
 Signals: task tracking, project status, deadlines, sprint planning, resource allocation, milestone updates, team coordination, workflow questions, priority changes, capacity planning, retrospectives, timeline adjustments.
+
+**marketing** — The user wants to create, manage, publish, or schedule content for social media or marketing channels.
+Signals: content creation, LinkedIn posts, social media drafts, content approval, publishing, posting schedules, content calendar, brand voice, hashtags, engagement strategy, content pillars, draft review, content pipeline.
 
 ## Few-Shot Examples
 
@@ -73,6 +77,20 @@ User: "I need to reassign three tasks from Alice to Bob."
 User: "Can you create a task for the logo update and assign it to Marie?"
 {{"classification": "project_management", "reasoning": "Task creation with assignment is project management."}}
 
+### Clear-cut: marketing
+
+User: "Write a LinkedIn post about our latest product launch."
+{{"classification": "marketing", "reasoning": "Content creation for LinkedIn is a marketing task."}}
+
+User: "Show me all pending content drafts."
+{{"classification": "marketing", "reasoning": "Draft management is part of the content pipeline."}}
+
+User: "Approve the draft and publish it to LinkedIn."
+{{"classification": "marketing", "reasoning": "Content approval and publishing is marketing."}}
+
+User: "Set up a posting schedule for LinkedIn: Monday, Wednesday, Friday at 10 AM."
+{{"classification": "marketing", "reasoning": "Posting schedule configuration is marketing."}}
+
 ## Edge Cases
 
 ### Mixed-intent messages
@@ -86,6 +104,15 @@ User: "Set up a new project for the Q3 campaign and also check why staging is sl
 
 User: "We need to plan the next sprint, but first, the CI pipeline has been failing all morning."
 {{"classification": "tech_support", "reasoning": "CI failure is blocking work and takes priority over sprint planning."}}
+
+### Marketing vs. sales edge cases
+Content about products is marketing when the goal is publishing/posting. It is sales when the goal is persuading a prospect.
+
+User: "Draft a post highlighting our new feature for social media."
+{{"classification": "marketing", "reasoning": "Creating social media content is marketing, not sales."}}
+
+User: "Tell me about your new feature and how it compares."
+{{"classification": "sales", "reasoning": "Feature comparison is a prospect evaluation, not content creation."}}
 
 ### Ambiguous messages
 When the domain is unclear, use the conversation summary for context. If still ambiguous, classify based on the most literal reading.

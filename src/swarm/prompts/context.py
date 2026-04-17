@@ -82,3 +82,34 @@ class TechSupportContext(PromptContext):
 @dataclass
 class ProjectManagerContext(PromptContext):
     pass
+
+
+@dataclass
+class MarketingContext(PromptContext):
+    brand_voice: str = ""
+    content_pillars: str = ""
+    platform: str = "LinkedIn"
+    target_audience: str = ""
+    posting_guidelines: str = ""
+
+    @classmethod
+    def from_defaults(cls) -> "MarketingContext":
+        return cls(
+            agent_name="Nathalie Roche",
+            brand_voice=(
+                "Authoritative yet approachable. Lead with value, use concrete numbers, "
+                "avoid hype. Active voice, short sentences, no jargon walls."
+            ),
+            content_pillars=(
+                "Industry Education, Customer Success, Product and Technical, Company Culture, Market Commentary"
+            ),
+            platform="LinkedIn",
+            target_audience=(
+                "Fleet operators, real estate developers, facility managers, "
+                "and sustainability leaders evaluating EV charging infrastructure."
+            ),
+            posting_guidelines=(
+                "3-5 posts per week. Best times: Tue-Thu 8:00-10:00 and 17:00-18:00 CET. "
+                "150-300 words per post. Hook in first 2 lines. 3-5 hashtags on last line."
+            ),
+        )

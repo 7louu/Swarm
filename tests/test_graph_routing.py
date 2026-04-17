@@ -41,6 +41,10 @@ class TestRouteFromClassification:
         state = _make_state(classification="project_management")
         assert route_from_classification(state) == "project_manager"
 
+    def test_routes_marketing(self):
+        state = _make_state(classification="marketing")
+        assert route_from_classification(state) == "marketing"
+
     def test_routes_unknown(self):
         state = _make_state(classification="unknown")
         assert route_from_classification(state) == "unknown_handler"

@@ -25,9 +25,7 @@ from swarm.integrations.telegram.config import get_telegram_config
 from swarm.knowledge.loader import KnowledgeLoader
 from swarm.memory import RedisStore
 from swarm.memory.config import get_redis_store_config
-from swarm.prompts.context import SalesContext
 from swarm.prompts.context_builder import ContextBuilder
-from swarm.prompts.prompt_manager import PromptManager
 
 
 @asynccontextmanager
@@ -63,11 +61,6 @@ async def lifespan(app: FastAPI):
         api_key=chatwoot_config.api_key,
         account_id=chatwoot_config.account_id,
     )
-    app.state.prompt_manager = PromptManager(templates_dir=str(_package_root / "prompts"))
-    app.state.system_prompt = app.state.prompt_manager.get_system_prompt(
-        agent_name="sales",
-        context=SalesContext.from_defaults(),  # we only have a sales agent for now
-    )
     app.state.llm_service = LLMService(config=LLMIntegrationConfig())
     knowledge_loader = KnowledgeLoader(knowledge_dir=str(_package_root / "knowledge"))
     app.state.knowledge_loader = knowledge_loader
@@ -78,7 +71,11 @@ async def lifespan(app: FastAPI):
     app.state.router_llm = router_llm
     context_builder = ContextBuilder(knowledge_loader)
     app.state.context_builder = context_builder
-    tool_registry = ToolRegistry(session_factory=session_factory, qdrant_service=qdrant_service)
+    tool_registry = ToolRegistry(
+        session_factory=session_factory,
+        qdrant_service=qdrant_service,
+        linkedin_client=app.state.linkedin_client,
+    )
     app.state.tool_registry = tool_registry
     agent_graph = build_agent_graph()
     app.state.agent_graph = agent_graph
@@ -90,7 +87,6 @@ async def lifespan(app: FastAPI):
         context_builder=context_builder,
         router_llm=router_llm,
         tool_registry=tool_registry,
-        prompt_manager=app.state.prompt_manager,
         qdrant_service=qdrant_service,
     )
     yield

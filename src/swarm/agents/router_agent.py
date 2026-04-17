@@ -100,7 +100,7 @@ async def router_agent_node(state: AgentState, config: RunnableConfig) -> dict:
 
             classification_data = json.loads(response_text)
 
-            valid_classifications = ["tech_support", "sales", "project_management"]
+            valid_classifications = ["tech_support", "sales", "project_management", "marketing"]
             extracted_classification = classification_data.get("classification", "").strip()
 
             if extracted_classification in valid_classifications:
