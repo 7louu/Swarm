@@ -14,31 +14,28 @@ class ToolRegistry:
         self.session_factory = session_factory
         self.qdrant_service = qdrant_service
 
-    async def get_tech_support_tools(self) -> list:
-        async with self.session_factory() as session:
-            return [
-                CreateTicketTool(session=session),
-                UpdateTicketTool(session=session),
-                ListTicketsTool(session=session),
-                EscalateTicketTool(session=session),
-                KnowledgeSearchTool(qdrant_service=self.qdrant_service),
-            ]
+    def get_tech_support_tools(self, session) -> list:
+        return [
+            CreateTicketTool(session=session),
+            UpdateTicketTool(session=session),
+            ListTicketsTool(session=session),
+            EscalateTicketTool(session=session),
+            KnowledgeSearchTool(qdrant_service=self.qdrant_service),
+        ]
 
-    async def get_sales_tools(self) -> list:
-        async with self.session_factory() as session:
-            return [
-                CreateLeadTool(session=session),
-                UpdateLeadTool(session=session),
-                QualifyLeadTool(session=session),
-                KnowledgeSearchTool(qdrant_service=self.qdrant_service),
-            ]
+    def get_sales_tools(self, session) -> list:
+        return [
+            CreateLeadTool(session=session),
+            UpdateLeadTool(session=session),
+            QualifyLeadTool(session=session),
+            KnowledgeSearchTool(qdrant_service=self.qdrant_service),
+        ]
 
-    async def get_pm_tools(self) -> list:
-        async with self.session_factory() as session:
-            return [
-                CreateProjectTool(session=session),
-                CreateTaskTool(session=session),
-                UpdateTaskTool(session=session),
-                ListTasksTool(session=session),
-                KnowledgeSearchTool(qdrant_service=self.qdrant_service),
-            ]
+    def get_pm_tools(self, session) -> list:
+        return [
+            CreateProjectTool(session=session),
+            CreateTaskTool(session=session),
+            UpdateTaskTool(session=session),
+            ListTasksTool(session=session),
+            KnowledgeSearchTool(qdrant_service=self.qdrant_service),
+        ]

@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from arq.connections import RedisSettings, create_pool
 from fastapi import FastAPI
@@ -14,7 +15,7 @@ from swarm.integrations.chatwoot.client import ChatwootClient
 from swarm.integrations.chatwoot.config import get_chatwoot_config
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.linkedin.config import get_linkedin_config
-from swarm.integrations.llm.config import LLMIntegrationConfig
+from swarm.integrations.llm.config import LLMIntegrationConfig, OpenRouterConfig
 from swarm.integrations.llm.openrouter_chat_model import OpenRouterChatModel
 from swarm.integrations.llm.service import LLMService
 from swarm.integrations.qdrant.client import QdrantService
@@ -31,6 +32,7 @@ from swarm.prompts.prompt_manager import PromptManager
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    _package_root = Path(__file__).resolve().parent.parent.parent
     db_engine = engine
     config = get_config()
     app.state.redis_pool = await create_pool(
@@ -61,18 +63,18 @@ async def lifespan(app: FastAPI):
         api_key=chatwoot_config.api_key,
         account_id=chatwoot_config.account_id,
     )
-    app.state.prompt_manager = PromptManager(templates_dir="src/swarm/prompts")
+    app.state.prompt_manager = PromptManager(templates_dir=str(_package_root / "prompts"))
     app.state.system_prompt = app.state.prompt_manager.get_system_prompt(
         agent_name="sales",
         context=SalesContext.from_defaults(),  # we only have a sales agent for now
     )
     app.state.llm_service = LLMService(config=LLMIntegrationConfig())
-    knowledge_loader = KnowledgeLoader(knowledge_dir="src/swarm/knowledge")
+    knowledge_loader = KnowledgeLoader(knowledge_dir=str(_package_root / "knowledge"))
     app.state.knowledge_loader = knowledge_loader
     qdrant_config = get_qdrant_config()
     qdrant_service = QdrantService(config=qdrant_config)
     app.state.qdrant_service = qdrant_service
-    router_llm = OpenRouterChatModel(config=config.openrouter_config)
+    router_llm = OpenRouterChatModel(config=OpenRouterConfig())
     app.state.router_llm = router_llm
     context_builder = ContextBuilder(knowledge_loader)
     app.state.context_builder = context_builder
@@ -86,7 +88,7 @@ async def lifespan(app: FastAPI):
         agent_graph=agent_graph,
         context_builder=context_builder,
         router_llm=router_llm,
-        # tool_registry=tool_registry,
+        tool_registry=tool_registry,
         prompt_manager=app.state.prompt_manager,
         qdrant_service=qdrant_service,
     )

@@ -2,6 +2,7 @@ import logging
 from typing import Literal
 
 from langgraph.graph import END, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 
 from swarm.agents.agent_nodes import (
     project_manager_agent_node,
@@ -11,6 +12,8 @@ from swarm.agents.agent_nodes import (
 )
 from swarm.agents.router_agent import router_agent_node
 from swarm.agents.state import AgentState
+
+MAX_TRANSFERS = 3
 
 
 def route_from_classification(state: AgentState) -> str:
@@ -37,24 +40,30 @@ def route_from_classification(state: AgentState) -> str:
 def should_transfer(state: AgentState) -> Literal["router", "END"]:
     session_id = state.get("session_id", "unknown")
     transfer_requested = state.get("transfer_requested", False)
+    transfer_count = state.get("transfer_count", 0)
 
     if transfer_requested:
+        if transfer_count >= MAX_TRANSFERS:
+            logging.warning(
+                f"Transfer blocked: max transfers ({MAX_TRANSFERS}) reached, forcing END",
+                extra={"session_id": session_id, "transfer_count": transfer_count},
+            )
+            return END
+
         logging.info(
-            f"Transfer requested by {state.get('current_agent', 'unknown')} → router",
-            extra={"session_id": session_id},
+            f"Transfer requested by {state.get('current_agent', 'unknown')} -> router",
+            extra={"session_id": session_id, "transfer_count": transfer_count},
         )
-        # Reset flag for next cycle
-        state["transfer_requested"] = False
         return "router"
 
     logging.debug(
-        f"No transfer requested by {state.get('current_agent', 'unknown')} → END",
+        f"No transfer requested by {state.get('current_agent', 'unknown')} -> END",
         extra={"session_id": session_id},
     )
     return END
 
 
-def build_agent_graph() -> StateGraph:
+def build_agent_graph() -> CompiledStateGraph:
     graph = StateGraph(AgentState)
 
     graph.add_node("router", router_agent_node)

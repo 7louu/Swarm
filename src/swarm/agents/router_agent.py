@@ -19,9 +19,20 @@ async def router_agent_node(state: AgentState, config: dict) -> dict:
         router_llm: Any = config["configurable"]["router_llm"]
         prompt_manager: PromptManager = config["configurable"]["prompt_manager"]
 
+        # D+2: Reset transfer flag here (routing functions must be pure)
+        state["transfer_requested"] = False
+
+        # D+1: Increment transfer count on re-entry from another agent
+        if state.get("current_agent", "router") != "router":
+            state["transfer_count"] = state.get("transfer_count", 0) + 1
+
         logging.info(
             "Router node: start",
-            extra={"session_id": session_id, "message_count": len(state["messages"])},
+            extra={
+                "session_id": session_id,
+                "message_count": len(state["messages"]),
+                "transfer_count": state.get("transfer_count", 0),
+            },
         )
 
         user_message = ""
@@ -47,9 +58,9 @@ async def router_agent_node(state: AgentState, config: dict) -> dict:
             extra={"session_id": session_id},
         )
 
-        system_prompt = prompt_manager.render(
+        system_prompt = prompt_manager.get_system_prompt(
+            agent_name="router",
             context=router_context,
-            template_name="router",
         )
 
         logging.debug(

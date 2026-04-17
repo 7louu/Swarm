@@ -18,7 +18,7 @@ async def tech_support_agent_node(state: AgentState, config: dict) -> dict:
     try:
         logging.info(
             "Tech support agent node: start (stub)",
-            extra={"session_id": session_id, "current_agent": "tech_support"},
+            extra={"session_id": session_id, "current_agent": "tech_support", "message_count": len(state["messages"])},
         )
 
         placeholder = AIMessage(content="[Tech support agent - not yet implemented (Ticket E1)]")
@@ -60,7 +60,7 @@ async def sales_agent_node(state: AgentState, config: dict) -> dict:
     try:
         logging.info(
             "Sales agent node: start (stub)",
-            extra={"session_id": session_id, "current_agent": "sales"},
+            extra={"session_id": session_id, "current_agent": "sales", "message_count": len(state["messages"])},
         )
 
         placeholder = AIMessage(
@@ -105,7 +105,11 @@ async def project_manager_agent_node(state: AgentState, config: dict) -> dict:
     try:
         logging.info(
             "Project manager agent node: start (stub)",
-            extra={"session_id": session_id, "current_agent": "project_manager"},
+            extra={
+                "session_id": session_id,
+                "current_agent": "project_manager",
+                "message_count": len(state["messages"]),
+            },
         )
 
         placeholder = AIMessage(content="[Project manager agent - not yet implemented (Ticket E3)]")

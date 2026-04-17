@@ -3,7 +3,7 @@ import time
 from datetime import datetime
 from typing import Optional
 
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 
 from swarm.agents.state import AgentState
 from swarm.agents.tool_registry import ToolRegistry
@@ -44,15 +44,26 @@ class ConversationService:
     def _dict_to_base_message(msg_dict: dict) -> BaseMessage:
         msg_type = msg_dict.get("type", "").lower()
         content = msg_dict.get("content", "")
+        name = msg_dict.get("name")
+        additional_kwargs = msg_dict.get("additional_kwargs", {})
 
         if msg_type == "human":
-            return HumanMessage(content=content)
+            return HumanMessage(content=content, name=name, additional_kwargs=additional_kwargs)
         elif msg_type == "ai":
-            return AIMessage(content=content)
+            tool_calls = msg_dict.get("tool_calls", [])
+            return AIMessage(
+                content=content,
+                name=name,
+                tool_calls=tool_calls,
+                additional_kwargs=additional_kwargs,
+            )
         elif msg_type == "system":
-            return SystemMessage(content=content)
+            return SystemMessage(content=content, name=name, additional_kwargs=additional_kwargs)
+        elif msg_type == "tool":
+            tool_call_id = msg_dict.get("tool_call_id", "")
+            return ToolMessage(content=content, tool_call_id=tool_call_id, name=name)
         else:
-            return HumanMessage(content=content)
+            return HumanMessage(content=content, name=name, additional_kwargs=additional_kwargs)
 
     @staticmethod
     def _base_message_to_dict(msg: BaseMessage) -> dict:
@@ -60,14 +71,29 @@ class ConversationService:
             "human": "human",
             "ai": "ai",
             "system": "system",
+            "tool": "tool",
         }
         msg_type = msg_type_map.get(msg.type, msg.type)
 
-        return {
+        result = {
             "type": msg_type,
             "content": msg.content,
             "timestamp": datetime.utcnow().isoformat(),
         }
+
+        if hasattr(msg, "tool_calls") and msg.tool_calls:
+            result["tool_calls"] = msg.tool_calls
+
+        if hasattr(msg, "name") and msg.name:
+            result["name"] = msg.name
+
+        if hasattr(msg, "additional_kwargs") and msg.additional_kwargs:
+            result["additional_kwargs"] = msg.additional_kwargs
+
+        if hasattr(msg, "tool_call_id") and getattr(msg, "tool_call_id", None):
+            result["tool_call_id"] = msg.tool_call_id
+
+        return result
 
     async def handle_incoming_message(self, conversation_id: int, message: str) -> None:
         session_id = f"chatwoot:{conversation_id}"
@@ -82,9 +108,8 @@ class ConversationService:
             )
 
             messages_dicts = await self.redis_store.get_messages(str(conversation_id))
-            messages: list[BaseMessage] = [
-                self._dict_to_base_message(msg_dict) for msg_dict in messages_dicts
-            ]
+            history_count = len(messages_dicts)
+            messages: list[BaseMessage] = [self._dict_to_base_message(msg_dict) for msg_dict in messages_dicts]
             messages.append(HumanMessage(content=message))
 
             current_agent = await self.redis_store.get_current_agent(str(conversation_id))
@@ -96,6 +121,7 @@ class ConversationService:
                 "session_id": session_id,
                 "transfer_requested": False,
                 "classification_confidence": 0.0,
+                "transfer_count": 0,
             }
 
             config = {
@@ -114,11 +140,10 @@ class ConversationService:
             if final_messages:
                 last_msg = final_messages[-1]
                 if isinstance(last_msg, AIMessage):
-                    await self.chatwoot_client.send_message(
-                        conversation_id, last_msg.content
-                    )
+                    await self.chatwoot_client.send_message(conversation_id, last_msg.content)
 
-            for msg in final_messages:
+            new_messages = final_messages[history_count:]
+            for msg in new_messages:
                 msg_dict = self._base_message_to_dict(msg)
                 await self.redis_store.add_message(str(conversation_id), msg_dict)
 

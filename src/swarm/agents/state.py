@@ -12,6 +12,8 @@ class AgentState(TypedDict):
         transfer_requested: Flag set by agent nodes to signal transfer back to router.
                            When True, graph loops back through router for re-classification.
         classification_confidence: Confidence score (0.0-1.0) from router's classification.
+        transfer_count: Number of completed transfers in this conversation turn.
+                       Used as a loop guard to prevent infinite router <-> agent cycles.
 
     """
 
@@ -21,3 +23,4 @@ class AgentState(TypedDict):
     session_id: str
     transfer_requested: bool
     classification_confidence: float
+    transfer_count: int
