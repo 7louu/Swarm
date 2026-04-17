@@ -3,6 +3,7 @@ from typing import Optional
 
 from swarm.knowledge.loader import KnowledgeLoader
 from swarm.prompts.context import (
+    MarketingContext,
     ProjectManagerContext,
     RouterContext,
     SalesContext,
@@ -66,3 +67,15 @@ class ContextBuilder:
         logging.debug(f"ProjectManagerContext: knowledge_size={len(knowledge)} chars")
 
         return ProjectManagerContext(agent_name="Nathalie ROCHE", knowledge_base=knowledge)
+
+    def build_marketing_context(self, knowledge_override: Optional[str] = None) -> MarketingContext:
+        context = MarketingContext.from_defaults()
+        try:
+            context.knowledge_base = knowledge_override or self.knowledge_loader.load_domain("marketing")
+        except FileNotFoundError:
+            logging.warning("MarketingContext: knowledge file not found for domain 'marketing'")
+            context.knowledge_base = ""
+
+        logging.debug("MarketingContext: knowledge_size=%d chars", len(context.knowledge_base))
+
+        return context

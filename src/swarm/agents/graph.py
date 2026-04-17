@@ -6,6 +6,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
+from swarm.agents.marketing_agent import marketing_agent_node
 from swarm.agents.project_manager_agent import project_manager_agent_node
 from swarm.agents.router_agent import router_agent_node
 from swarm.agents.sales_agent import sales_agent_node
@@ -42,6 +43,7 @@ def route_from_classification(state: AgentState) -> str:
         "tech_support": "tech_support",
         "sales": "sales",
         "project_management": "project_manager",
+        "marketing": "marketing",
         "unknown": "unknown_handler",
     }
 
@@ -93,6 +95,7 @@ def build_agent_graph() -> CompiledStateGraph:
     graph.add_node("tech_support", tech_support_agent_node)
     graph.add_node("sales", sales_agent_node)
     graph.add_node("project_manager", project_manager_agent_node)
+    graph.add_node("marketing", marketing_agent_node)
     graph.add_node("unknown_handler", unknown_handler_node)
 
     graph.set_entry_point("router")
@@ -104,11 +107,12 @@ def build_agent_graph() -> CompiledStateGraph:
             "tech_support": "tech_support",
             "sales": "sales",
             "project_manager": "project_manager",
+            "marketing": "marketing",
             "unknown_handler": "unknown_handler",
         },
     )
 
-    for agent_name in ["tech_support", "sales", "project_manager"]:
+    for agent_name in ["tech_support", "sales", "project_manager", "marketing"]:
         graph.add_conditional_edges(
             agent_name,
             should_transfer,
