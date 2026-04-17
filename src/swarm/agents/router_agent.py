@@ -4,13 +4,14 @@ import time
 from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 
 from swarm.agents.state import AgentState
 from swarm.prompts.context_builder import ContextBuilder
 from swarm.prompts.prompt_manager import PromptManager
 
 
-async def router_agent_node(state: AgentState, config: dict) -> dict:
+async def router_agent_node(state: AgentState, config: RunnableConfig) -> dict:
     start_time = time.time()
     session_id = state.get("session_id", "unknown")
 
@@ -19,19 +20,17 @@ async def router_agent_node(state: AgentState, config: dict) -> dict:
         router_llm: Any = config["configurable"]["router_llm"]
         prompt_manager: PromptManager = config["configurable"]["prompt_manager"]
 
-        # D+2: Reset transfer flag here (routing functions must be pure)
-        state["transfer_requested"] = False
-
         # D+1: Increment transfer count on re-entry from another agent
+        transfer_count = state.get("transfer_count", 0)
         if state.get("current_agent", "router") != "router":
-            state["transfer_count"] = state.get("transfer_count", 0) + 1
+            transfer_count += 1
 
         logging.info(
             "Router node: start",
             extra={
                 "session_id": session_id,
                 "message_count": len(state["messages"]),
-                "transfer_count": state.get("transfer_count", 0),
+                "transfer_count": transfer_count,
             },
         )
 
@@ -54,7 +53,8 @@ async def router_agent_node(state: AgentState, config: dict) -> dict:
         )
 
         logging.debug(
-            f"Router: context built, summary_length={len(router_context.conversation_summary)}",
+            "Router: context built, summary_length=%d",
+            len(router_context.conversation_summary),
             extra={"session_id": session_id},
         )
 
@@ -64,14 +64,16 @@ async def router_agent_node(state: AgentState, config: dict) -> dict:
         )
 
         logging.debug(
-            f"Router: system prompt rendered, length={len(system_prompt)}",
+            "Router: system prompt rendered, length=%d",
+            len(system_prompt),
             extra={"session_id": session_id},
         )
 
-        messages: list[BaseMessage] = [SystemMessage(content=system_prompt)] + state["messages"]
+        messages: list[BaseMessage] = [SystemMessage(content=system_prompt)] + list(state["messages"])
 
         logging.debug(
-            f"Router: invoking LLM, message_count={len(messages)}",
+            "Router: invoking LLM, message_count=%d",
+            len(messages),
             extra={"session_id": session_id},
         )
 
@@ -80,7 +82,9 @@ async def router_agent_node(state: AgentState, config: dict) -> dict:
         llm_elapsed = time.time() - llm_start
 
         logging.debug(
-            f"Router: LLM response received, content_length={len(response.content)}, duration={llm_elapsed:.2f}s",
+            "Router: LLM response received, content_length=%d, duration=%.2fs",
+            len(response.content),
+            llm_elapsed,
             extra={"session_id": session_id},
         )
 
@@ -105,12 +109,16 @@ async def router_agent_node(state: AgentState, config: dict) -> dict:
                 reasoning = classification_data.get("reasoning", "")
 
                 logging.info(
-                    f'Router: classification={classification}, confidence={confidence:.2f}, reasoning="{reasoning}"',
+                    "Router: classification=%s, confidence=%.2f, reasoning=%s",
+                    classification,
+                    confidence,
+                    reasoning,
                     extra={"session_id": session_id},
                 )
             else:
                 logging.warning(
-                    f"Router: invalid classification returned: {extracted_classification}",
+                    "Router: invalid classification returned: %s",
+                    extracted_classification,
                     extra={"session_id": session_id},
                 )
                 classification = "unknown"
@@ -118,7 +126,9 @@ async def router_agent_node(state: AgentState, config: dict) -> dict:
 
         except (json.JSONDecodeError, KeyError, AttributeError) as e:
             logging.error(
-                f"Router: JSON parse error: {type(e).__name__}: {str(e)}",
+                "Router: JSON parse error: %s: %s",
+                type(e).__name__,
+                str(e),
                 extra={"session_id": session_id},
             )
             classification = "unknown"
@@ -126,53 +136,62 @@ async def router_agent_node(state: AgentState, config: dict) -> dict:
 
         if confidence < 0.7:
             logging.warning(
-                f"Router: low confidence ({confidence:.2f}), overriding to unknown",
+                "Router: low confidence (%.2f), overriding to unknown",
+                confidence,
                 extra={"session_id": session_id},
             )
             classification = "unknown"
 
-        state["classification"] = classification
-        state["classification_confidence"] = confidence
-        state["current_agent"] = "router"
-
         elapsed = time.time() - start_time
         logging.info(
-            f"Router node: exit, classification={classification}, confidence={confidence:.2f}",
+            "Router node: exit, classification=%s, confidence=%.2f",
+            classification,
+            confidence,
             extra={
                 "session_id": session_id,
                 "duration_seconds": elapsed,
             },
         )
 
-        return state
+        return {
+            "classification": classification,
+            "classification_confidence": confidence,
+            "current_agent": "router",
+            "transfer_requested": False,
+            "transfer_count": transfer_count,
+        }
 
     except KeyError as e:
         elapsed = time.time() - start_time
         logging.error(
-            f"Router node: config key error: {str(e)}",
+            "Router node: config key error: %s",
+            str(e),
             extra={"session_id": session_id, "duration_seconds": elapsed},
         )
 
-        error_msg = "[Router configuration error. Please contact support.]"
-        state["messages"].append(AIMessage(content=error_msg))
-        state["classification"] = "unknown"
-        state["classification_confidence"] = 0.0
-        state["current_agent"] = "router"
-
-        return state
+        return {
+            "messages": [AIMessage(content="[Router configuration error. Please contact support.]")],
+            "classification": "unknown",
+            "classification_confidence": 0.0,
+            "current_agent": "router",
+            "transfer_requested": False,
+            "transfer_count": state.get("transfer_count", 0),
+        }
 
     except Exception as e:
         elapsed = time.time() - start_time
         logging.exception(
-            f"Router node error: {type(e).__name__}: {str(e)}",
+            "Router node error: %s: %s",
+            type(e).__name__,
+            str(e),
             extra={"session_id": session_id, "duration_seconds": elapsed},
         )
 
-        error_msg = f"[Router Error: {type(e).__name__}. Please try again.]"
-        state["messages"].append(AIMessage(content=error_msg))
-
-        state["classification"] = "unknown"
-        state["classification_confidence"] = 0.0
-        state["current_agent"] = "router"
-
-        return state
+        return {
+            "messages": [AIMessage(content="[An error occurred. Please try again.]")],
+            "classification": "unknown",
+            "classification_confidence": 0.0,
+            "current_agent": "router",
+            "transfer_requested": False,
+            "transfer_count": state.get("transfer_count", 0),
+        }

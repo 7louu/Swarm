@@ -131,6 +131,8 @@ class ConversationService:
                     "prompt_manager": self.prompt_manager,
                     "tool_registry": self.tool_registry,
                     "qdrant_service": self.qdrant_service,
+                    "redis_store": self.redis_store,
+                    "llm_service": self.llm_service,
                 }
             }
 

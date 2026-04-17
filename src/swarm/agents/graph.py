@@ -1,19 +1,37 @@
 import logging
 from typing import Literal
 
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from swarm.agents.agent_nodes import (
-    project_manager_agent_node,
-    sales_agent_node,
-    tech_support_agent_node,
-    unknown_handler_node,
-)
+from swarm.agents.project_manager_agent import project_manager_agent_node
 from swarm.agents.router_agent import router_agent_node
+from swarm.agents.sales_agent import sales_agent_node
 from swarm.agents.state import AgentState
+from swarm.agents.tech_support_agent import tech_support_agent_node
 
 MAX_TRANSFERS = 3
+
+
+async def unknown_handler_node(state: AgentState, config: RunnableConfig) -> dict:
+    session_id = state.get("session_id", "unknown")
+
+    logging.warning(
+        "Unknown handler invoked: classification outside valid categories",
+        extra={"session_id": session_id, "current_agent": "unknown_handler"},
+    )
+
+    return {
+        "messages": [
+            AIMessage(
+                content="I'm not sure how to help with that. "
+                "Please try rephrasing your question or contact our support team."
+            )
+        ],
+        "current_agent": "unknown_handler",
+    }
 
 
 def route_from_classification(state: AgentState) -> str:
@@ -30,7 +48,9 @@ def route_from_classification(state: AgentState) -> str:
     route = routing_map.get(classification, "unknown_handler")
 
     logging.info(
-        f"Router → {route}: classification={classification}",
+        "Router -> %s: classification=%s",
+        route,
+        classification,
         extra={"session_id": session_id},
     )
 
@@ -45,19 +65,22 @@ def should_transfer(state: AgentState) -> Literal["router", "END"]:
     if transfer_requested:
         if transfer_count >= MAX_TRANSFERS:
             logging.warning(
-                f"Transfer blocked: max transfers ({MAX_TRANSFERS}) reached, forcing END",
+                "Transfer blocked: max transfers (%d) reached, forcing END",
+                MAX_TRANSFERS,
                 extra={"session_id": session_id, "transfer_count": transfer_count},
             )
             return END
 
         logging.info(
-            f"Transfer requested by {state.get('current_agent', 'unknown')} -> router",
+            "Transfer requested by %s -> router",
+            state.get("current_agent", "unknown"),
             extra={"session_id": session_id, "transfer_count": transfer_count},
         )
         return "router"
 
     logging.debug(
-        f"No transfer requested by {state.get('current_agent', 'unknown')} -> END",
+        "No transfer requested by %s -> END",
+        state.get("current_agent", "unknown"),
         extra={"session_id": session_id},
     )
     return END
