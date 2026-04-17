@@ -27,12 +27,12 @@ class Lead(SQLModel, table=True):
     __tablename__ = "lead"
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     name: str
-    email: Optional[str] = None
+    email: Optional[str] = Field(default=None, index=True)
     company: Optional[str] = None
     linkedin_url: Optional[str] = None
     phone: Optional[str] = None
-    source: LeadSource = LeadSource.OTH
-    status: LeadStatus = LeadStatus.NEW
+    source: LeadSource = Field(default=LeadSource.OTH, index=True)
+    status: LeadStatus = Field(default=LeadStatus.NEW, index=True)
     notes: Optional[str] = None
     created_at: datetime = Field(sa_column_kwargs={"server_default": text("NOW()")})
     updated_at: datetime = Field(

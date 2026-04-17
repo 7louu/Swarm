@@ -29,11 +29,11 @@ class ContentStatus(str, Enum):
 class ContentDraft(SQLModel, table=True):
     __tablename__ = "content_draft"
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    event_id: uuid.UUID = Field(foreign_key="company_event.id")
-    platform: ContentPlatform
+    event_id: uuid.UUID = Field(foreign_key="company_event.id", index=True)
+    platform: ContentPlatform = Field(index=True)
     content: str
     hashtags: list[str] = Field(sa_column=Column(JSONB, default=list))
-    status: ContentStatus = ContentStatus.DRAFT
+    status: ContentStatus = Field(default=ContentStatus.DRAFT, index=True)
     rejection_reason: Optional[str] = None
     platform_post_id: Optional[str] = None
     platform_post_url: Optional[str] = None

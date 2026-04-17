@@ -19,7 +19,7 @@ class Project(SQLModel, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     name: str
     description: Optional[str] = None
-    status: ProjectStatus = ProjectStatus.ACTIVE
+    status: ProjectStatus = Field(default=ProjectStatus.ACTIVE, index=True)
     created_at: datetime = Field(sa_column_kwargs={"server_default": text("NOW()")})
     updated_at: datetime = Field(
         sa_column_kwargs={

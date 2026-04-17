@@ -37,7 +37,7 @@ class CompanyEvent(SQLModel, table=True):
     description: str
     source_url: Optional[str] = None
     priority: EventPriority = EventPriority.MEDIUM
-    status: EventStatus = EventStatus.PENDING
+    status: EventStatus = Field(default=EventStatus.PENDING, index=True)
     created_at: datetime = Field(sa_column_kwargs={"server_default": text("NOW()")})
     updated_at: datetime = Field(
         sa_column_kwargs={

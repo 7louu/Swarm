@@ -24,12 +24,12 @@ class TaskPriority(str, Enum):
 class Task(SQLModel, table=True):
     __tablename__ = "task"
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    project_id: uuid.UUID = Field(foreign_key="project.id")
+    project_id: uuid.UUID = Field(foreign_key="project.id", index=True)
     title: str
     description: Optional[str] = None
-    status: TaskStatus = TaskStatus.TODO
-    priority: TaskPriority = TaskPriority.MEDIUM
-    assigned_to: Optional[str] = None
+    status: TaskStatus = Field(default=TaskStatus.TODO, index=True)
+    priority: TaskPriority = Field(default=TaskPriority.MEDIUM, index=True)
+    assigned_to: Optional[str] = Field(default=None, index=True)
     due_date: Optional[date] = None
     created_at: datetime = Field(sa_column_kwargs={"server_default": text("NOW()")})
     updated_at: datetime = Field(
