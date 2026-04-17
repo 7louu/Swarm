@@ -1,0 +1,245 @@
+import logging
+import re
+from typing import Optional
+
+from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
+
+from swarm.agents.state import AgentState
+from swarm.agents.tool_registry import ToolRegistry
+from swarm.integrations.llm.local_qwen_chat_model import LocalQwenChatModel
+from swarm.integrations.llm.service import LLMService
+from swarm.memory import RedisStore
+from swarm.prompts.context_builder import ContextBuilder
+from swarm.prompts.prompt_manager import PromptManager
+
+MAX_TOOL_ITERATIONS = 5
+
+TRANSFER_PATTERN = re.compile(r"\[TRANSFER\]")
+
+TRANSFER_FALLBACK_PHRASES = [
+    "not my area",
+    "outside my expertise",
+    "different department",
+    "transfer you to",
+    "let me route you",
+    "the sales team",
+    "the support team",
+    "the project management team",
+]
+
+_FALLBACK_PATTERN = re.compile(
+    "|".join(re.escape(phrase) for phrase in TRANSFER_FALLBACK_PHRASES),
+    re.IGNORECASE,
+)
+
+SANITIZED_ERROR_MESSAGE = (
+    "An error occurred while processing your request. Let me transfer you to someone who can help."
+)
+
+
+def detect_transfer(content: str) -> bool:
+    if TRANSFER_PATTERN.search(content):
+        return True
+    if _FALLBACK_PATTERN.search(content):
+        return True
+    return False
+
+
+def strip_transfer_signal(content: str) -> str:
+    cleaned = TRANSFER_PATTERN.sub("", content)
+    return cleaned.strip()
+
+
+def _convert_tools_to_openai_format(tools: list) -> list[dict]:
+    tool_defs = []
+    for tool in tools:
+        schema = tool.args_schema.model_json_schema()
+        tool_defs.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": schema,
+                },
+            }
+        )
+    return tool_defs
+
+
+async def execute_agent_node(
+    state: AgentState,
+    config: RunnableConfig,
+    agent_name: str,
+    domain: str,
+    prompt_template_name: str,
+    context_builder_method: str,
+    tool_getter_method: str,
+    adapter_name: Optional[str] = None,
+) -> dict:
+    session_id = state.get("session_id", "unknown")
+
+    try:
+        configurable = config["configurable"]
+        redis_store: RedisStore = configurable["redis_store"]
+        llm_service: LLMService = configurable["llm_service"]
+        prompt_manager: PromptManager = configurable["prompt_manager"]
+        tool_registry: ToolRegistry = configurable["tool_registry"]
+        context_builder: ContextBuilder = configurable["context_builder"]
+
+        logging.info(
+            "%s agent node: start",
+            agent_name,
+            extra={
+                "session_id": session_id,
+                "agent_name": agent_name,
+                "message_count": len(state["messages"]),
+            },
+        )
+
+        # 1. Load cached knowledge from Redis (CAG layer)
+        knowledge = await redis_store.get_knowledge(domain)
+        if knowledge:
+            logging.debug(
+                "%s: loaded knowledge from Redis, size=%d chars",
+                agent_name,
+                len(knowledge),
+                extra={"session_id": session_id},
+            )
+
+        # 2. Build context with knowledge override
+        build_context = getattr(context_builder, context_builder_method)
+        context = build_context(knowledge_override=knowledge)
+
+        # 3. Build system prompt
+        system_prompt = prompt_manager.get_system_prompt(prompt_template_name, context)
+
+        # 4. Create LLM instance
+        llm = LocalQwenChatModel(llm_service=llm_service, adapter_name=adapter_name)
+
+        # 5. Get tools within a session scope
+        async with tool_registry.session_factory() as session:
+            get_tools = getattr(tool_registry, tool_getter_method)
+            tools = get_tools(session)
+            tool_defs = _convert_tools_to_openai_format(tools)
+            tool_map = {t.name: t for t in tools}
+
+            # 6. Build initial messages
+            messages = [SystemMessage(content=system_prompt)] + list(state["messages"])
+            new_messages: list = []
+
+            # 7. Tool execution loop
+            for iteration in range(MAX_TOOL_ITERATIONS):
+                response = await llm.ainvoke(messages, tools=tool_defs)
+                messages.append(response)
+                new_messages.append(response)
+
+                if not response.tool_calls:
+                    break
+
+                logging.debug(
+                    "%s: tool calls in iteration %d: %s",
+                    agent_name,
+                    iteration + 1,
+                    [tc["name"] for tc in response.tool_calls],
+                    extra={"session_id": session_id},
+                )
+
+                for tool_call in response.tool_calls:
+                    tool_name = tool_call["name"]
+                    tool_args = tool_call["args"]
+                    tool_call_id = tool_call["id"]
+
+                    tool_instance = tool_map.get(tool_name)
+                    if tool_instance is None:
+                        tool_result = ToolMessage(
+                            content=f"Error: tool '{tool_name}' not found.",
+                            tool_call_id=tool_call_id,
+                            name=tool_name,
+                        )
+                    else:
+                        try:
+                            result = await tool_instance._arun(**tool_args)
+                            tool_result = ToolMessage(
+                                content=str(result),
+                                tool_call_id=tool_call_id,
+                                name=tool_name,
+                            )
+                        except Exception as tool_err:
+                            logging.warning(
+                                "%s: tool '%s' raised %s: %s",
+                                agent_name,
+                                tool_name,
+                                type(tool_err).__name__,
+                                str(tool_err),
+                                extra={"session_id": session_id},
+                            )
+                            tool_result = ToolMessage(
+                                content=f"Error executing tool: {type(tool_err).__name__}",
+                                tool_call_id=tool_call_id,
+                                name=tool_name,
+                            )
+
+                    messages.append(tool_result)
+                    new_messages.append(tool_result)
+
+                await session.commit()
+            else:
+                logging.warning(
+                    "%s: tool loop cap (%d) reached",
+                    agent_name,
+                    MAX_TOOL_ITERATIONS,
+                    extra={"session_id": session_id},
+                )
+
+        # 8. Detect transfer signal in the last AI message
+        last_ai_content = ""
+        for msg in reversed(new_messages):
+            if isinstance(msg, AIMessage):
+                last_ai_content = msg.content
+                break
+
+        transfer_requested = detect_transfer(last_ai_content)
+
+        if transfer_requested:
+            cleaned = strip_transfer_signal(last_ai_content)
+            for i in range(len(new_messages) - 1, -1, -1):
+                if isinstance(new_messages[i], AIMessage):
+                    msg = new_messages[i]
+                    new_messages[i] = AIMessage(
+                        content=cleaned,
+                        tool_calls=msg.tool_calls,
+                        name=msg.name,
+                        additional_kwargs=msg.additional_kwargs,
+                    )
+                    break
+
+        logging.info(
+            "%s agent node: exit, transfer_requested=%s, new_messages=%d",
+            agent_name,
+            transfer_requested,
+            len(new_messages),
+            extra={"session_id": session_id},
+        )
+
+        return {
+            "messages": new_messages,
+            "current_agent": agent_name,
+            "transfer_requested": transfer_requested,
+        }
+
+    except Exception as e:
+        logging.exception(
+            "%s agent node error: %s: %s",
+            agent_name,
+            type(e).__name__,
+            str(e),
+            extra={"session_id": session_id},
+        )
+
+        return {
+            "messages": [AIMessage(content=SANITIZED_ERROR_MESSAGE)],
+            "current_agent": agent_name,
+            "transfer_requested": True,
+        }

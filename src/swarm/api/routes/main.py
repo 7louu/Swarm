@@ -84,6 +84,7 @@ async def lifespan(app: FastAPI):
     app.state.agent_graph = agent_graph
     app.state.conversation_service = ConversationService(
         chatwoot_client=app.state.chatwoot_client,
+        llm_service=app.state.llm_service,
         redis_store=redis_store,
         agent_graph=agent_graph,
         context_builder=context_builder,
