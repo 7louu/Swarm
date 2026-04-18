@@ -76,16 +76,15 @@ class TestLogin:
         session = _mock_session_with_user(user)
 
         app = _build_app()
-        with patch("swarm.api.routes.auth.get_session", return_value=session):
-            app.dependency_overrides[
-                __import__("swarm.api.services.dependencies", fromlist=["get_session"]).get_session
-            ] = lambda: session
+        from swarm.database.session import get_session as db_get_session
 
-            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-                response = await ac.post(
-                    "/api/auth/login",
-                    json={"email": "test@example.com", "password": "correctpassword"},
-                )
+        app.dependency_overrides[db_get_session] = lambda: session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.post(
+                "/api/auth/login",
+                json={"email": "test@example.com", "password": "correctpassword"},
+            )
 
         assert response.status_code == 200
         data = response.json()
@@ -98,9 +97,9 @@ class TestLogin:
         session = _mock_session_with_user(user)
 
         app = _build_app()
-        app.dependency_overrides[
-            __import__("swarm.api.services.dependencies", fromlist=["get_session"]).get_session
-        ] = lambda: session
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
             response = await ac.post(
@@ -116,9 +115,9 @@ class TestLogin:
         session = _mock_session_with_user(None)
 
         app = _build_app()
-        app.dependency_overrides[
-            __import__("swarm.api.services.dependencies", fromlist=["get_session"]).get_session
-        ] = lambda: session
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
             response = await ac.post(
@@ -135,9 +134,9 @@ class TestLogin:
         session = _mock_session_with_user(user)
 
         app = _build_app()
-        app.dependency_overrides[
-            __import__("swarm.api.services.dependencies", fromlist=["get_session"]).get_session
-        ] = lambda: session
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
             response = await ac.post(
@@ -161,6 +160,97 @@ class TestLogin:
 
 
 # ---------------------------------------------------------------------------
+# Login Rate Limiting
+# ---------------------------------------------------------------------------
+class TestLoginRateLimit:
+    @pytest.fixture(autouse=True)
+    def _mock_config(self, monkeypatch):
+        monkeypatch.setenv("SWARM_JWT_SECRET_KEY", TEST_SECRET)
+        from swarm.api.auth.config import get_auth_config
+
+        get_auth_config.cache_clear()
+
+    def _build_app_with_redis(self):
+        app = _build_app()
+        redis_mock = AsyncMock()
+        redis_mock.incr = AsyncMock(side_effect=lambda _key: self._counter())
+        redis_mock.expire = AsyncMock()
+        redis_mock.ttl = AsyncMock(return_value=45)
+
+        store_mock = MagicMock()
+        store_mock._conn = redis_mock
+        store_mock._key = lambda *parts: ":".join(("swarm", *parts))
+        app.state.redis_store = store_mock
+        return app
+
+    def _counter(self):
+        self._count = getattr(self, "_count", 0) + 1
+        return self._count
+
+    @pytest.mark.asyncio
+    async def test_under_limit_passes(self):
+        user = _make_user(password="correctpassword")
+        session = _mock_session_with_user(user)
+
+        app = self._build_app_with_redis()
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            for _ in range(5):
+                response = await ac.post(
+                    "/api/auth/login",
+                    json={"email": "test@example.com", "password": "correctpassword"},
+                )
+                assert response.status_code == 200
+
+    @pytest.mark.asyncio
+    async def test_over_limit_returns_429(self):
+        user = _make_user(password="correctpassword")
+        session = _mock_session_with_user(user)
+
+        app = self._build_app_with_redis()
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            for _ in range(5):
+                await ac.post(
+                    "/api/auth/login",
+                    json={"email": "test@example.com", "password": "correctpassword"},
+                )
+
+            response = await ac.post(
+                "/api/auth/login",
+                json={"email": "test@example.com", "password": "correctpassword"},
+            )
+
+        assert response.status_code == 429
+        assert "retry-after" in response.headers
+        assert "too many" in response.json()["detail"].lower()
+
+    @pytest.mark.asyncio
+    async def test_no_redis_store_skips_limiting(self):
+        user = _make_user(password="correctpassword")
+        session = _mock_session_with_user(user)
+
+        app = _build_app()
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            for _ in range(10):
+                response = await ac.post(
+                    "/api/auth/login",
+                    json={"email": "test@example.com", "password": "correctpassword"},
+                )
+                assert response.status_code == 200
+
+
+# ---------------------------------------------------------------------------
 # Register
 # ---------------------------------------------------------------------------
 class TestRegister:
@@ -173,9 +263,9 @@ class TestRegister:
 
     def _override_deps(self, app: FastAPI, session: AsyncMock, current_user: User):
         from swarm.api.auth.dependencies import get_current_user, require_admin
-        from swarm.api.services.dependencies import get_session as dep_get_session
+        from swarm.database.session import get_session as db_get_session
 
-        app.dependency_overrides[dep_get_session] = lambda: session
+        app.dependency_overrides[db_get_session] = lambda: session
         app.dependency_overrides[require_admin] = lambda: current_user
         app.dependency_overrides[get_current_user] = lambda: current_user
 
@@ -366,9 +456,9 @@ class TestUpdateMe:
 
     def _override_deps(self, app: FastAPI, session: AsyncMock, current_user: User):
         from swarm.api.auth.dependencies import get_current_user
-        from swarm.api.services.dependencies import get_session as dep_get_session
+        from swarm.database.session import get_session as db_get_session
 
-        app.dependency_overrides[dep_get_session] = lambda: session
+        app.dependency_overrides[db_get_session] = lambda: session
         app.dependency_overrides[get_current_user] = lambda: current_user
 
     @pytest.mark.asyncio

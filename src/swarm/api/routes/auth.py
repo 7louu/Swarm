@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from swarm.api.auth.dependencies import get_current_user, require_admin
+from swarm.api.auth.dependencies import get_current_user, rate_limit_login, require_admin
 from swarm.api.auth.security import create_access_token, hash_password, verify_password
 from swarm.api.models.auth import LoginRequest, LoginResponse, RegisterRequest, UpdateProfileRequest, UserResponse
 from swarm.database.models.user import User, UserRole
@@ -14,7 +14,11 @@ router = APIRouter()
 
 
 @router.post("/auth/login", response_model=LoginResponse)
-async def login(body: LoginRequest, session: AsyncSession = Depends(get_session)) -> LoginResponse:
+async def login(
+    body: LoginRequest,
+    session: AsyncSession = Depends(get_session),
+    _rate_limit: None = Depends(rate_limit_login),
+) -> LoginResponse:
     statement = await session.execute(select(User).where(User.email == body.email))
     user = statement.scalars().first()
 
@@ -89,7 +93,7 @@ async def update_me(
 
     if not update_data:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="No fields to update",
         )
 

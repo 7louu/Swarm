@@ -9,7 +9,7 @@ from swarm.database.models.user import UserRole
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(max_length=128)
 
 
 class LoginResponse(BaseModel):
@@ -19,7 +19,7 @@ class LoginResponse(BaseModel):
 
 class RegisterRequest(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8)
+    password: str = Field(min_length=8, max_length=128)
     display_name: Optional[str] = None
     role: UserRole = UserRole.USER
 
@@ -37,4 +37,4 @@ class UserResponse(BaseModel):
 
 class UpdateProfileRequest(BaseModel):
     display_name: Optional[str] = None
-    password: Optional[str] = Field(default=None, min_length=8)
+    password: Optional[str] = Field(default=None, min_length=8, max_length=128)
