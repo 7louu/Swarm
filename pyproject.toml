@@ -44,7 +44,8 @@ dependencies = [
     "qdrant-client[fastembed]",
     "typer[all]",
     "ruff",
-    "lefthook"
+    "lefthook",
+    "bcrypt"
 ]
 
 [project.scripts]

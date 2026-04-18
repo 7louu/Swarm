@@ -1,0 +1,34 @@
+from functools import lru_cache
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class AuthConfig(BaseSettings):
+    jwt_secret_key: str = Field(validation_alias="SWARM_JWT_SECRET_KEY")
+    jwt_algorithm: str = Field(validation_alias="SWARM_JWT_ALGORITHM", default="HS256")
+    access_token_expire_minutes: int = Field(
+        validation_alias="SWARM_JWT_ACCESS_TOKEN_EXPIRE_MINUTES",
+        default=30,
+    )
+
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def validate_jwt_secret_key(cls, value: str) -> str:
+        if len(value) < 32:
+            raise ValueError("JWT secret key must be at least 32 characters long.")
+        return value
+
+    @field_validator("access_token_expire_minutes")
+    @classmethod
+    def validate_access_token_expire_minutes(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("Access token expiration must be a positive integer.")
+        return value
+
+
+@lru_cache()
+def get_auth_config() -> AuthConfig:
+    return AuthConfig()
