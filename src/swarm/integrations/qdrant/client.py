@@ -90,6 +90,9 @@ class QdrantService:
         info = self._client.get_collection(collection_name)
         return info.points_count or 0
 
+    def health_check(self) -> None:
+        self._client.get_collections()
+
     def close(self) -> None:
         self._client.close()
         logging.info("QdrantService connection closed")
