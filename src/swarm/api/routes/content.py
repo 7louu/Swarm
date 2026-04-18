@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from swarm.api.models.content import ContentRequest, ContentResponse
 from swarm.api.services.content_generation import ContentGenerationService
-from swarm.api.services.dependencies import get_session
+from swarm.database.session import get_session
 from swarm.utils.exceptions import ServiceError
 
 router = APIRouter()
