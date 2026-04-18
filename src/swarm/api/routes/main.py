@@ -1,9 +1,12 @@
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from arq.connections import RedisSettings, create_pool
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
 
 from swarm.agents.graph import build_agent_graph
 from swarm.agents.tool_registry import ToolRegistry
@@ -125,8 +128,44 @@ async def root():
 
 
 @app.get("/health")
-async def health():
-    return {"status": "healthy"}
+async def health(request: Request):
+    checks: dict[str, bool] = {}
+
+    # Redis
+    try:
+        await asyncio.wait_for(request.app.state.redis_store.ping(), timeout=5.0)
+        checks["redis"] = True
+    except Exception:
+        checks["redis"] = False
+
+    # Database
+    try:
+
+        async def _db_ping() -> None:
+            async with session_factory() as session:
+                await session.execute(text("SELECT 1"))
+
+        await asyncio.wait_for(_db_ping(), timeout=5.0)
+        checks["database"] = True
+    except Exception:
+        checks["database"] = False
+
+    # Qdrant
+    try:
+        await asyncio.wait_for(
+            asyncio.to_thread(request.app.state.qdrant_service.health_check),
+            timeout=5.0,
+        )
+        checks["qdrant"] = True
+    except Exception:
+        checks["qdrant"] = False
+
+    healthy = all(checks.values())
+    status_code = 200 if healthy else 503
+    return JSONResponse(
+        content={"status": "healthy" if healthy else "degraded", "checks": checks},
+        status_code=status_code,
+    )
 
 
 app.include_router(auth.router, prefix="/api", tags=["Auth"])
