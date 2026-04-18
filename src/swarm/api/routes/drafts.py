@@ -7,8 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from swarm.api.auth.dependencies import get_current_user, require_admin
 from swarm.api.models.drafts import ContentDraftResponse, RejectDraftRequest
 from swarm.database.models.content_draft import ContentDraft, ContentStatus
+from swarm.database.models.user import User
 from swarm.database.session import get_session
 
 router = APIRouter()
@@ -16,7 +18,9 @@ router = APIRouter()
 
 @router.get("/content/drafts")
 async def get_all_content_drafts(
-    session: AsyncSession = Depends(get_session), status: Optional[ContentStatus] = None
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(get_current_user),
+    status: Optional[ContentStatus] = None,
 ) -> list[ContentDraftResponse]:
     query = select(ContentDraft)
     if status:
@@ -33,7 +37,9 @@ async def get_all_content_drafts(
 
 @router.get("/content/drafts/{event_id}")
 async def get_content_draft(
-    event_id: uuid.UUID, session: AsyncSession = Depends(get_session)
+    event_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(get_current_user),
 ) -> list[ContentDraftResponse]:
     statement = await session.execute(select(ContentDraft).where(ContentDraft.event_id == event_id))
     drafts = statement.scalars().all()
@@ -46,7 +52,9 @@ async def get_content_draft(
 
 @router.patch("/content/drafts/{draft_id}/approve")
 async def approve_content_draft(
-    draft_id: uuid.UUID, session: AsyncSession = Depends(get_session)
+    draft_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_admin),
 ) -> ContentDraftResponse:
     statement = await session.execute(select(ContentDraft).where(ContentDraft.id == draft_id))
     draft = statement.scalars().first()
@@ -74,6 +82,7 @@ async def reject_content_draft(
     draft_id: uuid.UUID,
     request: RejectDraftRequest,
     session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_admin),
 ) -> ContentDraftResponse:
     statement = await session.execute(select(ContentDraft).where(ContentDraft.id == draft_id))
     draft = statement.scalars().first()

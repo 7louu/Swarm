@@ -7,15 +7,21 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from swarm.api.auth.dependencies import get_current_user, require_admin
 from swarm.api.models.events import CreateEvent, EventResponse, UpdateEvent
 from swarm.database.models.company_event import CompanyEvent, EventPriority, EventStatus
+from swarm.database.models.user import User
 from swarm.database.session import get_session
 
 router = APIRouter()
 
 
 @router.post("/events", status_code=201)
-async def create_event(event: CreateEvent, session: AsyncSession = Depends(get_session)) -> EventResponse:
+async def create_event(
+    event: CreateEvent,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_admin),
+) -> EventResponse:
     statement = await session.execute(
         select(CompanyEvent).where((CompanyEvent.title == event.title) & (CompanyEvent.type == event.type))
     )
@@ -44,6 +50,7 @@ async def create_event(event: CreateEvent, session: AsyncSession = Depends(get_s
 @router.get("/events")
 async def get_events(
     session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(get_current_user),
     status: Optional[EventStatus] = None,
     priority: Optional[EventPriority] = None,
     page_size: int = 10,
@@ -64,7 +71,11 @@ async def get_events(
 
 
 @router.get("/events/{event_id}")
-async def get_event_by_id(event_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> EventResponse:
+async def get_event_by_id(
+    event_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(get_current_user),
+) -> EventResponse:
     statement = await session.execute(
         select(CompanyEvent).where(CompanyEvent.id == event_id).where(CompanyEvent.status != EventStatus.DELETED)
     )
@@ -80,6 +91,7 @@ async def update_event(
     event_id: uuid.UUID,
     event_update: UpdateEvent,
     session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_admin),
 ) -> EventResponse:
     statement = await session.execute(
         select(CompanyEvent).where(CompanyEvent.id == event_id).where(CompanyEvent.status != EventStatus.DELETED)
@@ -100,7 +112,11 @@ async def update_event(
 
 
 @router.delete("/events/{event_id}", status_code=204)
-async def delete_event(event_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> None:
+async def delete_event(
+    event_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_admin),
+) -> None:
     statement = await session.execute(
         select(CompanyEvent).where(CompanyEvent.id == event_id).where(CompanyEvent.status != EventStatus.DELETED)
     )

@@ -7,14 +7,19 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from swarm.api.auth.dependencies import require_admin
 from swarm.database.models.linkedin_credential import LinkedinCredential
+from swarm.database.models.user import User
 from swarm.database.session import get_session
 
 router = APIRouter()
 
 
 @router.get("/linkedin/auth")
-async def get_linkedin_auth_url(request: Request) -> str:
+async def get_linkedin_auth_url(
+    request: Request,
+    _current_user: User = Depends(require_admin),
+) -> str:
     redis_store = request.app.state.redis_store
     state = secrets.token_urlsafe(16)
     await redis_store.set_auth_state(state, "1", ttl=300)
