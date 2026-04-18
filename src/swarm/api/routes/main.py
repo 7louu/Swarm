@@ -26,6 +26,7 @@ from swarm.knowledge.loader import KnowledgeLoader
 from swarm.memory import RedisStore
 from swarm.memory.config import get_redis_store_config
 from swarm.prompts.context_builder import ContextBuilder
+from swarm.prompts.prompt_manager import PromptManager
 
 
 @asynccontextmanager
@@ -71,6 +72,8 @@ async def lifespan(app: FastAPI):
     app.state.router_llm = router_llm
     context_builder = ContextBuilder(knowledge_loader)
     app.state.context_builder = context_builder
+    prompt_manager = PromptManager(templates_dir=str(_package_root / "prompts"))
+    app.state.prompt_manager = prompt_manager
     tool_registry = ToolRegistry(
         session_factory=session_factory,
         qdrant_service=qdrant_service,
@@ -80,14 +83,15 @@ async def lifespan(app: FastAPI):
     agent_graph = build_agent_graph()
     app.state.agent_graph = agent_graph
     app.state.conversation_service = ConversationService(
-        chatwoot_client=app.state.chatwoot_client,
-        llm_service=app.state.llm_service,
         redis_store=redis_store,
         agent_graph=agent_graph,
         context_builder=context_builder,
         router_llm=router_llm,
         tool_registry=tool_registry,
+        prompt_manager=prompt_manager,
+        llm_service=app.state.llm_service,
         qdrant_service=qdrant_service,
+        chatwoot_client=app.state.chatwoot_client,
     )
     yield
     await app.state.chatwoot_client.close()
