@@ -8,6 +8,7 @@ os.environ.setdefault("SWARM_REDIS_PASSWORD", "testpassword")
 os.environ.setdefault("SWARM_OPENROUTER_API_KEY", "test-key")
 os.environ.setdefault("SWARM_OPENROUTER_MODEL", "test-model")
 os.environ.setdefault("SWARM_OPENROUTER_BASE_URL", "https://test.example.com/api/v1")
+os.environ.setdefault("SWARM_JWT_SECRET_KEY", "a" * 32)
 
 from unittest.mock import MagicMock
 

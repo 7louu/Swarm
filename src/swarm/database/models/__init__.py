@@ -6,3 +6,4 @@ from swarm.database.models.posting_schedule import PostingSchedule as PostingSch
 from swarm.database.models.project import Project as Project
 from swarm.database.models.task import Task as Task
 from swarm.database.models.ticket import Ticket as Ticket
+from swarm.database.models.user import User as User
