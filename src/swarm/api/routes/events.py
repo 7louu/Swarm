@@ -8,8 +8,8 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from swarm.api.models.events import CreateEvent, EventResponse, UpdateEvent
-from swarm.api.services.dependencies import get_session
 from swarm.database.models.company_event import CompanyEvent, EventPriority, EventStatus
+from swarm.database.session import get_session
 
 router = APIRouter()
 

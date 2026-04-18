@@ -1,3 +1,4 @@
+import asyncio
 import subprocess
 import sys
 
@@ -44,3 +45,39 @@ def downgrade(
 def status() -> None:
     """Show current migration revision."""
     raise SystemExit(subprocess.run([sys.executable, "-m", "alembic", "current"]).returncode)
+
+
+@app.command()
+def create_super_admin(
+    email: str = typer.Option(..., prompt=True, help="Super admin email address."),
+    password: str = typer.Option(..., prompt=True, hide_input=True, help="Super admin password (min 8 chars)."),
+) -> None:
+    """Create the first super admin account (one-time bootstrap)."""
+    if len(password) < 8:
+        typer.echo("Error: password must be at least 8 characters.")
+        raise typer.Exit(code=1)
+
+    asyncio.run(_create_super_admin(email, password))
+
+
+async def _create_super_admin(email: str, password: str) -> None:
+    from sqlalchemy import select
+
+    from swarm.api.auth.security import hash_password
+    from swarm.database.models.user import User, UserRole
+    from swarm.database.session import get_session
+
+    async for session in get_session():
+        existing = await session.execute(select(User).where(User.email == email))
+        if existing.scalars().first():
+            typer.echo(f"Error: a user with email {email} already exists.")
+            raise typer.Exit(code=1)
+
+        user = User(
+            email=email,
+            password_hash=hash_password(password),
+            role=UserRole.SUPER_ADMIN,
+        )
+        session.add(user)
+        await session.commit()
+        typer.echo(f"Super admin created: {email}")

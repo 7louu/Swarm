@@ -45,7 +45,8 @@ dependencies = [
     "typer[all]",
     "ruff",
     "lefthook",
-    "bcrypt"
+    "bcrypt",
+    "email-validator"
 ]
 
 [project.scripts]

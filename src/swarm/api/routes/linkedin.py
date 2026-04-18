@@ -7,8 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from swarm.api.services.dependencies import get_session
 from swarm.database.models.linkedin_credential import LinkedinCredential
+from swarm.database.session import get_session
 
 router = APIRouter()
 

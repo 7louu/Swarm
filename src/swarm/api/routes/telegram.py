@@ -11,8 +11,8 @@ from swarm.api.models.telegram import (
     TelegramMessage,
     TelegramWebhookPayload,
 )
-from swarm.api.services.dependencies import get_session
 from swarm.database.models.content_draft import ContentDraft, ContentStatus
+from swarm.database.session import get_session
 from swarm.integrations.telegram.client import TelegramClient
 from swarm.integrations.telegram.config import (
     REDIS_CUSTOM_REJECT_PREFIX,

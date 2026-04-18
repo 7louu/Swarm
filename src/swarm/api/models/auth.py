@@ -1,0 +1,40 @@
+import uuid
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+from swarm.database.models.user import UserRole
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class RegisterRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8)
+    display_name: Optional[str] = None
+    role: UserRole = UserRole.USER
+
+
+class UserResponse(BaseModel):
+    id: uuid.UUID
+    email: str
+    display_name: Optional[str] = None
+    role: UserRole
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+class UpdateProfileRequest(BaseModel):
+    display_name: Optional[str] = None
+    password: Optional[str] = Field(default=None, min_length=8)

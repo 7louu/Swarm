@@ -8,8 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from swarm.api.models.drafts import ContentDraftResponse, RejectDraftRequest
-from swarm.api.services.dependencies import get_session
 from swarm.database.models.content_draft import ContentDraft, ContentStatus
+from swarm.database.session import get_session
 
 router = APIRouter()
 

@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from swarm.api.models.publish import PublishRequest, PublishResponse
-from swarm.api.services.dependencies import get_session
 from swarm.api.services.linkedin_publishing import LinkedinPublishService
+from swarm.database.session import get_session
 from swarm.utils.exceptions import ServiceError
 
 router = APIRouter()
