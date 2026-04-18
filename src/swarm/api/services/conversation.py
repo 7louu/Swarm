@@ -172,6 +172,9 @@ class ConversationService:
         return await self._process_message(session_id, message)
 
     async def handle_incoming_message(self, conversation_id: int, message: str) -> None:
+        if self.chatwoot_client is None:
+            raise RuntimeError("handle_incoming_message requires a chatwoot_client")
+
         session_id = f"chatwoot:{conversation_id}"
 
         try:

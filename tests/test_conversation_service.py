@@ -301,6 +301,11 @@ class TestHandleIncomingMessage:
 
         mock_chatwoot_client.send_message.assert_not_called()
 
+    @pytest.mark.asyncio
+    async def test_raises_when_no_chatwoot_client(self, service_no_chatwoot):
+        with pytest.raises(RuntimeError, match="requires a chatwoot_client"):
+            await service_no_chatwoot.handle_incoming_message(42, "Hello")
+
 
 class TestMessageConversion:
     def test_dict_to_human_message(self):
