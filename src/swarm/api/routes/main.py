@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from swarm.agents.graph import build_agent_graph
 from swarm.agents.tool_registry import ToolRegistry
-from swarm.api.routes import auth, chatwoot_webhook, content, drafts, events, linkedin, publish, telegram
+from swarm.api.routes import auth, chat, chatwoot_webhook, content, drafts, events, linkedin, publish, telegram
 from swarm.api.services.conversation import ConversationService
 from swarm.database.config import get_config
 from swarm.database.session import engine, session_factory
@@ -169,6 +169,7 @@ async def health(request: Request):
 
 
 app.include_router(auth.router, prefix="/api", tags=["Auth"])
+app.include_router(chat.router, prefix="/api", tags=["Chat"])
 app.include_router(chatwoot_webhook.router, prefix="/api", tags=["Chatwoot Webhook"])
 app.include_router(events.router, prefix="/api", tags=["Events"])
 app.include_router(content.router, prefix="/api", tags=["Content"])

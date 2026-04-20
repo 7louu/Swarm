@@ -1,5 +1,6 @@
 import json
 import logging
+import time
 from typing import Optional, Union
 
 import redis.asyncio as aioredis
@@ -129,3 +130,29 @@ class RedisStore:
 
     async def invalidate_knowledge(self, domain: str) -> None:
         await self._conn.delete(self._key("knowledge", domain))
+
+    async def add_user_session(self, user_id: str, session_id: str) -> None:
+        key = self._key("user", user_id, "sessions")
+        await self._conn.zadd(key, {session_id: time.time()})
+
+    async def get_user_sessions(self, user_id: str) -> list[dict]:
+        key = self._key("user", user_id, "sessions")
+        entries = await self._conn.zrevrangebyscore(key, "+inf", "-inf", withscores=True)
+        return [{"session_id": session_id, "created_at": score} for session_id, score in entries]
+
+    async def remove_user_session(self, user_id: str, session_id: str) -> None:
+        key = self._key("user", user_id, "sessions")
+        await self._conn.zrem(key, session_id)
+
+    async def delete_conversation(self, session_id: str) -> None:
+        keys = [
+            self._key("conv", session_id, "messages"),
+            self._key("conv", session_id, "current_agent"),
+            self._key("conv", session_id, "user_info"),
+            self._key("conv", session_id, "transfers"),
+            self._key("session", session_id),
+        ]
+        async with self._conn.pipeline(transaction=True) as pipe:
+            for key in keys:
+                pipe.delete(key)
+            await pipe.execute()

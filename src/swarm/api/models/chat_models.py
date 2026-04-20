@@ -1,0 +1,40 @@
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, Field
+
+
+class ChatMessageRequest(BaseModel):
+    session_id: str
+    message: str = Field(min_length=1, max_length=4000)
+
+
+class ChatMessageResponse(BaseModel):
+    agent_name: str
+    content: str
+    classification: str
+    session_id: str
+    timestamp: datetime
+    transfer_occurred: bool
+
+
+class ChatSessionResponse(BaseModel):
+    session_id: str
+    created_at: datetime
+
+
+class ChatSessionListResponse(BaseModel):
+    sessions: list[ChatSessionResponse]
+
+
+class ChatHistoryMessage(BaseModel):
+    type: str
+    content: str
+    timestamp: Optional[datetime] = None
+    agent_name: Optional[str] = None
+
+
+class ChatHistoryResponse(BaseModel):
+    session_id: str
+    messages: list[ChatHistoryMessage]
+    current_agent: Optional[str] = None
