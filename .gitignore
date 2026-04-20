@@ -86,3 +86,10 @@ alembic.ini
 
 # Plan Docs
 PLAN.md
+
+# Node / Next.js (webapp)
+node_modules/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
