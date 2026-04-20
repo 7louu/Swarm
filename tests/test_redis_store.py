@@ -302,3 +302,109 @@ class TestJsonSerialization:
         await redis_store.set_cached("json_test", data)
         raw = await redis_store._conn.get("swarm:cache:json_test")
         assert json.loads(raw) == data
+
+
+# ============================================================
+# User Session Index
+# ============================================================
+
+
+class TestUserSessionIndex:
+    @pytest.mark.asyncio
+    async def test_add_and_get_user_sessions(self, redis_store):
+        await redis_store.add_user_session("user1", "web:aaa")
+        await redis_store.add_user_session("user1", "web:bbb")
+
+        sessions = await redis_store.get_user_sessions("user1")
+        session_ids = [s["session_id"] for s in sessions]
+        assert "web:aaa" in session_ids
+        assert "web:bbb" in session_ids
+        assert len(sessions) == 2
+
+    @pytest.mark.asyncio
+    async def test_get_user_sessions_ordered_newest_first(self, redis_store):
+        await redis_store.add_user_session("user2", "web:old")
+        await redis_store.add_user_session("user2", "web:new")
+
+        sessions = await redis_store.get_user_sessions("user2")
+        assert sessions[0]["created_at"] >= sessions[1]["created_at"]
+
+    @pytest.mark.asyncio
+    async def test_get_user_sessions_empty(self, redis_store):
+        sessions = await redis_store.get_user_sessions("nobody")
+        assert sessions == []
+
+    @pytest.mark.asyncio
+    async def test_remove_user_session(self, redis_store):
+        await redis_store.add_user_session("user3", "web:111")
+        await redis_store.add_user_session("user3", "web:222")
+        await redis_store.remove_user_session("user3", "web:111")
+
+        sessions = await redis_store.get_user_sessions("user3")
+        session_ids = [s["session_id"] for s in sessions]
+        assert "web:111" not in session_ids
+        assert "web:222" in session_ids
+
+    @pytest.mark.asyncio
+    async def test_remove_nonexistent_session_is_noop(self, redis_store):
+        await redis_store.remove_user_session("user4", "web:ghost")
+        sessions = await redis_store.get_user_sessions("user4")
+        assert sessions == []
+
+    @pytest.mark.asyncio
+    async def test_sessions_entry_has_created_at(self, redis_store):
+        await redis_store.add_user_session("user5", "web:ts")
+        sessions = await redis_store.get_user_sessions("user5")
+        assert "created_at" in sessions[0]
+        assert isinstance(sessions[0]["created_at"], float)
+
+    @pytest.mark.asyncio
+    async def test_sessions_isolated_per_user(self, redis_store):
+        await redis_store.add_user_session("alice", "web:a1")
+        await redis_store.add_user_session("bob", "web:b1")
+
+        alice_sessions = await redis_store.get_user_sessions("alice")
+        bob_sessions = await redis_store.get_user_sessions("bob")
+
+        assert len(alice_sessions) == 1
+        assert alice_sessions[0]["session_id"] == "web:a1"
+        assert len(bob_sessions) == 1
+        assert bob_sessions[0]["session_id"] == "web:b1"
+
+
+# ============================================================
+# Conversation Cleanup
+# ============================================================
+
+
+class TestDeleteConversation:
+    @pytest.mark.asyncio
+    async def test_deletes_all_conversation_keys(self, redis_store):
+        sid = "web:cleanup"
+        await redis_store.add_message(sid, {"type": "human", "content": "hi"})
+        await redis_store.set_current_agent(sid, "sales")
+        await redis_store.set_user_info(sid, {"name": "Test"})
+        await redis_store.add_transfer(sid, {"from": "router", "to": "sales"})
+        await redis_store.create_session(sid, {"user_id": "u1"})
+
+        await redis_store.delete_conversation(sid)
+
+        assert await redis_store.get_messages(sid) == []
+        assert await redis_store.get_current_agent(sid) is None
+        assert await redis_store.get_user_info(sid) is None
+        assert await redis_store.get_transfer_history(sid) == []
+        assert await redis_store.get_session(sid) is None
+
+    @pytest.mark.asyncio
+    async def test_delete_nonexistent_conversation_is_noop(self, redis_store):
+        await redis_store.delete_conversation("web:ghost")
+
+    @pytest.mark.asyncio
+    async def test_delete_does_not_affect_other_conversations(self, redis_store):
+        await redis_store.add_message("web:keep", {"type": "human", "content": "keep"})
+        await redis_store.add_message("web:remove", {"type": "human", "content": "rm"})
+
+        await redis_store.delete_conversation("web:remove")
+
+        assert len(await redis_store.get_messages("web:keep")) == 1
+        assert await redis_store.get_messages("web:remove") == []
