@@ -9,6 +9,10 @@ pre-commit:
       glob: "*.py"
       run: ruff format {staged_files}
       stage_fixed: true
+    eslint:
+      glob: "webapp/**/*.{ts,tsx}"
+      run: cd webapp && npx next lint --file {staged_files}
+      stage_fixed: true
 
 commit-msg:
   commands:
