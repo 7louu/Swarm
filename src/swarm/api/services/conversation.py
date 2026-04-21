@@ -1,6 +1,6 @@
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
@@ -76,7 +76,7 @@ class ConversationService:
         result = {
             "type": msg_type,
             "content": msg.content,
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc),
         }
 
         if hasattr(msg, "tool_calls") and msg.tool_calls:

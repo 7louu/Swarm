@@ -12,6 +12,7 @@ from swarm.database.models.content_draft import (
     ContentPlatform,
     ContentStatus,
 )
+from swarm.database.models.linkedin_credential import LinkedinCredential
 from swarm.database.models.posting_schedule import PostingSchedule
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.tools.base import SwarmBaseTool
@@ -233,7 +234,6 @@ class PublishDraftTool(SwarmBaseTool):
                 )
 
             # Fetch active LinkedIn credential
-            from swarm.database.models.linkedin_credential import LinkedinCredential
 
             cred_stmt = select(LinkedinCredential).where(LinkedinCredential.is_active.is_(True))
             cred_result = await self.session.execute(cred_stmt)
