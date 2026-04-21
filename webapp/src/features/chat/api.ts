@@ -1,0 +1,25 @@
+import { api } from "@/lib/api";
+import type {
+  ChatHistoryResponse,
+  ChatMessageRequest,
+  ChatMessageResponse,
+  ChatSession,
+  ChatSessionListResponse,
+} from "@/types";
+
+export const chatApi = {
+  createSession: () => api.post<ChatSession>("/api/chat/session"),
+
+  listSessions: () => api.get<ChatSessionListResponse>("/api/chat/sessions"),
+
+  getHistory: (sessionId: string) =>
+    api.get<ChatHistoryResponse>(
+      `/api/chat/history/${encodeURIComponent(sessionId)}`
+    ),
+
+  sendMessage: (body: ChatMessageRequest) =>
+    api.post<ChatMessageResponse>("/api/chat/message", body),
+
+  deleteSession: (sessionId: string) =>
+    api.delete<void>(`/api/chat/session/${encodeURIComponent(sessionId)}`),
+};
