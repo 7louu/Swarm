@@ -2,7 +2,6 @@
 
 import { PanelLeft, X } from "lucide-react";
 import { useEffect } from "react";
-import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ConversationSidebar } from "@/features/chat/components/conversation-sidebar";
@@ -13,7 +12,6 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { isLoading } = useAuth();
   const isCollapsed = useChatUIStore((s) => s.isSidebarCollapsed);
   const toggleCollapsed = useChatUIStore((s) => s.toggleSidebar);
   const isMobileOpen = useChatUIStore((s) => s.isMobileSidebarOpen);
@@ -28,14 +26,6 @@ export default function DashboardLayout({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [isMobileOpen, setMobileOpen]);
-
-  if (isLoading) {
-    return (
-      <div className="flex h-dvh items-center justify-center">
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    );
-  }
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-background">

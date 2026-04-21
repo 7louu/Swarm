@@ -22,6 +22,7 @@ from swarm.integrations.llm.service import LLMService
 class LocalQwenChatModel(BaseChatModel):
     llm_service: LLMService
     adapter_name: Optional[str] = None
+    temperature: Optional[float] = None
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -45,6 +46,7 @@ class LocalQwenChatModel(BaseChatModel):
             system_prompt=system_prompt,
             adapter_name=self.adapter_name,
             tools=tools,
+            temperature=self.temperature,
         )
 
         ai_message = AIMessage(content=response.content, tool_calls=response.tool_calls)
@@ -66,6 +68,7 @@ class LocalQwenChatModel(BaseChatModel):
             system_prompt=system_prompt,
             adapter_name=self.adapter_name,
             tools=tools,
+            temperature=self.temperature,
         )
 
         ai_message = AIMessage(content=response.content, tool_calls=response.tool_calls)

@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import re
+import threading
 import time
 import uuid
 from typing import Any, Dict, Optional
@@ -35,6 +36,7 @@ class LLMService:
         self.model_info: Optional[Dict[str, Any]] = None
         self.adapter_manager: Optional[AdapterManager] = None
         self.adapter_output_save_path: Optional[str] = adapter_output_save_path
+        self._load_lock = threading.Lock()
 
     def load_model(self) -> None:
         quantization_config = factory_quantization_config(self.config.quantization_type)
@@ -86,10 +88,13 @@ class LLMService:
         system_prompt: str = None,
         adapter_name: Optional[str] = None,
         tools: Optional[list[dict]] = None,
+        temperature: Optional[float] = None,
     ) -> ModelResponse:
 
         if not self.is_loaded:
-            self.load_model()
+            with self._load_lock:
+                if not self.is_loaded:
+                    self.load_model()
 
         if self.model is None or self.tokenizer is None:
             raise ModelNotLoadedError("Model or tokenizer failed to load.")
@@ -117,8 +122,12 @@ class LLMService:
                 adapter_output_save_path=self.adapter_output_save_path,
                 base_model=self.model,
             )
-            self.adapter_manager.load_adapter(adapter_name)
-            generation_model = self.adapter_manager.active_model
+            if adapter_name in self.adapter_manager.list_available_adapters():
+                self.adapter_manager.load_adapter(adapter_name)
+                generation_model = self.adapter_manager.active_model
+            else:
+                logging.warning("Adapter '%s' not found, falling back to base model.", adapter_name)
+                generation_model = self.model
 
         elif self.adapter_manager is not None and adapter_name not in self.adapter_manager.list_available_adapters():
             logging.info("Adapter is not available, using base model for generation.")
@@ -140,7 +149,7 @@ class LLMService:
             max_new_tokens=self.config.max_new_tokens,
             max_length=self.config.max_length,
             do_sample=self.config.do_sample,
-            temperature=self.config.temperature,
+            temperature=temperature if temperature is not None else self.config.temperature,
             top_k=self.config.top_k,
             top_p=self.config.top_p,
         )
@@ -197,7 +206,8 @@ class LLMService:
         system_prompt: str = None,
         adapter_name: Optional[str] = None,
         tools: Optional[list[dict]] = None,
+        temperature: Optional[float] = None,
     ) -> ModelResponse:
         return await asyncio.to_thread(
-            self.generate_response, message, chat_history, system_prompt, adapter_name, tools
+            self.generate_response, message, chat_history, system_prompt, adapter_name, tools, temperature
         )
