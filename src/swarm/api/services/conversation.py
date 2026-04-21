@@ -76,7 +76,7 @@ class ConversationService:
         result = {
             "type": msg_type,
             "content": msg.content,
-            "timestamp": datetime.now(timezone.utc),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
         if hasattr(msg, "tool_calls") and msg.tool_calls:
