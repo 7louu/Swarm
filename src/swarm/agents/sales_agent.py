@@ -13,5 +13,4 @@ async def sales_agent_node(state: AgentState, config: RunnableConfig) -> dict:
         prompt_template_name="sales",
         context_builder_method="build_sales_context",
         tool_getter_method="get_sales_tools",
-        adapter_name="sales",
     )
