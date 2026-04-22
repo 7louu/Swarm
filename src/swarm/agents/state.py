@@ -1,4 +1,4 @@
-from typing import Annotated, TypedDict
+from typing import Annotated, Optional, TypedDict
 
 from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages
@@ -17,6 +17,9 @@ class AgentState(TypedDict):
         classification_confidence: Confidence score (0.0-1.0) from router's classification.
         transfer_count: Number of completed transfers in this conversation turn.
                        Used as a loop guard to prevent infinite router <-> agent cycles.
+        disabled_agent: Populated by the router when the intended agent was disabled
+                       via a feature flag. Read by unknown_handler to produce an
+                       agent-specific "unavailable" message.
 
     """
 
@@ -27,3 +30,4 @@ class AgentState(TypedDict):
     transfer_requested: bool
     classification_confidence: float
     transfer_count: int
+    disabled_agent: Optional[str]

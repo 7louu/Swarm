@@ -7,6 +7,7 @@ from langchain_core.messages import AIMessage, BaseMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
 from swarm.agents.state import AgentState
+from swarm.api.services.feature_flags import CLASSIFICATION_TO_FLAG, FeatureFlagService
 from swarm.prompts.context_builder import ContextBuilder
 from swarm.prompts.prompt_manager import PromptManager
 
@@ -145,6 +146,33 @@ async def router_agent_node(state: AgentState, config: RunnableConfig) -> dict:
             )
             classification = "unknown"
 
+        disabled_agent: str | None = None
+        feature_flag_service: FeatureFlagService | None = config["configurable"].get("feature_flag_service")
+        if feature_flag_service is not None and classification in CLASSIFICATION_TO_FLAG:
+            flag_key = CLASSIFICATION_TO_FLAG[classification]
+            try:
+                flag_enabled = await feature_flag_service.is_enabled(flag_key, default=True)
+            except Exception as flag_exc:
+                logging.warning(
+                    "Router: feature flag lookup failed, allowing agent: %s: %s",
+                    type(flag_exc).__name__,
+                    str(flag_exc),
+                    extra={"session_id": session_id, "flag_key": flag_key},
+                )
+                flag_enabled = True
+
+            if not flag_enabled:
+                logging.info(
+                    "Router: agent disabled by flag, overriding to unknown",
+                    extra={
+                        "session_id": session_id,
+                        "original_classification": classification,
+                        "flag_key": flag_key,
+                    },
+                )
+                disabled_agent = classification
+                classification = "unknown"
+
         elapsed = time.time() - start_time
         logging.info(
             "Router node: exit, classification=%s, confidence=%.2f",
@@ -162,6 +190,7 @@ async def router_agent_node(state: AgentState, config: RunnableConfig) -> dict:
             "current_agent": "router",
             "transfer_requested": False,
             "transfer_count": transfer_count,
+            "disabled_agent": disabled_agent,
         }
 
     except KeyError as e:

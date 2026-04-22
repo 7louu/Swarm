@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 
 from swarm.agents.state import AgentState
 from swarm.agents.tool_registry import ToolRegistry
+from swarm.api.services.feature_flags import FeatureFlagService
 from swarm.database.models.user import UserRole
 from swarm.integrations.chatwoot.client import ChatwootClient
 from swarm.integrations.llm.service import LLMService
@@ -29,6 +30,7 @@ class ConversationService:
         llm_service: Optional[LLMService] = None,
         qdrant_service: Optional["QdrantService"] = None,
         chatwoot_client: Optional[ChatwootClient] = None,
+        feature_flag_service: Optional["FeatureFlagService"] = None,
     ):
         self.redis_store = redis_store
         self.agent_graph = agent_graph
@@ -39,6 +41,7 @@ class ConversationService:
         self.llm_service = llm_service
         self.qdrant_service = qdrant_service
         self.chatwoot_client = chatwoot_client
+        self.feature_flag_service = feature_flag_service
         self._chatwoot_system_user_id: Optional[UUID] = None
 
     @staticmethod
@@ -119,6 +122,7 @@ class ConversationService:
             "transfer_requested": False,
             "classification_confidence": 0.0,
             "transfer_count": 0,
+            "disabled_agent": None,
         }
 
         config = {
@@ -131,6 +135,7 @@ class ConversationService:
                 "redis_store": self.redis_store,
                 "llm_service": self.llm_service,
                 "user_id": user_id,
+                "feature_flag_service": self.feature_flag_service,
             }
         }
 
