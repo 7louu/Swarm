@@ -1,4 +1,10 @@
+"use client";
+
+import { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { AGENT_META } from "../lib/agent-meta";
+import type { AgentName } from "@/types";
 import { SuggestionChip } from "./suggestion-chip";
 
 interface Suggestion {
@@ -30,28 +36,121 @@ const DEFAULT_SUGGESTIONS: readonly Suggestion[] = [
   },
 ];
 
+const AGENT_ORDER: AgentName[] = [
+  "router",
+  "tech_support",
+  "sales",
+  "project_manager",
+  "marketing",
+];
+
 interface EmptyStateProps {
   onSelectPrompt: (prompt: string) => void;
   className?: string;
 }
 
 export function EmptyState({ onSelectPrompt, className }: EmptyStateProps) {
+  const [hoveredAgent, setHoveredAgent] = useState<AgentName | null>(null);
+
   return (
     <div
       className={cn(
-        "mx-auto flex w-full max-w-2xl flex-col items-center gap-8 px-4 py-12 text-center",
+        "mx-auto flex w-full max-w-2xl flex-col items-center gap-10 px-4 py-12 text-center",
         className
       )}
     >
-      <div className="flex flex-col items-center gap-3">
+      {/* Wordmark + tagline */}
+      <motion.div
+        className="flex flex-col items-center gap-2"
+        initial={{ opacity: 0, y: -8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: "easeOut" }}
+      >
         <h1 className="font-heading text-3xl font-semibold tracking-tight md:text-4xl">
           Swarm
         </h1>
-        <p className="max-w-md text-sm text-muted-foreground md:text-base">
+        <p className="max-w-sm text-sm text-muted-foreground md:text-base">
           Your AI team, one conversation.
         </p>
+      </motion.div>
+
+      {/* Agent avatar row */}
+      <div className="flex w-full items-center justify-center gap-5 sm:gap-8">
+        {AGENT_ORDER.map((agentName, index) => {
+          const meta = AGENT_META[agentName];
+          const isHovered = hoveredAgent === agentName;
+
+          return (
+            <motion.div
+              key={agentName}
+              className="relative flex flex-col items-center"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                delay: 0.1 + index * 0.08,
+                duration: 0.35,
+                ease: "easeOut",
+              }}
+              onMouseEnter={() => setHoveredAgent(agentName)}
+              onMouseLeave={() => setHoveredAgent(null)}
+            >
+              {/* Tooltip */}
+              <AnimatePresence>
+                {isHovered && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6, scale: 0.92 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.92 }}
+                    transition={{ duration: 0.14, ease: "easeOut" }}
+                    className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none"
+                  >
+                    <div className="relative whitespace-nowrap rounded-lg bg-[#1A1A1E] px-3 py-2 text-center shadow-lg ring-1 ring-white/10">
+                      <p className="text-xs font-semibold leading-tight text-white">
+                        {meta.firstName}{" "}
+                        <span className="font-normal text-white/60">
+                          is
+                        </span>
+                      </p>
+                      <p className="text-xs font-medium leading-tight" style={{ color: meta.accentHex }}>
+                        {meta.role}
+                      </p>
+                      {/* Down arrow */}
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-full left-1/2 -translate-x-1/2 h-0 w-0 border-x-[5px] border-t-[6px] border-x-transparent border-t-[#1A1A1E]"
+                      />
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Avatar */}
+              <motion.div
+                animate={{ scale: isHovered ? 1.15 : 1 }}
+                transition={{ duration: 0.15, ease: "easeOut" }}
+                className={cn(
+                  "flex h-12 w-12 items-center justify-center rounded-full",
+                  "text-base font-semibold cursor-default select-none",
+                  "ring-2 ring-offset-2 ring-offset-background",
+                  meta.tokenClass.bgSoft,
+                  meta.tokenClass.text,
+                  meta.tokenClass.border
+                )}
+              >
+                {meta.initial}
+              </motion.div>
+            </motion.div>
+          );
+        })}
       </div>
-      <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+
+      {/* Suggestion chips */}
+      <motion.div
+        className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.55, duration: 0.3 }}
+      >
         {DEFAULT_SUGGESTIONS.map((s) => (
           <SuggestionChip
             key={s.label}
@@ -60,7 +159,8 @@ export function EmptyState({ onSelectPrompt, className }: EmptyStateProps) {
             onClick={() => onSelectPrompt(s.prompt)}
           />
         ))}
-      </div>
+      </motion.div>
     </div>
   );
 }
+

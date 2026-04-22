@@ -52,7 +52,7 @@ export default function ChatPage() {
   const handleSubmit = async (message: string) => {
     let sessionId = activeSessionId;
     if (!sessionId) {
-      const session = await createSession.mutateAsync();
+      const session = await createSession.mutateAsync(undefined);
       sessionId = session.session_id;
       setActiveSessionId(sessionId);
     }
@@ -87,7 +87,7 @@ export default function ChatPage() {
         )}
       </ScrollArea>
 
-      <div className="border-t border-border bg-background/80 px-3 py-3 backdrop-blur md:px-6 md:py-4">
+      <div className="border-t border-border bg-background px-3 py-3 md:px-6 md:py-4">
         <div className="mx-auto w-full max-w-3xl">
           <MessageComposer
             ref={composerRef}

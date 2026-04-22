@@ -46,8 +46,8 @@ class SalesContext(PromptContext):
     @classmethod
     def from_defaults(cls) -> "SalesContext":
         return cls(
-            agent_name="Eva Marchal",
-            persona="Chief Operation Officer at Ask Innovation.",
+            agent_name="Nathalie ROCHE",
+            persona="Sales Specialist",
             company_name="Ask Innovation",
             communication_style=CommunicationStyle(
                 tone="Professional and friendly but relaxed.",
@@ -95,7 +95,7 @@ class MarketingContext(PromptContext):
     @classmethod
     def from_defaults(cls) -> "MarketingContext":
         return cls(
-            agent_name="Nathalie Roche",
+            agent_name="Julie",
             brand_voice=(
                 "Authoritative yet approachable. Lead with value, use concrete numbers, "
                 "avoid hype. Active voice, short sentences, no jargon walls."

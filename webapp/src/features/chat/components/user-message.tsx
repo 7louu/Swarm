@@ -11,7 +11,7 @@ export function UserMessage({ message }: UserMessageProps) {
   const isSending = message.status === "sending";
 
   return (
-    <div className="flex justify-end">
+    <div className="group flex justify-end">
       <div className="flex max-w-[80%] flex-col items-end gap-1">
         <div
           className={cn(
@@ -29,7 +29,7 @@ export function UserMessage({ message }: UserMessageProps) {
           {isFailed && (
             <span className="text-xs text-destructive">Failed to send</span>
           )}
-          <MessageTimestamp timestamp={message.timestamp} />
+          <MessageTimestamp timestamp={message.timestamp} showOnHover />
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, LogOut, PanelLeft, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -14,6 +15,9 @@ import {
   useSessionsQuery,
 } from "../queries";
 import { SessionListItem } from "./session-list-item";
+
+const FADE_IN = { opacity: 1, transition: { delay: 0.13, duration: 0.15 } };
+const FADE_OUT = { opacity: 0, transition: { duration: 0.08 } };
 
 interface ConversationSidebarProps {
   /** When true, render collapsed icon-rail layout. */
@@ -61,27 +65,36 @@ export function ConversationSidebar({
   };
 
   return (
-    <aside
+    <motion.aside
       aria-label="Conversations"
+      initial={false}
+      animate={{ width: collapsed ? 56 : 256 }}
+      transition={{ duration: 0.28, ease: [0.4, 0, 0.2, 1] }}
       className={cn(
-        "flex h-full flex-col border-r border-border bg-sidebar text-sidebar-foreground",
-        collapsed ? "w-14" : "w-64",
-        "transition-[width] duration-200 ease-out",
+        "flex h-full flex-col overflow-hidden border-r border-border bg-sidebar text-sidebar-foreground",
         className
       )}
     >
       {/* Header */}
       <div
         className={cn(
-          "flex items-center gap-2 border-b border-sidebar-border",
+          "flex shrink-0 items-center gap-2 border-b border-sidebar-border",
           collapsed ? "justify-center px-2 py-3" : "justify-between px-3 py-3"
         )}
       >
-        {!collapsed ? (
-          <span className="font-heading text-sm font-semibold tracking-tight">
-            Swarm
-          </span>
-        ) : null}
+        <AnimatePresence initial={false}>
+          {!collapsed ? (
+            <motion.span
+              key="wordmark"
+              initial={{ opacity: 0 }}
+              animate={FADE_IN}
+              exit={FADE_OUT}
+              className="font-heading text-sm font-semibold tracking-tight"
+            >
+              Swarm
+            </motion.span>
+          ) : null}
+        </AnimatePresence>
         {onToggleCollapsed ? (
           <Button
             type="button"
@@ -101,7 +114,7 @@ export function ConversationSidebar({
       </div>
 
       {/* New chat */}
-      <div className={cn(collapsed ? "px-2 py-2" : "px-3 py-2")}>
+      <div className={cn("shrink-0", collapsed ? "px-2 py-2" : "px-3 py-2")}>
         <Button
           type="button"
           variant="outline"
@@ -112,27 +125,53 @@ export function ConversationSidebar({
           title="New chat"
           className={cn(collapsed ? "w-full" : "w-full justify-start gap-2")}
         >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          {!collapsed ? <span>New chat</span> : null}
+          <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <AnimatePresence initial={false}>
+            {!collapsed ? (
+              <motion.span
+                key="new-chat-label"
+                initial={{ opacity: 0 }}
+                animate={FADE_IN}
+                exit={FADE_OUT}
+              >
+                New chat
+              </motion.span>
+            ) : null}
+          </AnimatePresence>
         </Button>
       </div>
 
       {/* Session list */}
-      <ScrollArea className="flex-1 min-h-0">
-        <nav
-          aria-label="Recent conversations"
-          className={cn("flex flex-col gap-1", collapsed ? "px-2 py-1" : "px-2 py-1")}
-        >
+      <ScrollArea className="min-h-0 flex-1">
+        <nav aria-label="Recent conversations" className="flex flex-col gap-1 px-2 py-1">
           {isLoading ? (
-            <div className="px-3 py-6 text-xs text-muted-foreground">
-              {collapsed ? null : "Loading…"}
-            </div>
+            <AnimatePresence initial={false}>
+              {!collapsed ? (
+                <motion.div
+                  key="loading"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0, transition: { duration: 0.08 } }}
+                  className="px-3 py-6 text-xs text-muted-foreground"
+                >
+                  Loading…
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
           ) : !sessions || sessions.length === 0 ? (
-            collapsed ? null : (
-              <div className="px-3 py-6 text-xs text-muted-foreground">
-                No conversations yet.
-              </div>
-            )
+            <AnimatePresence initial={false}>
+              {!collapsed ? (
+                <motion.div
+                  key="empty"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0, transition: { duration: 0.08 } }}
+                  className="px-3 py-6 text-xs text-muted-foreground"
+                >
+                  No conversations yet.
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
           ) : (
             sessions.map((s) => (
               <SessionListItem
@@ -154,22 +193,30 @@ export function ConversationSidebar({
       {/* Footer */}
       <div
         className={cn(
-          "mt-auto flex items-center gap-2 border-t border-sidebar-border",
+          "mt-auto flex shrink-0 items-center gap-2 border-t border-sidebar-border",
           collapsed ? "flex-col px-2 py-3" : "justify-between px-3 py-3"
         )}
       >
-        {!collapsed ? (
-          <div className="flex min-w-0 flex-col">
-            <span className="truncate text-xs font-medium">
-              {user?.display_name ?? user?.email ?? "Signed out"}
-            </span>
-            {user?.email && user.display_name ? (
-              <span className="truncate text-xs text-muted-foreground">
-                {user.email}
+        <AnimatePresence initial={false}>
+          {!collapsed ? (
+            <motion.div
+              key="user-info"
+              initial={{ opacity: 0 }}
+              animate={FADE_IN}
+              exit={FADE_OUT}
+              className="flex min-w-0 flex-col"
+            >
+              <span className="truncate text-xs font-medium">
+                {user?.display_name ?? user?.email ?? "Signed out"}
               </span>
-            ) : null}
-          </div>
-        ) : null}
+              {user?.email && user.display_name ? (
+                <span className="truncate text-xs text-muted-foreground">
+                  {user.email}
+                </span>
+              ) : null}
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
         <div className={cn("flex items-center gap-1", collapsed && "flex-col")}>
           <ThemeToggle />
           <Button
@@ -184,6 +231,7 @@ export function ConversationSidebar({
           </Button>
         </div>
       </div>
-    </aside>
+    </motion.aside>
   );
 }
+
