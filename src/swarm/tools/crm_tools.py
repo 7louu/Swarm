@@ -38,9 +38,20 @@ class CreateLeadTool(SwarmBaseTool):
     ) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         try:
-            lead = Lead(name=name, email=email, company=company, source=source, status=LeadStatus.NEW, notes=notes)
+            lead = Lead(
+                owner_id=self.user_id,
+                name=name,
+                email=email,
+                company=company,
+                source=source,
+                status=LeadStatus.NEW,
+                notes=notes,
+            )
             self.session.add(lead)
             await self.session.commit()
             await self.session.refresh(lead)
@@ -80,9 +91,12 @@ class UpdateLeadTool(SwarmBaseTool):
     ) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         try:
-            stmt = select(Lead).where(Lead.id == lead_id)
+            stmt = select(Lead).where(Lead.id == lead_id, Lead.owner_id == self.user_id)
             result = await self.session.execute(stmt)
             lead = result.scalars().first()
 
@@ -127,9 +141,12 @@ class QualifyLeadTool(SwarmBaseTool):
     async def _arun(self, lead_id: UUID, notes: str) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         try:
-            stmt = select(Lead).where(Lead.id == lead_id)
+            stmt = select(Lead).where(Lead.id == lead_id, Lead.owner_id == self.user_id)
             result = await self.session.execute(stmt)
             lead = result.scalars().first()
 

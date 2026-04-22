@@ -2,11 +2,13 @@ import logging
 import time
 from datetime import datetime, timezone
 from typing import Optional
+from uuid import UUID
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 
 from swarm.agents.state import AgentState
 from swarm.agents.tool_registry import ToolRegistry
+from swarm.database.models.user import UserRole
 from swarm.integrations.chatwoot.client import ChatwootClient
 from swarm.integrations.llm.service import LLMService
 from swarm.integrations.qdrant.client import QdrantService
@@ -37,6 +39,7 @@ class ConversationService:
         self.llm_service = llm_service
         self.qdrant_service = qdrant_service
         self.chatwoot_client = chatwoot_client
+        self._chatwoot_system_user_id: Optional[UUID] = None
 
     @staticmethod
     def _dict_to_base_message(msg_dict: dict) -> BaseMessage:
@@ -93,7 +96,7 @@ class ConversationService:
 
         return result
 
-    async def _process_message(self, session_id: str, message: str) -> dict:
+    async def _process_message(self, session_id: str, message: str, user_id: Optional[UUID] = None) -> dict:
         start_time = time.time()
 
         logging.info(
@@ -127,6 +130,7 @@ class ConversationService:
                 "qdrant_service": self.qdrant_service,
                 "redis_store": self.redis_store,
                 "llm_service": self.llm_service,
+                "user_id": user_id,
             }
         }
 
@@ -168,19 +172,50 @@ class ConversationService:
             "transfer_occurred": transfer_count > 0,
         }
 
-    async def handle_web_message(self, session_id: str, message: str) -> dict:
-        return await self._process_message(session_id, message)
+    async def handle_web_message(self, session_id: str, message: str, user_id: Optional[UUID] = None) -> dict:
+        return await self._process_message(session_id, message, user_id=user_id)
+
+    async def _resolve_chatwoot_system_user(self) -> Optional[UUID]:
+        """Resolve the system user that owns Chatwoot-generated artifacts.
+
+        Chatwoot conversations are operator-managed: artifacts created during
+        them are owned by the first super-admin account. The lookup is cached
+        on the service instance after the first call.
+        """
+        if self._chatwoot_system_user_id is not None:
+            return self._chatwoot_system_user_id
+
+        try:
+            from sqlalchemy import select
+
+            from swarm.database.models.user import User
+            from swarm.database.session import get_session
+
+            async for session in get_session():
+                stmt = select(User).where(User.role == UserRole.SUPER_ADMIN).order_by(User.created_at).limit(1)
+                result = await session.execute(stmt)
+                user = result.scalars().first()
+                if user is not None:
+                    self._chatwoot_system_user_id = user.id
+                    return user.id
+        except Exception as e:
+            logging.error(
+                "ConversationService: failed to resolve chatwoot system user: %s",
+                str(e),
+            )
+        return None
 
     async def handle_incoming_message(self, conversation_id: int, message: str) -> None:
         if self.chatwoot_client is None:
             raise RuntimeError("handle_incoming_message requires a chatwoot_client")
 
         session_id = f"chatwoot:{conversation_id}"
+        system_user_id = await self._resolve_chatwoot_system_user()
 
         try:
             await self.chatwoot_client.toggle_typing(conversation_id, typing_status="on")
 
-            result = await self._process_message(session_id, message)
+            result = await self._process_message(session_id, message, user_id=system_user_id)
 
             if result["content"]:
                 await self.chatwoot_client.send_message(conversation_id, result["content"])

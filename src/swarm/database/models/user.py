@@ -13,15 +13,39 @@ class UserRole(str, Enum):
     SUPER_ADMIN = "super_admin"
 
 
+class PrimaryUseCase(str, Enum):
+    SUPPORT = "support"
+    SALES = "sales"
+    PROJECT_MANAGEMENT = "project_management"
+    MARKETING = "marketing"
+    ALL = "all"
+
+
+class AuthProvider(str, Enum):
+    LOCAL = "local"
+    GOOGLE = "google"
+
+
 class User(SQLModel, table=True):
     __tablename__ = "user_account"
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     email: str = Field(unique=True, index=True)
-    password_hash: str
+    password_hash: Optional[str] = Field(default=None)
     display_name: Optional[str] = None
     role: UserRole = Field(default=UserRole.USER, index=True)
     is_active: bool = Field(default=True)
+
+    avatar_seed: str = Field(default="")
+    avatar_style: str = Field(default="avataaars")
+    primary_use_case: Optional[PrimaryUseCase] = Field(default=None)
+    onboarding_completed: bool = Field(default=False)
+    onboarding_version: int = Field(default=1)
+
+    auth_provider: AuthProvider = Field(default=AuthProvider.LOCAL)
+    google_linked: bool = Field(default=False)
+    email_verified: bool = Field(default=False)
+
     created_at: datetime = Field(sa_column_kwargs={"server_default": text("NOW()")})
     updated_at: datetime = Field(
         sa_column_kwargs={

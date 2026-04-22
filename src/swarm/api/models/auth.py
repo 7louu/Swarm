@@ -4,7 +4,7 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from swarm.database.models.user import UserRole
+from swarm.database.models.user import AuthProvider, PrimaryUseCase, UserRole
 
 
 class LoginRequest(BaseModel):
@@ -24,12 +24,26 @@ class RegisterRequest(BaseModel):
     role: UserRole = UserRole.USER
 
 
+class SignupRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    display_name: Optional[str] = None
+
+
 class UserResponse(BaseModel):
     id: uuid.UUID
     email: str
     display_name: Optional[str] = None
     role: UserRole
     is_active: bool
+    avatar_seed: str
+    avatar_style: str
+    primary_use_case: Optional[PrimaryUseCase] = None
+    onboarding_completed: bool
+    onboarding_version: int
+    auth_provider: AuthProvider
+    google_linked: bool
+    email_verified: bool
     created_at: datetime
     updated_at: datetime
     model_config = ConfigDict(from_attributes=True)
@@ -38,3 +52,7 @@ class UserResponse(BaseModel):
 class UpdateProfileRequest(BaseModel):
     display_name: Optional[str] = None
     password: Optional[str] = Field(default=None, min_length=8, max_length=128)
+
+
+class ResendVerificationRequest(BaseModel):
+    email: EmailStr

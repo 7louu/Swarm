@@ -24,6 +24,7 @@ class TaskPriority(str, Enum):
 class Task(SQLModel, table=True):
     __tablename__ = "task"
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    owner_id: uuid.UUID = Field(foreign_key="user_account.id", index=True)
     project_id: uuid.UUID = Field(foreign_key="project.id", index=True)
     title: str
     description: Optional[str] = None

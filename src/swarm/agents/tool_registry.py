@@ -1,4 +1,5 @@
 from typing import Optional
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -29,39 +30,39 @@ class ToolRegistry:
         self.qdrant_service = qdrant_service
         self.linkedin_client = linkedin_client
 
-    def get_tech_support_tools(self, session) -> list:
+    def get_tech_support_tools(self, session, user_id: Optional[UUID] = None) -> list:
         return [
-            CreateTicketTool(session=session),
-            UpdateTicketTool(session=session),
-            ListTicketsTool(session=session),
-            EscalateTicketTool(session=session),
+            CreateTicketTool(session=session, user_id=user_id),
+            UpdateTicketTool(session=session, user_id=user_id),
+            ListTicketsTool(session=session, user_id=user_id),
+            EscalateTicketTool(session=session, user_id=user_id),
             KnowledgeSearchTool(qdrant_service=self.qdrant_service),
         ]
 
-    def get_sales_tools(self, session) -> list:
+    def get_sales_tools(self, session, user_id: Optional[UUID] = None) -> list:
         return [
-            CreateLeadTool(session=session),
-            UpdateLeadTool(session=session),
-            QualifyLeadTool(session=session),
+            CreateLeadTool(session=session, user_id=user_id),
+            UpdateLeadTool(session=session, user_id=user_id),
+            QualifyLeadTool(session=session, user_id=user_id),
             KnowledgeSearchTool(qdrant_service=self.qdrant_service),
         ]
 
-    def get_pm_tools(self, session) -> list:
+    def get_pm_tools(self, session, user_id: Optional[UUID] = None) -> list:
         return [
-            CreateProjectTool(session=session),
-            CreateTaskTool(session=session),
-            UpdateTaskTool(session=session),
-            ListTasksTool(session=session),
+            CreateProjectTool(session=session, user_id=user_id),
+            CreateTaskTool(session=session, user_id=user_id),
+            UpdateTaskTool(session=session, user_id=user_id),
+            ListTasksTool(session=session, user_id=user_id),
             KnowledgeSearchTool(qdrant_service=self.qdrant_service),
         ]
 
-    def get_marketing_tools(self, session) -> list:
+    def get_marketing_tools(self, session, user_id: Optional[UUID] = None) -> list:
         return [
-            CreateDraftTool(session=session),
-            ListDraftsTool(session=session),
-            ApproveDraftTool(session=session),
-            PublishDraftTool(session=session, linkedin_client=self.linkedin_client),
-            ListSchedulesTool(session=session),
-            CreateScheduleTool(session=session),
+            CreateDraftTool(session=session, user_id=user_id),
+            ListDraftsTool(session=session, user_id=user_id),
+            ApproveDraftTool(session=session, user_id=user_id),
+            PublishDraftTool(session=session, user_id=user_id, linkedin_client=self.linkedin_client),
+            ListSchedulesTool(session=session, user_id=user_id),
+            CreateScheduleTool(session=session, user_id=user_id),
             KnowledgeSearchTool(qdrant_service=self.qdrant_service),
         ]

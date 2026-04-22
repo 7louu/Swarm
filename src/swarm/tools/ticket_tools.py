@@ -1,14 +1,24 @@
-"""Ticket management tools for support agents."""
+"""Ticket management tools for support agents.
+
+Uses `TicketRepository` so the storage backend can be swapped (e.g. HubSpot)
+without touching tool logic. Every tool scopes reads and writes to the
+authenticated `user_id` carried on the tool instance.
+"""
 
 from typing import Optional, Type
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
 
-from swarm.database.models.ticket import Ticket, TicketPriority, TicketStatus
+from swarm.database.models.ticket import TicketPriority, TicketStatus
+from swarm.database.repositories.ticket_repository import DbTicketRepository, TicketRepository
 from swarm.tools.base import SwarmBaseTool
 from swarm.tools.response import ToolResponse
+
+
+def _build_repo(tool: SwarmBaseTool) -> TicketRepository:
+    """Default repository factory; uses the tool's bound session."""
+    return DbTicketRepository(tool.session)
 
 
 class CreateTicketInput(BaseModel):
@@ -31,13 +41,18 @@ class CreateTicketTool(SwarmBaseTool):
     ) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         try:
-            ticket = Ticket(title=title, description=description, priority=priority, status=TicketStatus.OPEN)
-            self.session.add(ticket)
-            await self.session.commit()
-            await self.session.refresh(ticket)
-
+            repo = _build_repo(self)
+            ticket = await repo.create(
+                owner_id=self.user_id,
+                title=title,
+                description=description,
+                priority=priority,
+            )
             return self._build_success_response(
                 data={
                     "ticket_id": str(ticket.id),
@@ -71,23 +86,20 @@ class UpdateTicketTool(SwarmBaseTool):
     ) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         try:
-            stmt = select(Ticket).where(Ticket.id == ticket_id)
-            result = await self.session.execute(stmt)
-            ticket = result.scalars().first()
-
+            repo = _build_repo(self)
+            ticket = await repo.update(
+                ticket_id,
+                owner_id=self.user_id,
+                status=status,
+                notes_to_append=notes,
+            )
             if ticket is None:
                 return self._build_error_response(f"Ticket not found: {ticket_id}")
-
-            if status is not None:
-                ticket.status = status
-
-            if notes is not None:
-                ticket.description = (ticket.description or "") + f"\n[NOTE] {notes}"
-
-            await self.session.commit()
-            await self.session.refresh(ticket)
 
             return self._build_success_response(
                 data={
@@ -122,21 +134,18 @@ class ListTicketsTool(SwarmBaseTool):
     ) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         try:
-            stmt = select(Ticket)
-
-            if status is not None:
-                stmt = stmt.where(Ticket.status == status)
-
-            if assigned_to is not None:
-                stmt = stmt.where(Ticket.assigned_to == assigned_to)
-
-            stmt = stmt.limit(limit)
-
-            result = await self.session.execute(stmt)
-            tickets = result.scalars().all()
-
+            repo = _build_repo(self)
+            tickets = await repo.list(
+                owner_id=self.user_id,
+                status=status,
+                assigned_to=assigned_to,
+                limit=limit,
+            )
             return self._build_success_response(
                 data={
                     "tickets": [
@@ -171,20 +180,15 @@ class EscalateTicketTool(SwarmBaseTool):
     async def _arun(self, ticket_id: UUID, reason: str) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         try:
-            stmt = select(Ticket).where(Ticket.id == ticket_id)
-            result = await self.session.execute(stmt)
-            ticket = result.scalars().first()
-
+            repo = _build_repo(self)
+            ticket = await repo.escalate(ticket_id, reason=reason, owner_id=self.user_id)
             if ticket is None:
                 return self._build_error_response(f"Ticket not found: {ticket_id}")
-
-            ticket.priority = TicketPriority.URGENT
-            ticket.description = (ticket.description or "") + f"\n[ESCALATION] {reason}"
-
-            await self.session.commit()
-            await self.session.refresh(ticket)
 
             return self._build_success_response(
                 data={

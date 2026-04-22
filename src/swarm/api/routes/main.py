@@ -16,6 +16,8 @@ from swarm.database.config import get_config
 from swarm.database.session import engine, session_factory
 from swarm.integrations.chatwoot.client import ChatwootClient
 from swarm.integrations.chatwoot.config import get_chatwoot_config
+from swarm.integrations.email.config import get_email_config
+from swarm.integrations.email.service import EmailService
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.linkedin.config import get_linkedin_config
 from swarm.integrations.llm.config import LLMIntegrationConfig
@@ -66,6 +68,7 @@ async def lifespan(app: FastAPI):
         account_id=chatwoot_config.account_id,
     )
     app.state.llm_service = LLMService(config=LLMIntegrationConfig())
+    app.state.email_service = EmailService(get_email_config())
     knowledge_loader = KnowledgeLoader(knowledge_dir=str(_package_root / "knowledge"))
     app.state.knowledge_loader = knowledge_loader
     qdrant_config = get_qdrant_config()

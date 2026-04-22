@@ -585,3 +585,116 @@ class TestCreateSuperAdminCLI:
                 await _create_super_admin("admin@example.com", "securepass1")
 
         session.add.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Cookie-based auth (L1)
+# ---------------------------------------------------------------------------
+class TestCookieAuth:
+    @pytest.fixture(autouse=True)
+    def _mock_config(self, monkeypatch):
+        monkeypatch.setenv("SWARM_JWT_SECRET_KEY", TEST_SECRET)
+        monkeypatch.setenv("SWARM_AUTH_COOKIE_SECURE", "false")
+        from swarm.api.auth.config import get_auth_config
+
+        get_auth_config.cache_clear()
+
+    @pytest.mark.asyncio
+    async def test_login_sets_session_cookie(self):
+        user = _make_user(password="correctpassword")
+        session = _mock_session_with_user(user)
+
+        app = _build_app()
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.post(
+                "/api/auth/login",
+                json={"email": "test@example.com", "password": "correctpassword"},
+            )
+
+        assert response.status_code == 200
+        set_cookie = response.headers.get("set-cookie", "")
+        assert "swarm_session=" in set_cookie
+        assert "HttpOnly" in set_cookie
+        assert "SameSite=lax" in set_cookie.lower() or "samesite=lax" in set_cookie.lower()
+
+    @pytest.mark.asyncio
+    async def test_cookie_authenticates_get_me(self):
+        user = _make_user()
+        session = _mock_session_with_user(user)
+        token = _make_token(user)
+
+        app = _build_app()
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.get(
+                "/api/auth/me",
+                cookies={"swarm_session": token},
+            )
+
+        assert response.status_code == 200
+        assert response.json()["email"] == user.email
+
+    @pytest.mark.asyncio
+    async def test_bearer_still_authenticates_when_cookie_missing(self):
+        user = _make_user()
+        session = _mock_session_with_user(user)
+        token = _make_token(user)
+
+        app = _build_app()
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.get(
+                "/api/auth/me",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+
+        assert response.status_code == 200
+
+    @pytest.mark.asyncio
+    async def test_logout_clears_cookie(self):
+        user = _make_user()
+        session = _mock_session_with_user(user)
+        token = _make_token(user)
+
+        app = _build_app()
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.post(
+                "/api/auth/logout",
+                cookies={"swarm_session": token},
+            )
+
+        assert response.status_code == 204
+        set_cookie = response.headers.get("set-cookie", "")
+        # Delete sets Max-Age=0 or an expired date
+        assert "swarm_session=" in set_cookie
+        assert "Max-Age=0" in set_cookie or "max-age=0" in set_cookie or "1970" in set_cookie
+
+    @pytest.mark.asyncio
+    async def test_logout_without_auth_returns_401(self):
+        app = _build_app()
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.post("/api/auth/logout")
+
+        assert response.status_code == 401
+
+    @pytest.mark.asyncio
+    async def test_no_cookie_no_bearer_returns_401(self):
+        app = _build_app()
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.get("/api/auth/me")
+
+        assert response.status_code == 401

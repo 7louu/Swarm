@@ -28,9 +28,17 @@ class CreateProjectTool(SwarmBaseTool):
     async def _arun(self, name: str, description: Optional[str] = None) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         try:
-            project = Project(name=name, description=description, status=ProjectStatus.ACTIVE)
+            project = Project(
+                owner_id=self.user_id,
+                name=name,
+                description=description,
+                status=ProjectStatus.ACTIVE,
+            )
             self.session.add(project)
             await self.session.commit()
             await self.session.refresh(project)
@@ -74,10 +82,13 @@ class CreateTaskTool(SwarmBaseTool):
     ) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         try:
-            # Validate project exists
-            project_stmt = select(Project).where(Project.id == project_id)
+            # Validate project exists and is owned by the current user
+            project_stmt = select(Project).where(Project.id == project_id, Project.owner_id == self.user_id)
             project_result = await self.session.execute(project_stmt)
             project = project_result.scalars().first()
 
@@ -85,6 +96,7 @@ class CreateTaskTool(SwarmBaseTool):
                 return self._build_error_response(f"Project not found: {project_id}")
 
             task = Task(
+                owner_id=self.user_id,
                 project_id=project_id,
                 title=title,
                 description=description,
@@ -129,9 +141,12 @@ class UpdateTaskTool(SwarmBaseTool):
     ) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         try:
-            stmt = select(Task).where(Task.id == task_id)
+            stmt = select(Task).where(Task.id == task_id, Task.owner_id == self.user_id)
             result = await self.session.execute(stmt)
             task = result.scalars().first()
 
@@ -180,9 +195,12 @@ class ListTasksTool(SwarmBaseTool):
     ) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         try:
-            stmt = select(Task)
+            stmt = select(Task).where(Task.owner_id == self.user_id)
 
             if project_id is not None:
                 stmt = stmt.where(Task.project_id == project_id)

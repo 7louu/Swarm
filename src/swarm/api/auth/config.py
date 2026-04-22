@@ -11,8 +11,21 @@ class AuthConfig(BaseSettings):
         validation_alias="SWARM_JWT_ACCESS_TOKEN_EXPIRE_MINUTES",
         default=30,
     )
+    cookie_name: str = Field(validation_alias="SWARM_AUTH_COOKIE_NAME")
+    cookie_secure: bool = Field(validation_alias="SWARM_AUTH_COOKIE_SECURE")
+    cookie_samesite: str = Field(validation_alias="SWARM_AUTH_COOKIE_SAMESITE")
+    cookie_domain: str | None = Field(validation_alias="SWARM_AUTH_COOKIE_DOMAIN")
 
     model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
+
+    @field_validator("cookie_samesite")
+    @classmethod
+    def validate_cookie_samesite(cls, value: str) -> str:
+        allowed = {"lax", "strict", "none"}
+        normalized = value.lower()
+        if normalized not in allowed:
+            raise ValueError(f"cookie_samesite must be one of {allowed}")
+        return normalized
 
     @field_validator("jwt_secret_key")
     @classmethod

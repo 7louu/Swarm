@@ -32,6 +32,7 @@ class EventStatus(str, Enum):
 class CompanyEvent(SQLModel, table=True):
     __tablename__ = "company_event"
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    owner_id: uuid.UUID = Field(foreign_key="user_account.id", index=True)
     type: EventType
     title: str
     description: str

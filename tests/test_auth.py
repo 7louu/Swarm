@@ -159,6 +159,12 @@ class TestAuthDependencies:
             is_active=is_active,
         )
 
+    @staticmethod
+    def _make_request(cookies=None):
+        req = MagicMock()
+        req.cookies = cookies or {}
+        return req
+
     @pytest.mark.asyncio
     async def test_get_current_user_valid(self):
         from swarm.api.auth.dependencies import get_current_user
@@ -171,7 +177,11 @@ class TestAuthDependencies:
         mock_session = AsyncMock()
         mock_session.execute.return_value = mock_result
 
-        result = await get_current_user(token=token, session=mock_session)
+        result = await get_current_user(
+            request=self._make_request(),
+            bearer_token=token,
+            session=mock_session,
+        )
         assert result.id == user.id
         assert result.email == "test@example.com"
 
@@ -181,7 +191,11 @@ class TestAuthDependencies:
 
         mock_session = AsyncMock()
         with pytest.raises(HTTPException) as exc_info:
-            await get_current_user(token="invalid.jwt.token", session=mock_session)
+            await get_current_user(
+                request=self._make_request(),
+                bearer_token="invalid.jwt.token",
+                session=mock_session,
+            )
         assert exc_info.value.status_code == 401
 
     @pytest.mark.asyncio
@@ -196,7 +210,11 @@ class TestAuthDependencies:
         mock_session.execute.return_value = mock_result
 
         with pytest.raises(HTTPException) as exc_info:
-            await get_current_user(token=token, session=mock_session)
+            await get_current_user(
+                request=self._make_request(),
+                bearer_token=token,
+                session=mock_session,
+            )
         assert exc_info.value.status_code == 401
         assert "not found" in exc_info.value.detail.lower()
 
@@ -213,7 +231,11 @@ class TestAuthDependencies:
         mock_session.execute.return_value = mock_result
 
         with pytest.raises(HTTPException) as exc_info:
-            await get_current_user(token=token, session=mock_session)
+            await get_current_user(
+                request=self._make_request(),
+                bearer_token=token,
+                session=mock_session,
+            )
         assert exc_info.value.status_code == 403
         assert "deactivated" in exc_info.value.detail.lower()
 

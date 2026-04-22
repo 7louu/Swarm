@@ -150,7 +150,7 @@ async def send_message(
         session_title = _derive_title(body.message)
         await redis_store.update_session_title(body.session_id, session_title)
 
-    result = await conversation_service.handle_web_message(body.session_id, body.message)
+    result = await conversation_service.handle_web_message(body.session_id, body.message, user_id=current_user.id)
 
     return ChatMessageResponse(
         agent_name=result["agent_name"],

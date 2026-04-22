@@ -9,6 +9,16 @@ os.environ.setdefault("SWARM_OPENROUTER_API_KEY", "test-key")
 os.environ.setdefault("SWARM_OPENROUTER_MODEL", "test-model")
 os.environ.setdefault("SWARM_OPENROUTER_BASE_URL", "https://test.example.com/api/v1")
 os.environ.setdefault("SWARM_JWT_SECRET_KEY", "a" * 32)
+os.environ.setdefault("SWARM_JWT_ALGORITHM", "HS256")
+os.environ.setdefault("SWARM_JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
+os.environ.setdefault("SWARM_AUTH_COOKIE_NAME", "swarm_session")
+os.environ.setdefault("SWARM_AUTH_COOKIE_SECURE", "false")
+os.environ.setdefault("SWARM_AUTH_COOKIE_SAMESITE", "lax")
+os.environ.setdefault("SWARM_AUTH_COOKIE_DOMAIN", "")
+os.environ.setdefault("SWARM_GOOGLE_CLIENT_ID", "test-client-id")
+os.environ.setdefault("SWARM_GOOGLE_CLIENT_SECRET", "test-client-secret")
+os.environ.setdefault("SWARM_GOOGLE_REDIRECT_URI", "http://localhost:8000/api/auth/google/callback")
+os.environ.setdefault("SWARM_FRONTEND_URL", "http://localhost:3000")
 
 from unittest.mock import MagicMock
 

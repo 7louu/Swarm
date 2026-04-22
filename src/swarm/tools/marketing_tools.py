@@ -50,6 +50,9 @@ class CreateDraftTool(SwarmBaseTool):
     ) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         content_platform = PLATFORM_MAP.get(platform.lower())
         if content_platform is None:
@@ -57,6 +60,7 @@ class CreateDraftTool(SwarmBaseTool):
 
         try:
             draft = ContentDraft(
+                owner_id=self.user_id,
                 platform=content_platform,
                 content=content,
                 hashtags=hashtags or [],
@@ -105,9 +109,17 @@ class ListDraftsTool(SwarmBaseTool):
     ) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         try:
-            stmt = select(ContentDraft).order_by(ContentDraft.created_at.desc()).limit(limit)
+            stmt = (
+                select(ContentDraft)
+                .where(ContentDraft.owner_id == self.user_id)
+                .order_by(ContentDraft.created_at.desc())
+                .limit(limit)
+            )
 
             if status:
                 try:
@@ -163,9 +175,15 @@ class ApproveDraftTool(SwarmBaseTool):
     async def _arun(self, draft_id: str) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         try:
-            stmt = select(ContentDraft).where(ContentDraft.id == uuid.UUID(draft_id))
+            stmt = select(ContentDraft).where(
+                ContentDraft.id == uuid.UUID(draft_id),
+                ContentDraft.owner_id == self.user_id,
+            )
             result = await self.session.execute(stmt)
             draft = result.scalars().first()
 
@@ -211,12 +229,18 @@ class PublishDraftTool(SwarmBaseTool):
     async def _arun(self, draft_id: str) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
 
         if self.linkedin_client is None:
             return self._build_error_response("LinkedIn client not configured.")
 
         try:
-            stmt = select(ContentDraft).where(ContentDraft.id == uuid.UUID(draft_id))
+            stmt = select(ContentDraft).where(
+                ContentDraft.id == uuid.UUID(draft_id),
+                ContentDraft.owner_id == self.user_id,
+            )
             result = await self.session.execute(stmt)
             draft = result.scalars().first()
 
