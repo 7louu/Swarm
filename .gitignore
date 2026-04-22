@@ -5,6 +5,9 @@ venv/
 env/
 ENV/
 
+# Personal planning notes
+remaining.md
+
 # Python
 __pycache__/
 *.py[cod]
