@@ -32,6 +32,16 @@ export interface UpdateProfileRequest {
   password?: string;
 }
 
+export type MessageType = "user" | "assistant";
+
+export type AgentName =
+  | "router"
+  | "tech_support"
+  | "sales"
+  | "project_manager"
+  | "marketing"
+  | "unknown";
+
 export interface ChatMessageRequest {
   session_id: string;
   message: string;

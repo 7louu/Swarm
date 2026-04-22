@@ -7,6 +7,7 @@ from swarm.cli.finetune import finetune
 from swarm.cli.lint import lint
 from swarm.cli.rag import app as rag_app
 from swarm.cli.test_cmd import test
+from swarm.cli.webapp import webapp
 from swarm.cli.worker import worker
 
 app = typer.Typer(name="swarm", help="Swarm CLI", no_args_is_help=True)
@@ -22,6 +23,7 @@ app.command(
 )(test)
 app.command()(lint)
 app.command()(finetune)
+app.command()(webapp)
 
 
 def main() -> None:

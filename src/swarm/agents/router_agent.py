@@ -95,8 +95,11 @@ async def router_agent_node(state: AgentState, config: RunnableConfig) -> dict:
         try:
             response_text = response.content.strip()
 
-            if response_text.startswith("```"):
-                response_text = response_text.split("\n", 1)[1].rsplit("\n", 1)[0]
+            # Extract the JSON object regardless of surrounding text or markdown fences.
+            start = response_text.find("{")
+            end = response_text.rfind("}")
+            if start != -1 and end != -1 and end > start:
+                response_text = response_text[start : end + 1]
 
             classification_data = json.loads(response_text)
 

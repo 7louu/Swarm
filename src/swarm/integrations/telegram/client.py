@@ -29,8 +29,19 @@ class TelegramClient:
             logging.error(f"Telegram webhook setup failed: {result}")
             return False
 
-        except (httpx.HTTPStatusError, httpx.RequestError) as e:
-            logging.error(f"Failed to set Telegram webhook: {e}")
+        except httpx.HTTPStatusError as e:
+            logging.error(
+                "Failed to set Telegram webhook: HTTP %s — %s",
+                e.response.status_code,
+                e.response.text,
+            )
+            return False
+        except httpx.RequestError as e:
+            logging.error(
+                "Failed to set Telegram webhook: %s: %s",
+                type(e).__name__,
+                e,
+            )
             return False
 
     async def send_draft_for_approval(
