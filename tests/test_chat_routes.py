@@ -683,3 +683,454 @@ class TestDeleteSession:
             resp = await ac.delete("/api/chat/session/web:test")
 
         assert resp.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# _derive_title
+# ---------------------------------------------------------------------------
+
+
+class TestDeriveTitle:
+    def test_short_message_returned_as_is(self):
+        from swarm.api.routes.chat import _derive_title
+
+        assert _derive_title("Hello world") == "Hello world"
+
+    def test_exactly_max_length_not_truncated(self):
+        from swarm.api.routes.chat import _derive_title
+
+        msg = "a" * 50
+        assert _derive_title(msg) == msg
+
+    def test_over_limit_truncates_at_word_boundary(self):
+        from swarm.api.routes.chat import _derive_title
+
+        msg = "The quick brown fox jumps over the lazy dog and then some extra words"
+        result = _derive_title(msg)
+        assert len(result) <= 50
+        assert not result.endswith(" ")
+
+    def test_over_limit_no_space_truncates_hard(self):
+        from swarm.api.routes.chat import _derive_title
+
+        msg = "a" * 60
+        assert _derive_title(msg) == "a" * 50
+
+    def test_strips_leading_trailing_whitespace(self):
+        from swarm.api.routes.chat import _derive_title
+
+        assert _derive_title("  hello  ") == "hello"
+
+
+# ---------------------------------------------------------------------------
+# Create Session — title field
+# ---------------------------------------------------------------------------
+
+
+class TestCreateSessionTitle:
+    @pytest.fixture(autouse=True)
+    def _mock_config(self, monkeypatch):
+        monkeypatch.setenv("SWARM_JWT_SECRET_KEY", TEST_SECRET)
+        from swarm.api.auth.config import get_auth_config
+
+        get_auth_config.cache_clear()
+
+    @pytest.mark.asyncio
+    async def test_create_session_without_title_stores_none(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        app = _build_app(redis_store=redis_store)
+
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.post(
+                "/api/chat/session",
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 201
+        assert resp.json()["title"] is None
+        stored_data = redis_store.create_session.call_args[0][1]
+        assert stored_data["title"] is None
+
+    @pytest.mark.asyncio
+    async def test_create_session_with_title_persists_title(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        app = _build_app(redis_store=redis_store)
+
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.post(
+                "/api/chat/session",
+                json={"title": "My new chat"},
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 201
+        assert resp.json()["title"] == "My new chat"
+        stored_data = redis_store.create_session.call_args[0][1]
+        assert stored_data["title"] == "My new chat"
+
+    @pytest.mark.asyncio
+    async def test_create_session_title_too_long_returns_422(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        app = _build_app()
+
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.post(
+                "/api/chat/session",
+                json={"title": "x" * 101},
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# List Sessions — title field
+# ---------------------------------------------------------------------------
+
+
+class TestListSessionsTitle:
+    @pytest.fixture(autouse=True)
+    def _mock_config(self, monkeypatch):
+        monkeypatch.setenv("SWARM_JWT_SECRET_KEY", TEST_SECRET)
+        from swarm.api.auth.config import get_auth_config
+
+        get_auth_config.cache_clear()
+
+    @pytest.mark.asyncio
+    async def test_list_sessions_includes_title(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        now_iso = datetime.now(timezone.utc).isoformat()
+        redis_store.get_user_sessions.return_value = [
+            {"session_id": "web:aaa", "created_at": 1713600000.0},
+        ]
+        redis_store.get_session.return_value = {
+            "user_id": str(user.id),
+            "created_at": now_iso,
+            "title": "Support issue with login",
+        }
+
+        app = _build_app(redis_store=redis_store)
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.get(
+                "/api/chat/sessions",
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 200
+        assert resp.json()["sessions"][0]["title"] == "Support issue with login"
+
+    @pytest.mark.asyncio
+    async def test_list_sessions_title_none_when_not_set(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        now_iso = datetime.now(timezone.utc).isoformat()
+        redis_store.get_user_sessions.return_value = [
+            {"session_id": "web:bbb", "created_at": 1713600000.0},
+        ]
+        redis_store.get_session.return_value = {
+            "user_id": str(user.id),
+            "created_at": now_iso,
+        }
+
+        app = _build_app(redis_store=redis_store)
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.get(
+                "/api/chat/sessions",
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 200
+        assert resp.json()["sessions"][0]["title"] is None
+
+
+# ---------------------------------------------------------------------------
+# Send Message — title derivation
+# ---------------------------------------------------------------------------
+
+
+class TestSendMessageTitle:
+    @pytest.fixture(autouse=True)
+    def _mock_config(self, monkeypatch):
+        monkeypatch.setenv("SWARM_JWT_SECRET_KEY", TEST_SECRET)
+        from swarm.api.auth.config import get_auth_config
+
+        get_auth_config.cache_clear()
+
+    def _conv_service_stub(self, session_id: str) -> AsyncMock:
+        svc = AsyncMock()
+        svc.handle_web_message.return_value = {
+            "agent_name": "tech_support",
+            "content": "Got it.",
+            "classification": "tech_support",
+            "session_id": session_id,
+            "transfer_occurred": False,
+        }
+        return svc
+
+    @pytest.mark.asyncio
+    async def test_first_message_derives_title(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        redis_store.get_session.return_value = {
+            "user_id": str(user.id),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "title": None,
+        }
+        redis_store.update_session_title = AsyncMock()
+
+        app = _build_app(
+            redis_store=redis_store,
+            conversation_service=self._conv_service_stub("web:t1"),
+        )
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.post(
+                "/api/chat/message",
+                json={"session_id": "web:t1", "message": "Help me log in please"},
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["session_title"] == "Help me log in please"
+        redis_store.update_session_title.assert_called_once_with("web:t1", "Help me log in please")
+
+    @pytest.mark.asyncio
+    async def test_subsequent_message_does_not_re_derive_title(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        redis_store.get_session.return_value = {
+            "user_id": str(user.id),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "title": "Already set",
+        }
+        redis_store.update_session_title = AsyncMock()
+
+        app = _build_app(
+            redis_store=redis_store,
+            conversation_service=self._conv_service_stub("web:t2"),
+        )
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.post(
+                "/api/chat/message",
+                json={"session_id": "web:t2", "message": "Follow-up question"},
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 200
+        assert resp.json()["session_title"] is None
+        redis_store.update_session_title.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_long_message_derives_truncated_title(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        redis_store.get_session.return_value = {
+            "user_id": str(user.id),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "title": None,
+        }
+        redis_store.update_session_title = AsyncMock()
+
+        long_msg = "I need help with something very specific about my account settings"
+        app = _build_app(
+            redis_store=redis_store,
+            conversation_service=self._conv_service_stub("web:t3"),
+        )
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.post(
+                "/api/chat/message",
+                json={"session_id": "web:t3", "message": long_msg},
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 200
+        derived = resp.json()["session_title"]
+        assert derived is not None
+        assert len(derived) <= 50
+
+
+# ---------------------------------------------------------------------------
+# Rename Session
+# ---------------------------------------------------------------------------
+
+
+class TestRenameSession:
+    @pytest.fixture(autouse=True)
+    def _mock_config(self, monkeypatch):
+        monkeypatch.setenv("SWARM_JWT_SECRET_KEY", TEST_SECRET)
+        from swarm.api.auth.config import get_auth_config
+
+        get_auth_config.cache_clear()
+
+    @pytest.mark.asyncio
+    async def test_rename_session_returns_updated_title(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        now_iso = datetime.now(timezone.utc).isoformat()
+        redis_store.get_session.return_value = {
+            "user_id": str(user.id),
+            "created_at": now_iso,
+            "title": "Old title",
+        }
+        redis_store.update_session_title = AsyncMock()
+
+        app = _build_app(redis_store=redis_store)
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.patch(
+                "/api/chat/session/web:ren/title",
+                json={"title": "New title"},
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["title"] == "New title"
+        assert data["session_id"] == "web:ren"
+        redis_store.update_session_title.assert_called_once_with("web:ren", "New title")
+
+    @pytest.mark.asyncio
+    async def test_rename_session_404_not_found(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        redis_store.get_session.return_value = None
+
+        app = _build_app(redis_store=redis_store)
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.patch(
+                "/api/chat/session/web:gone/title",
+                json={"title": "New title"},
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 404
+
+    @pytest.mark.asyncio
+    async def test_rename_session_403_wrong_user(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        redis_store.get_session.return_value = {
+            "user_id": str(uuid.uuid4()),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        app = _build_app(redis_store=redis_store)
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.patch(
+                "/api/chat/session/web:other/title",
+                json={"title": "Steal it"},
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 403
+
+    @pytest.mark.asyncio
+    async def test_rename_session_422_empty_title(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        app = _build_app()
+
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.patch(
+                "/api/chat/session/web:test/title",
+                json={"title": ""},
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 422
+
+    @pytest.mark.asyncio
+    async def test_rename_session_422_title_too_long(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        app = _build_app()
+
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.patch(
+                "/api/chat/session/web:test/title",
+                json={"title": "x" * 101},
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 422
+
+    @pytest.mark.asyncio
+    async def test_rename_session_401_without_token(self):
+        app = _build_app()
+
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: _mock_db_session(None)
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.patch(
+                "/api/chat/session/web:test/title",
+                json={"title": "No token"},
+            )
+
+        assert resp.status_code == 401

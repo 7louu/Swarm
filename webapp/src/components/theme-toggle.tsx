@@ -1,6 +1,7 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
@@ -27,16 +28,28 @@ export function ThemeToggle() {
       aria-label={nextLabel}
       title={nextLabel}
       onClick={() => setTheme(isDark ? "light" : "dark")}
+      className="relative overflow-hidden"
     >
-      {mounted ? (
-        isDark ? (
-          <Sun className="h-4 w-4" aria-hidden="true" />
-        ) : (
-          <Moon className="h-4 w-4" aria-hidden="true" />
-        )
-      ) : (
-        <Sun className="h-4 w-4 opacity-0" aria-hidden="true" />
-      )}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={isDark ? "sun" : "moon"}
+          initial={{ rotate: -45, opacity: 0, scale: 0.7 }}
+          animate={{ rotate: 0, opacity: 1, scale: 1 }}
+          exit={{ rotate: 45, opacity: 0, scale: 0.7 }}
+          transition={{ duration: 0.18, ease: "easeOut" }}
+          className="flex items-center justify-center"
+        >
+          {mounted ? (
+            isDark ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )
+          ) : (
+            <Sun className="h-4 w-4 opacity-0" aria-hidden="true" />
+          )}
+        </motion.span>
+      </AnimatePresence>
     </Button>
   );
 }

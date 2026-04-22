@@ -54,11 +54,13 @@ export interface ChatMessageResponse {
   session_id: string;
   timestamp: string;
   transfer_occurred: boolean;
+  session_title?: string | null;
 }
 
 export interface ChatSession {
   session_id: string;
   created_at: string;
+  title?: string | null;
 }
 
 export interface ChatSessionListResponse {

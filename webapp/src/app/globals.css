@@ -102,7 +102,7 @@
 
   /* Agent accent colors (light) */
   --agent-router: #818CF8;
-  --agent-tech: #0EA5E9;
+  --agent-tech: #A78BFA;
   --agent-sales: #10B981;
   --agent-pm: #F59E0B;
   --agent-marketing: #F43F5E;
@@ -154,7 +154,7 @@
 
   /* Agent accent colors (dark) */
   --agent-router: #A5B4FC;
-  --agent-tech: #7DD3FC;
+  --agent-tech: #C4B5FD;
   --agent-sales: #6EE7B7;
   --agent-pm: #FCD34D;
   --agent-marketing: #FDA4AF;
@@ -170,4 +170,57 @@
   html {
     @apply font-sans;
   }
+}
+
+/* ── Syntax highlighting (highlight.js / rehype-highlight) ─────────────────
+   Custom theme matched to "The Ethereal Workshop" palette.
+   Reuses agent accent colors for syntax categories. */
+.hljs {
+  color: var(--foreground);
+  background: transparent;
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-tag,
+.hljs-name {
+  color: var(--agent-router);
+}
+.hljs-string,
+.hljs-attr,
+.hljs-addition {
+  color: var(--agent-sales);
+}
+.hljs-number,
+.hljs-literal,
+.hljs-link {
+  color: var(--agent-pm);
+}
+.hljs-type,
+.hljs-built_in,
+.hljs-class .hljs-title,
+.hljs-title.class_ {
+  color: var(--agent-tech);
+}
+.hljs-function .hljs-title,
+.hljs-title.function_,
+.hljs-title {
+  color: var(--agent-marketing);
+}
+.hljs-variable,
+.hljs-template-variable {
+  color: var(--foreground);
+}
+.hljs-deletion {
+  color: var(--destructive);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 600;
 }

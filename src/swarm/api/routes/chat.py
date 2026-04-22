@@ -1,6 +1,7 @@
 import logging
 import uuid
 from datetime import datetime, timezone
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
@@ -12,10 +13,21 @@ from swarm.api.models.chat_models import (
     ChatMessageResponse,
     ChatSessionListResponse,
     ChatSessionResponse,
+    CreateSessionRequest,
+    RenameSessionRequest,
 )
 from swarm.database.models.user import User
 
 router = APIRouter(prefix="/chat")
+
+
+def _derive_title(message: str, max_length: int = 50) -> str:
+    text = message.strip()
+    if len(text) <= max_length:
+        return text
+    truncated = text[:max_length]
+    last_space = truncated.rfind(" ")
+    return truncated[:last_space] if last_space > 0 else truncated
 
 
 async def _validate_session_ownership(request: Request, session_id: str, user: User) -> dict:
@@ -41,6 +53,7 @@ async def _validate_session_ownership(request: Request, session_id: str, user: U
 )
 async def create_session(
     request: Request,
+    body: Optional[CreateSessionRequest] = None,
     current_user: User = Depends(get_current_user),
 ):
     redis_store = request.app.state.redis_store
@@ -50,6 +63,7 @@ async def create_session(
     session_data = {
         "user_id": str(current_user.id),
         "created_at": now.isoformat(),
+        "title": body.title if body else None,
     }
     await redis_store.create_session(session_id, session_data)
     await redis_store.add_user_session(str(current_user.id), session_id)
@@ -60,7 +74,11 @@ async def create_session(
         current_user.id,
     )
 
-    return ChatSessionResponse(session_id=session_id, created_at=now)
+    return ChatSessionResponse(
+        session_id=session_id,
+        created_at=now,
+        title=body.title if body else None,
+    )
 
 
 @router.get("/sessions", response_model=ChatSessionListResponse)
@@ -81,6 +99,7 @@ async def list_sessions(
             ChatSessionResponse(
                 session_id=entry["session_id"],
                 created_at=created_at,
+                title=session_data.get("title"),
             )
         )
 
@@ -122,8 +141,14 @@ async def send_message(
     request: Request,
     current_user: User = Depends(get_current_user),
 ):
-    await _validate_session_ownership(request, body.session_id, current_user)
+    session_data = await _validate_session_ownership(request, body.session_id, current_user)
+    redis_store = request.app.state.redis_store
     conversation_service = request.app.state.conversation_service
+
+    session_title: Optional[str] = None
+    if session_data.get("title") is None:
+        session_title = _derive_title(body.message)
+        await redis_store.update_session_title(body.session_id, session_title)
 
     result = await conversation_service.handle_web_message(body.session_id, body.message)
 
@@ -134,6 +159,7 @@ async def send_message(
         session_id=result["session_id"],
         timestamp=datetime.now(timezone.utc),
         transfer_occurred=result["transfer_occurred"],
+        session_title=session_title,
     )
 
 
@@ -156,4 +182,26 @@ async def delete_session(
         "Chat session deleted: session_id=%s, user_id=%s",
         session_id,
         current_user.id,
+    )
+
+
+@router.patch(
+    "/session/{session_id}/title",
+    response_model=ChatSessionResponse,
+)
+async def rename_session(
+    session_id: str,
+    body: RenameSessionRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    session_data = await _validate_session_ownership(request, session_id, current_user)
+    redis_store = request.app.state.redis_store
+
+    await redis_store.update_session_title(session_id, body.title)
+
+    return ChatSessionResponse(
+        session_id=session_id,
+        created_at=datetime.fromisoformat(session_data["created_at"]),
+        title=body.title,
     )

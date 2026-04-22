@@ -16,7 +16,7 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
   const meta = getAgentMeta(agent);
 
   return (
-    <div className="flex gap-3">
+    <div className="group flex gap-3">
       <AgentAvatar agent={agent} size="md" className="mt-1" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-center gap-2">
@@ -28,7 +28,7 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
         <div className="rounded-2xl rounded-tl-sm border border-border bg-card px-4 py-3 shadow-sm">
           <MarkdownContent>{message.content}</MarkdownContent>
         </div>
-        <MessageTimestamp timestamp={message.timestamp} className="px-1" />
+        <MessageTimestamp timestamp={message.timestamp} showOnHover className="px-1" />
       </div>
     </div>
   );

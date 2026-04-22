@@ -3,6 +3,7 @@
 import { PanelLeft, X } from "lucide-react";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/utils";
 import { ConversationSidebar } from "@/features/chat/components/conversation-sidebar";
 import { useChatUIStore } from "@/features/chat/stores/chat-ui-store";
@@ -44,7 +45,7 @@ export default function DashboardLayout({
             role="presentation"
             aria-hidden="true"
             onClick={() => setMobileOpen(false)}
-            className="fixed inset-0 z-40 bg-background/80 backdrop-blur-sm md:hidden"
+            className="fixed inset-0 z-40 bg-background/60 md:hidden"
           />
           <div
             role="dialog"
@@ -84,6 +85,9 @@ export default function DashboardLayout({
             <PanelLeft className="h-4 w-4" aria-hidden="true" />
           </Button>
           <span className="font-heading text-sm font-semibold">Swarm</span>
+          <div className="ml-auto">
+            <ThemeToggle />
+          </div>
         </div>
         <div className="min-h-0 flex-1">{children}</div>
       </main>

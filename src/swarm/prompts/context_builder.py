@@ -66,7 +66,7 @@ class ContextBuilder:
 
         logging.debug(f"ProjectManagerContext: knowledge_size={len(knowledge)} chars")
 
-        return ProjectManagerContext(agent_name="Nathalie ROCHE", knowledge_base=knowledge)
+        return ProjectManagerContext(agent_name="Eva MARCHAL", knowledge_base=knowledge)
 
     def build_marketing_context(self, knowledge_override: Optional[str] = None) -> MarketingContext:
         context = MarketingContext.from_defaults()
