@@ -15,9 +15,36 @@ from swarm.agents.tech_support_agent import tech_support_agent_node
 
 MAX_TRANSFERS = 3
 
+DISABLED_AGENT_MESSAGES: dict[str, str] = {
+    "tech_support": (
+        "The tech support agent is currently unavailable. Please try again later or contact our team directly."
+    ),
+    "sales": ("The sales agent is currently unavailable. Please try again later or contact our team directly."),
+    "project_management": (
+        "The project management agent is currently unavailable. Please try again later or contact our team directly."
+    ),
+    "marketing": ("The marketing agent is currently unavailable. Please try again later or contact our team directly."),
+}
+
 
 async def unknown_handler_node(state: AgentState, config: RunnableConfig) -> dict:
     session_id = state.get("session_id", "unknown")
+    disabled_agent = state.get("disabled_agent")
+
+    if disabled_agent:
+        logging.info(
+            "Unknown handler: agent disabled by flag",
+            extra={"session_id": session_id, "disabled_agent": disabled_agent},
+        )
+        message = DISABLED_AGENT_MESSAGES.get(
+            disabled_agent,
+            "That agent is currently unavailable. Please try again later.",
+        )
+        return {
+            "messages": [AIMessage(content=message)],
+            "current_agent": "unknown_handler",
+            "disabled_agent": None,
+        }
 
     logging.warning(
         "Unknown handler invoked: classification outside valid categories",
