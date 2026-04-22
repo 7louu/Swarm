@@ -34,6 +34,7 @@ async def create_event(
         )
 
     db_event = CompanyEvent(
+        owner_id=_current_user.id,
         type=event.type,
         title=event.title,
         description=event.description,

@@ -87,6 +87,7 @@ async def execute_agent_node(
         prompt_manager: PromptManager = configurable["prompt_manager"]
         tool_registry: ToolRegistry = configurable["tool_registry"]
         context_builder: ContextBuilder = configurable["context_builder"]
+        user_id = configurable.get("user_id")
 
         logging.info(
             "%s agent node: start",
@@ -121,7 +122,7 @@ async def execute_agent_node(
         # 5. Get tools within a session scope
         async with tool_registry.session_factory() as session:
             get_tools = getattr(tool_registry, tool_getter_method)
-            tools = get_tools(session)
+            tools = get_tools(session, user_id=user_id)
             tool_defs = _convert_tools_to_openai_format(tools)
             tool_map = {t.name: t for t in tools}
 

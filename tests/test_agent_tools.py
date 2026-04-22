@@ -14,6 +14,8 @@ from swarm.tools.crm_tools import CreateLeadTool, QualifyLeadTool, UpdateLeadToo
 from swarm.tools.project_tools import CreateProjectTool, CreateTaskTool, ListTasksTool, UpdateTaskTool
 from swarm.tools.ticket_tools import CreateTicketTool, EscalateTicketTool, ListTicketsTool, UpdateTicketTool
 
+TEST_USER_ID = uuid.uuid4()
+
 # ============================================================================
 # FIXTURES
 # ============================================================================
@@ -74,7 +76,7 @@ class TestCreateTicketTool:
 
     async def test_create_ticket_success(self, mock_session):
         """Test successful ticket creation with default status OPEN."""
-        tool = CreateTicketTool(session=mock_session)
+        tool = CreateTicketTool(session=mock_session, user_id=TEST_USER_ID)
 
         # Mock the add and commit behavior
         test_ticket = Ticket(
@@ -118,7 +120,7 @@ class TestUpdateTicketTool:
 
     async def test_update_ticket_success(self, mock_session, ticket_id):
         """Test successful ticket update."""
-        tool = UpdateTicketTool(session=mock_session)
+        tool = UpdateTicketTool(session=mock_session, user_id=TEST_USER_ID)
 
         test_ticket = Ticket(
             id=ticket_id,
@@ -140,7 +142,7 @@ class TestUpdateTicketTool:
 
     async def test_update_ticket_not_found(self, mock_session, ticket_id):
         """Test updating nonexistent ticket."""
-        tool = UpdateTicketTool(session=mock_session)
+        tool = UpdateTicketTool(session=mock_session, user_id=TEST_USER_ID)
 
         mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=None))
 
@@ -155,7 +157,7 @@ class TestListTicketsTool:
 
     async def test_list_tickets_all(self, mock_session):
         """Test listing all tickets."""
-        tool = ListTicketsTool(session=mock_session)
+        tool = ListTicketsTool(session=mock_session, user_id=TEST_USER_ID)
 
         tickets = [
             Ticket(id=uuid.uuid4(), title="T1", description="D1", status=TicketStatus.OPEN),
@@ -172,7 +174,7 @@ class TestListTicketsTool:
 
     async def test_list_tickets_filter_by_status(self, mock_session):
         """Test listing tickets filtered by status."""
-        tool = ListTicketsTool(session=mock_session)
+        tool = ListTicketsTool(session=mock_session, user_id=TEST_USER_ID)
 
         tickets = [
             Ticket(id=uuid.uuid4(), title="T1", description="D1", status=TicketStatus.OPEN),
@@ -191,7 +193,7 @@ class TestEscalateTicketTool:
 
     async def test_escalate_ticket_success(self, mock_session, ticket_id):
         """Test successful ticket escalation."""
-        tool = EscalateTicketTool(session=mock_session)
+        tool = EscalateTicketTool(session=mock_session, user_id=TEST_USER_ID)
 
         test_ticket = Ticket(
             id=ticket_id,
@@ -214,7 +216,7 @@ class TestEscalateTicketTool:
 
     async def test_escalate_ticket_not_found(self, mock_session, ticket_id):
         """Test escalating nonexistent ticket."""
-        tool = EscalateTicketTool(session=mock_session)
+        tool = EscalateTicketTool(session=mock_session, user_id=TEST_USER_ID)
 
         mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=None))
 
@@ -234,7 +236,7 @@ class TestCreateLeadTool:
 
     async def test_create_lead_success(self, mock_session):
         """Test successful lead creation with default status NEW."""
-        tool = CreateLeadTool(session=mock_session)
+        tool = CreateLeadTool(session=mock_session, user_id=TEST_USER_ID)
 
         test_lead = Lead(
             id=uuid.uuid4(),
@@ -278,7 +280,7 @@ class TestUpdateLeadTool:
 
     async def test_update_lead_success(self, mock_session, lead_id):
         """Test successful lead update."""
-        tool = UpdateLeadTool(session=mock_session)
+        tool = UpdateLeadTool(session=mock_session, user_id=TEST_USER_ID)
 
         test_lead = Lead(
             id=lead_id, name="John Doe", email="john@example.com", status=LeadStatus.NEW, notes="Initial notes"
@@ -295,7 +297,7 @@ class TestUpdateLeadTool:
 
     async def test_update_lead_not_found(self, mock_session, lead_id):
         """Test updating nonexistent lead."""
-        tool = UpdateLeadTool(session=mock_session)
+        tool = UpdateLeadTool(session=mock_session, user_id=TEST_USER_ID)
 
         mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=None))
 
@@ -310,7 +312,7 @@ class TestQualifyLeadTool:
 
     async def test_qualify_lead_success(self, mock_session, lead_id):
         """Test successful lead qualification."""
-        tool = QualifyLeadTool(session=mock_session)
+        tool = QualifyLeadTool(session=mock_session, user_id=TEST_USER_ID)
 
         test_lead = Lead(id=lead_id, name="John Doe", email="john@example.com", status=LeadStatus.CONTACTED)
 
@@ -326,7 +328,7 @@ class TestQualifyLeadTool:
 
     async def test_qualify_lead_not_found(self, mock_session, lead_id):
         """Test qualifying nonexistent lead."""
-        tool = QualifyLeadTool(session=mock_session)
+        tool = QualifyLeadTool(session=mock_session, user_id=TEST_USER_ID)
 
         mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=None))
 
@@ -346,7 +348,7 @@ class TestCreateProjectTool:
 
     async def test_create_project_success(self, mock_session):
         """Test successful project creation with default status ACTIVE."""
-        tool = CreateProjectTool(session=mock_session)
+        tool = CreateProjectTool(session=mock_session, user_id=TEST_USER_ID)
 
         test_project = Project(
             id=uuid.uuid4(), name="Website Redesign", description="New marketing website", status=ProjectStatus.ACTIVE
@@ -383,7 +385,7 @@ class TestCreateTaskTool:
     @pytest.mark.asyncio
     async def test_create_task_success_with_fk_validation(self, mock_session, project_id):
         """Test successful task creation with FK validation."""
-        tool = CreateTaskTool(session=mock_session)
+        tool = CreateTaskTool(session=mock_session, user_id=TEST_USER_ID)
 
         test_project = Project(id=project_id, name="Website Redesign", status=ProjectStatus.ACTIVE)
 
@@ -415,7 +417,7 @@ class TestCreateTaskTool:
 
     async def test_create_task_project_not_found(self, mock_session, project_id):
         """Test task creation fails when project doesn't exist (FK validation)."""
-        tool = CreateTaskTool(session=mock_session)
+        tool = CreateTaskTool(session=mock_session, user_id=TEST_USER_ID)
 
         mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=None))
 
@@ -432,7 +434,7 @@ class TestUpdateTaskTool:
 
     async def test_update_task_success(self, mock_session, task_id):
         """Test successful task update."""
-        tool = UpdateTaskTool(session=mock_session)
+        tool = UpdateTaskTool(session=mock_session, user_id=TEST_USER_ID)
 
         test_task = Task(
             id=task_id,
@@ -453,7 +455,7 @@ class TestUpdateTaskTool:
 
     async def test_update_task_not_found(self, mock_session, task_id):
         """Test updating nonexistent task."""
-        tool = UpdateTaskTool(session=mock_session)
+        tool = UpdateTaskTool(session=mock_session, user_id=TEST_USER_ID)
 
         mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=None))
 
@@ -468,7 +470,7 @@ class TestListTasksTool:
 
     async def test_list_tasks_all(self, mock_session):
         """Test listing all tasks."""
-        tool = ListTasksTool(session=mock_session)
+        tool = ListTasksTool(session=mock_session, user_id=TEST_USER_ID)
 
         project_id = uuid.uuid4()
         tasks = [
@@ -498,7 +500,7 @@ class TestListTasksTool:
 
     async def test_list_tasks_filter_by_project(self, mock_session):
         """Test listing tasks filtered by project."""
-        tool = ListTasksTool(session=mock_session)
+        tool = ListTasksTool(session=mock_session, user_id=TEST_USER_ID)
 
         project_id = uuid.uuid4()
         tasks = [
@@ -521,7 +523,7 @@ class TestListTasksTool:
 
     async def test_list_tasks_filter_by_status(self, mock_session):
         """Test listing tasks filtered by status."""
-        tool = ListTasksTool(session=mock_session)
+        tool = ListTasksTool(session=mock_session, user_id=TEST_USER_ID)
 
         tasks = [
             Task(
@@ -554,7 +556,7 @@ class TestToolRegistry:
         from swarm.agents.tool_registry import ToolRegistry
 
         registry = ToolRegistry(session_factory=MagicMock(), qdrant_service=None)
-        tools = registry.get_tech_support_tools(session=mock_session)
+        tools = registry.get_tech_support_tools(session=mock_session, user_id=TEST_USER_ID)
 
         assert len(tools) == 5
         tool_names = {t.name for t in tools}
@@ -566,7 +568,7 @@ class TestToolRegistry:
         from swarm.agents.tool_registry import ToolRegistry
 
         registry = ToolRegistry(session_factory=MagicMock(), qdrant_service=None)
-        tools = registry.get_sales_tools(session=mock_session)
+        tools = registry.get_sales_tools(session=mock_session, user_id=TEST_USER_ID)
 
         assert len(tools) == 4
         tool_names = {t.name for t in tools}
@@ -578,7 +580,7 @@ class TestToolRegistry:
         from swarm.agents.tool_registry import ToolRegistry
 
         registry = ToolRegistry(session_factory=MagicMock(), qdrant_service=None)
-        tools = registry.get_pm_tools(session=mock_session)
+        tools = registry.get_pm_tools(session=mock_session, user_id=TEST_USER_ID)
 
         assert len(tools) == 5
         tool_names = {t.name for t in tools}
@@ -590,7 +592,7 @@ class TestToolRegistry:
         from swarm.agents.tool_registry import ToolRegistry
 
         registry = ToolRegistry(session_factory=MagicMock(), qdrant_service=None)
-        tools = registry.get_tech_support_tools(session=mock_session)
+        tools = registry.get_tech_support_tools(session=mock_session, user_id=TEST_USER_ID)
 
         # Check that session is injected (first tool is ticket tool)
         assert tools[0].session == mock_session

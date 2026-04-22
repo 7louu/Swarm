@@ -23,6 +23,8 @@ from swarm.tools.marketing_tools import (
     PublishDraftTool,
 )
 
+TEST_USER_ID = uuid.uuid4()
+
 # ============================================================================
 # FIXTURES
 # ============================================================================
@@ -68,7 +70,7 @@ def schedule_id():
 
 class TestCreateDraftTool:
     async def test_create_draft_success(self, mock_session):
-        tool = CreateDraftTool(session=mock_session)
+        tool = CreateDraftTool(session=mock_session, user_id=TEST_USER_ID)
 
         mock_session.add = MagicMock()
         mock_session.commit = AsyncMock()
@@ -103,7 +105,7 @@ class TestCreateDraftTool:
         assert "Database session not initialized" in response.error
 
     async def test_create_draft_invalid_platform(self, mock_session):
-        tool = CreateDraftTool(session=mock_session)
+        tool = CreateDraftTool(session=mock_session, user_id=TEST_USER_ID)
 
         response = await tool._arun(content="Test content", platform="tiktok")
 
@@ -111,7 +113,7 @@ class TestCreateDraftTool:
         assert "Unknown platform" in response.error
 
     async def test_create_draft_with_event_id(self, mock_session):
-        tool = CreateDraftTool(session=mock_session)
+        tool = CreateDraftTool(session=mock_session, user_id=TEST_USER_ID)
         event_id = str(uuid.uuid4())
 
         mock_session.add = MagicMock()
@@ -124,7 +126,7 @@ class TestCreateDraftTool:
         mock_session.add.assert_called_once()
 
     async def test_create_draft_db_error(self, mock_session):
-        tool = CreateDraftTool(session=mock_session)
+        tool = CreateDraftTool(session=mock_session, user_id=TEST_USER_ID)
 
         mock_session.add = MagicMock(side_effect=Exception("DB connection lost"))
         mock_session.rollback = AsyncMock()
@@ -142,7 +144,7 @@ class TestCreateDraftTool:
 
 class TestListDraftsTool:
     async def test_list_drafts_all(self, mock_session):
-        tool = ListDraftsTool(session=mock_session)
+        tool = ListDraftsTool(session=mock_session, user_id=TEST_USER_ID)
 
         drafts = [
             ContentDraft(
@@ -174,7 +176,7 @@ class TestListDraftsTool:
         assert len(response.data["drafts"]) == 2
 
     async def test_list_drafts_filter_by_status(self, mock_session):
-        tool = ListDraftsTool(session=mock_session)
+        tool = ListDraftsTool(session=mock_session, user_id=TEST_USER_ID)
 
         drafts = [
             ContentDraft(
@@ -196,7 +198,7 @@ class TestListDraftsTool:
         assert response.data["count"] == 1
 
     async def test_list_drafts_invalid_status(self, mock_session):
-        tool = ListDraftsTool(session=mock_session)
+        tool = ListDraftsTool(session=mock_session, user_id=TEST_USER_ID)
 
         response = await tool._arun(status="nonexistent_status")
 
@@ -204,7 +206,7 @@ class TestListDraftsTool:
         assert "Invalid status" in response.error
 
     async def test_list_drafts_invalid_platform(self, mock_session):
-        tool = ListDraftsTool(session=mock_session)
+        tool = ListDraftsTool(session=mock_session, user_id=TEST_USER_ID)
 
         response = await tool._arun(platform="tiktok")
 
@@ -220,7 +222,7 @@ class TestListDraftsTool:
         assert "Database session not initialized" in response.error
 
     async def test_list_drafts_empty(self, mock_session):
-        tool = ListDraftsTool(session=mock_session)
+        tool = ListDraftsTool(session=mock_session, user_id=TEST_USER_ID)
 
         mock_session.execute = AsyncMock(return_value=_mock_result(all_results=[]))
 
@@ -238,7 +240,7 @@ class TestListDraftsTool:
 
 class TestApproveDraftTool:
     async def test_approve_draft_success(self, mock_session, draft_id):
-        tool = ApproveDraftTool(session=mock_session)
+        tool = ApproveDraftTool(session=mock_session, user_id=TEST_USER_ID)
 
         test_draft = ContentDraft(
             id=draft_id,
@@ -261,7 +263,7 @@ class TestApproveDraftTool:
         mock_session.commit.assert_awaited_once()
 
     async def test_approve_draft_not_found(self, mock_session, draft_id):
-        tool = ApproveDraftTool(session=mock_session)
+        tool = ApproveDraftTool(session=mock_session, user_id=TEST_USER_ID)
 
         mock_session.execute = AsyncMock(return_value=_mock_result(first_result=None))
 
@@ -271,7 +273,7 @@ class TestApproveDraftTool:
         assert "Draft not found" in response.error
 
     async def test_approve_draft_wrong_status(self, mock_session, draft_id):
-        tool = ApproveDraftTool(session=mock_session)
+        tool = ApproveDraftTool(session=mock_session, user_id=TEST_USER_ID)
 
         test_draft = ContentDraft(
             id=draft_id,
@@ -305,7 +307,7 @@ class TestApproveDraftTool:
 
 class TestPublishDraftTool:
     async def test_publish_draft_success(self, mock_session, mock_linkedin_client, draft_id):
-        tool = PublishDraftTool(session=mock_session, linkedin_client=mock_linkedin_client)
+        tool = PublishDraftTool(session=mock_session, user_id=TEST_USER_ID, linkedin_client=mock_linkedin_client)
 
         test_draft = ContentDraft(
             id=draft_id,
@@ -341,7 +343,7 @@ class TestPublishDraftTool:
         mock_linkedin_client.post_on_linkedin.assert_awaited_once()
 
     async def test_publish_draft_not_found(self, mock_session, mock_linkedin_client, draft_id):
-        tool = PublishDraftTool(session=mock_session, linkedin_client=mock_linkedin_client)
+        tool = PublishDraftTool(session=mock_session, user_id=TEST_USER_ID, linkedin_client=mock_linkedin_client)
 
         mock_session.execute = AsyncMock(return_value=_mock_result(first_result=None))
 
@@ -351,7 +353,7 @@ class TestPublishDraftTool:
         assert "Draft not found" in response.error
 
     async def test_publish_draft_wrong_status(self, mock_session, mock_linkedin_client, draft_id):
-        tool = PublishDraftTool(session=mock_session, linkedin_client=mock_linkedin_client)
+        tool = PublishDraftTool(session=mock_session, user_id=TEST_USER_ID, linkedin_client=mock_linkedin_client)
 
         test_draft = ContentDraft(
             id=draft_id,
@@ -370,7 +372,7 @@ class TestPublishDraftTool:
         assert "cannot be published" in response.error
 
     async def test_publish_draft_unsupported_platform(self, mock_session, mock_linkedin_client, draft_id):
-        tool = PublishDraftTool(session=mock_session, linkedin_client=mock_linkedin_client)
+        tool = PublishDraftTool(session=mock_session, user_id=TEST_USER_ID, linkedin_client=mock_linkedin_client)
 
         test_draft = ContentDraft(
             id=draft_id,
@@ -389,7 +391,7 @@ class TestPublishDraftTool:
         assert "not yet supported" in response.error
 
     async def test_publish_draft_no_credentials(self, mock_session, mock_linkedin_client, draft_id):
-        tool = PublishDraftTool(session=mock_session, linkedin_client=mock_linkedin_client)
+        tool = PublishDraftTool(session=mock_session, user_id=TEST_USER_ID, linkedin_client=mock_linkedin_client)
 
         test_draft = ContentDraft(
             id=draft_id,
@@ -413,7 +415,7 @@ class TestPublishDraftTool:
         assert "No active LinkedIn credentials" in response.error
 
     async def test_publish_draft_no_linkedin_client(self, mock_session, draft_id):
-        tool = PublishDraftTool(session=mock_session, linkedin_client=None)
+        tool = PublishDraftTool(session=mock_session, user_id=TEST_USER_ID, linkedin_client=None)
 
         response = await tool._arun(draft_id=str(draft_id))
 
@@ -429,7 +431,7 @@ class TestPublishDraftTool:
         assert "Database session not initialized" in response.error
 
     async def test_publish_draft_api_failure(self, mock_session, mock_linkedin_client, draft_id):
-        tool = PublishDraftTool(session=mock_session, linkedin_client=mock_linkedin_client)
+        tool = PublishDraftTool(session=mock_session, user_id=TEST_USER_ID, linkedin_client=mock_linkedin_client)
 
         test_draft = ContentDraft(
             id=draft_id,
@@ -461,7 +463,7 @@ class TestPublishDraftTool:
         assert "LinkedIn API call failed" in response.error
 
     async def test_publish_draft_token_refresh(self, mock_session, mock_linkedin_client, draft_id):
-        tool = PublishDraftTool(session=mock_session, linkedin_client=mock_linkedin_client)
+        tool = PublishDraftTool(session=mock_session, user_id=TEST_USER_ID, linkedin_client=mock_linkedin_client)
 
         test_draft = ContentDraft(
             id=draft_id,
@@ -506,7 +508,7 @@ class TestPublishDraftTool:
 
 class TestListSchedulesTool:
     async def test_list_schedules_all_active(self, mock_session):
-        tool = ListSchedulesTool(session=mock_session)
+        tool = ListSchedulesTool(session=mock_session, user_id=TEST_USER_ID)
 
         schedules = [
             PostingSchedule(
@@ -530,7 +532,7 @@ class TestListSchedulesTool:
         assert response.data["schedules"][0]["platform"] == "linkedin"
 
     async def test_list_schedules_empty(self, mock_session):
-        tool = ListSchedulesTool(session=mock_session)
+        tool = ListSchedulesTool(session=mock_session, user_id=TEST_USER_ID)
 
         mock_session.execute = AsyncMock(return_value=_mock_result(all_results=[]))
 
@@ -555,7 +557,7 @@ class TestListSchedulesTool:
 
 class TestCreateScheduleTool:
     async def test_create_schedule_success(self, mock_session):
-        tool = CreateScheduleTool(session=mock_session)
+        tool = CreateScheduleTool(session=mock_session, user_id=TEST_USER_ID)
 
         mock_session.add = MagicMock()
         mock_session.commit = AsyncMock()
@@ -581,7 +583,7 @@ class TestCreateScheduleTool:
         mock_session.add.assert_called_once()
 
     async def test_create_schedule_invalid_time(self, mock_session):
-        tool = CreateScheduleTool(session=mock_session)
+        tool = CreateScheduleTool(session=mock_session, user_id=TEST_USER_ID)
 
         response = await tool._arun(
             platform="linkedin",
@@ -593,7 +595,7 @@ class TestCreateScheduleTool:
         assert "Invalid time format" in response.error
 
     async def test_create_schedule_invalid_day(self, mock_session):
-        tool = CreateScheduleTool(session=mock_session)
+        tool = CreateScheduleTool(session=mock_session, user_id=TEST_USER_ID)
 
         response = await tool._arun(
             platform="linkedin",
@@ -618,7 +620,7 @@ class TestCreateScheduleTool:
         assert "Database session not initialized" in response.error
 
     async def test_create_schedule_custom_timezone(self, mock_session):
-        tool = CreateScheduleTool(session=mock_session)
+        tool = CreateScheduleTool(session=mock_session, user_id=TEST_USER_ID)
 
         mock_session.add = MagicMock()
         mock_session.commit = AsyncMock()

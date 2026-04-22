@@ -1,13 +1,43 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from swarm.api.auth.dependencies import get_current_user, rate_limit_login, require_admin
+from swarm.api.auth.config import get_auth_config
+from swarm.api.auth.cookies import clear_session_cookie, set_session_cookie
+from swarm.api.auth.dependencies import (
+    get_current_user,
+    rate_limit_login,
+    rate_limit_resend_verification,
+    rate_limit_signup,
+    require_admin,
+)
+from swarm.api.auth.email_verification import (
+    create_email_verification_token,
+    decode_email_verification_token,
+)
+from swarm.api.auth.google_oauth import (
+    OAUTH_STATE_COOKIE,
+    OAUTH_STATE_TTL_MINUTES,
+    build_authorize_url,
+    create_oauth_state_token,
+    exchange_code_for_userinfo,
+    get_google_oauth_config,
+    verify_oauth_state_token,
+)
 from swarm.api.auth.security import create_access_token, hash_password, verify_password
-from swarm.api.models.auth import LoginRequest, LoginResponse, RegisterRequest, UpdateProfileRequest, UserResponse
-from swarm.database.models.user import User, UserRole
+from swarm.api.models.auth import (
+    LoginRequest,
+    LoginResponse,
+    RegisterRequest,
+    ResendVerificationRequest,
+    SignupRequest,
+    UpdateProfileRequest,
+    UserResponse,
+)
+from swarm.database.models.user import AuthProvider, User, UserRole
 from swarm.database.session import get_session
 
 router = APIRouter()
@@ -16,6 +46,7 @@ router = APIRouter()
 @router.post("/auth/login", response_model=LoginResponse)
 async def login(
     body: LoginRequest,
+    response: Response,
     session: AsyncSession = Depends(get_session),
     _rate_limit: None = Depends(rate_limit_login),
 ) -> LoginResponse:
@@ -36,7 +67,62 @@ async def login(
         )
 
     token = create_access_token(str(user.id), user.role.value)
+    set_session_cookie(response, token, get_auth_config())
     return LoginResponse(access_token=token)
+
+
+@router.post("/auth/signup", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+async def signup(
+    body: SignupRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    _rate_limit: None = Depends(rate_limit_signup),
+) -> UserResponse:
+    """Public self-serve signup: creates a local user and sends a verification email."""
+    normalized_email = body.email.lower()
+
+    result = await session.execute(select(User).where(User.email == normalized_email))
+    if result.scalars().first():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A user with this email already exists",
+        )
+
+    new_user = User(
+        email=normalized_email,
+        password_hash=hash_password(body.password),
+        display_name=body.display_name,
+        role=UserRole.USER,
+        auth_provider=AuthProvider.LOCAL,
+        email_verified=False,
+        google_linked=False,
+    )
+    session.add(new_user)
+    await session.commit()
+    await session.refresh(new_user)
+
+    email_service = getattr(request.app.state, "email_service", None)
+    if email_service is not None:
+        token = create_email_verification_token(new_user.id)
+        frontend_url = get_google_oauth_config().frontend_url.rstrip("/")
+        verification_url = f"{frontend_url}/verify/{token}"
+        try:
+            await email_service.send_verification_email(new_user.email, verification_url)
+        except Exception:
+            logging.exception("Failed to send verification email to %s", new_user.email)
+
+    logging.info("Public signup: user=%s", new_user.email)
+    return UserResponse.model_validate(new_user)
+
+
+@router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(
+    response: Response,
+    _user: User = Depends(get_current_user),
+) -> Response:
+    clear_session_cookie(response, get_auth_config())
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
 
 
 @router.post("/auth/register", response_model=UserResponse, status_code=201)
@@ -108,3 +194,151 @@ async def update_me(
     await session.refresh(current_user)
 
     return UserResponse.model_validate(current_user)
+
+
+@router.get("/auth/google/login")
+async def google_login() -> RedirectResponse:
+    """Start the Google OAuth flow. Sets a short-lived state cookie and redirects to Google."""
+    google_config = get_google_oauth_config()
+    state = create_oauth_state_token()
+    auth_config = get_auth_config()
+    response = RedirectResponse(url=build_authorize_url(state, google_config))
+    response.set_cookie(
+        key=OAUTH_STATE_COOKIE,
+        value=state,
+        max_age=OAUTH_STATE_TTL_MINUTES * 60,
+        httponly=True,
+        secure=auth_config.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+    return response
+
+
+@router.get("/auth/google/callback")
+async def google_callback(
+    request: Request,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    oauth_state_cookie: str | None = Cookie(default=None, alias=OAUTH_STATE_COOKIE),
+    session: AsyncSession = Depends(get_session),
+) -> RedirectResponse:
+    """Handle Google's redirect back: verify state, exchange code, merge or create user, set session cookie."""
+    google_config = get_google_oauth_config()
+    auth_config = get_auth_config()
+
+    if error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Google OAuth error: {error}")
+    if not code or not state:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing code or state parameter")
+    if not oauth_state_cookie or oauth_state_cookie != state:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OAuth state mismatch")
+    verify_oauth_state_token(state)
+
+    userinfo = await exchange_code_for_userinfo(code, google_config)
+    email = userinfo["email"].lower()
+    display_name = userinfo.get("name") or userinfo.get("given_name")
+
+    result = await session.execute(select(User).where(User.email == email))
+    user = result.scalars().first()
+
+    if user is None:
+        user = User(
+            email=email,
+            password_hash=None,
+            display_name=display_name,
+            role=UserRole.USER,
+            auth_provider=AuthProvider.GOOGLE,
+            google_linked=True,
+            email_verified=True,
+        )
+        session.add(user)
+    else:
+        if not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account is deactivated",
+            )
+        user.google_linked = True
+        user.email_verified = True
+        if user.display_name is None and display_name:
+            user.display_name = display_name
+        session.add(user)
+
+    await session.commit()
+    await session.refresh(user)
+
+    logging.info("Google OAuth login: user=%s provider=%s", user.email, user.auth_provider.value)
+
+    token = create_access_token(str(user.id), user.role.value)
+    redirect = RedirectResponse(url=google_config.frontend_url)
+    set_session_cookie(redirect, token, auth_config)
+    redirect.delete_cookie(
+        key=OAUTH_STATE_COOKIE,
+        path="/",
+        httponly=True,
+        secure=auth_config.cookie_secure,
+        samesite="lax",
+    )
+    return redirect
+
+
+@router.get("/auth/verify/{token}")
+async def verify_email(
+    token: str,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Mark the user identified by the token as email_verified.
+
+    Called by the frontend /verify/[token] landing page after the user clicks
+    the link in their verification email.
+    """
+    user_id = decode_email_verification_token(token)
+
+    result = await session.execute(select(User).where(User.id == user_id))
+    user = result.scalars().first()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid verification link",
+        )
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is deactivated",
+        )
+
+    already_verified = user.email_verified
+    if not already_verified:
+        user.email_verified = True
+        session.add(user)
+        await session.commit()
+        logging.info("Email verified: user=%s", user.email)
+
+    return {"status": "verified", "already_verified": already_verified, "email": user.email}
+
+
+@router.post("/auth/resend-verification", status_code=status.HTTP_202_ACCEPTED)
+async def resend_verification(
+    body: ResendVerificationRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    _rate_limit: None = Depends(rate_limit_resend_verification),
+) -> dict:
+    """Resend an email verification link. Always returns 202 to avoid account enumeration."""
+    result = await session.execute(select(User).where(User.email == body.email.lower()))
+    user = result.scalars().first()
+
+    if user and user.is_active and not user.email_verified:
+        email_service = getattr(request.app.state, "email_service", None)
+        if email_service is not None:
+            token = create_email_verification_token(user.id)
+            frontend_url = get_google_oauth_config().frontend_url.rstrip("/")
+            verification_url = f"{frontend_url}/verify/{token}"
+            try:
+                await email_service.send_verification_email(user.email, verification_url)
+            except Exception:
+                logging.exception("Failed to send verification email to %s", user.email)
+
+    return {"status": "accepted"}

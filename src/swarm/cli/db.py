@@ -77,6 +77,8 @@ async def _create_super_admin(email: str, password: str) -> None:
             email=email,
             password_hash=hash_password(password),
             role=UserRole.SUPER_ADMIN,
+            email_verified=True,
+            onboarding_completed=True,
         )
         session.add(user)
         await session.commit()

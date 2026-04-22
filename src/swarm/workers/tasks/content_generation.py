@@ -61,6 +61,7 @@ async def content_generation(ctx, event_id) -> ContentDraft:
         hashtags_list = [tag for tag in response_lines[-1].split() if tag.startswith("#")]
 
         content_draft = ContentDraft(
+            owner_id=company_event.owner_id,
             event_id=event_id,
             platform=ContentPlatform.LNKD,
             content=content_lines,

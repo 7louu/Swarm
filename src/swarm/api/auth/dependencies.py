@@ -5,20 +5,42 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from swarm.api.auth.config import get_auth_config
 from swarm.api.auth.security import decode_access_token
 from swarm.database.models.user import User, UserRole
 from swarm.database.session import get_session
 
 LOGIN_RATE_LIMIT = 5
 LOGIN_RATE_WINDOW = 60
+RESEND_VERIFICATION_RATE_LIMIT = 3
+RESEND_VERIFICATION_RATE_WINDOW = 600
+SIGNUP_RATE_LIMIT = 5
+SIGNUP_RATE_WINDOW = 3600
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+# auto_error=False so missing Authorization header does not raise; we fall back to cookie.
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
+
+
+def _extract_token(request: Request, bearer_token: str | None) -> str:
+    """Return the JWT from the session cookie if present, else from the Bearer header."""
+    cookie_name = get_auth_config().cookie_name
+    cookie_token = request.cookies.get(cookie_name)
+    token = cookie_token or bearer_token
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return token
 
 
 async def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    request: Request,
+    bearer_token: str | None = Depends(oauth2_scheme),
     session: AsyncSession = Depends(get_session),
 ) -> User:
+    token = _extract_token(request, bearer_token)
     payload = decode_access_token(token)
     user_id = payload.get("sub")
     if not user_id:
@@ -84,5 +106,49 @@ async def rate_limit_login(request: Request) -> None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many login attempts. Try again later.",
+            headers={"Retry-After": str(max(ttl, 1))},
+        )
+
+
+async def rate_limit_resend_verification(request: Request) -> None:
+    """Per-IP rate limit for the resend-verification endpoint."""
+    redis_store = getattr(request.app.state, "redis_store", None)
+    if redis_store is None:
+        return
+
+    client_ip = request.client.host if request.client else "unknown"
+    key = redis_store._key("rate_limit", "resend_verification", client_ip)
+
+    current = await redis_store._conn.incr(key)
+    if current == 1:
+        await redis_store._conn.expire(key, RESEND_VERIFICATION_RATE_WINDOW)
+
+    if current > RESEND_VERIFICATION_RATE_LIMIT:
+        ttl = await redis_store._conn.ttl(key)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many verification requests. Try again later.",
+            headers={"Retry-After": str(max(ttl, 1))},
+        )
+
+
+async def rate_limit_signup(request: Request) -> None:
+    """Per-IP rate limit for the public signup endpoint."""
+    redis_store = getattr(request.app.state, "redis_store", None)
+    if redis_store is None:
+        return
+
+    client_ip = request.client.host if request.client else "unknown"
+    key = redis_store._key("rate_limit", "signup", client_ip)
+
+    current = await redis_store._conn.incr(key)
+    if current == 1:
+        await redis_store._conn.expire(key, SIGNUP_RATE_WINDOW)
+
+    if current > SIGNUP_RATE_LIMIT:
+        ttl = await redis_store._conn.ttl(key)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many signup attempts. Try again later.",
             headers={"Retry-After": str(max(ttl, 1))},
         )

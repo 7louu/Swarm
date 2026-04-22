@@ -464,7 +464,7 @@ class TestSendMessage:
                 headers={"Authorization": f"Bearer {_make_token(user)}"},
             )
 
-        conv_service.handle_web_message.assert_called_once_with("web:call-test", "Hello")
+        conv_service.handle_web_message.assert_called_once_with("web:call-test", "Hello", user_id=user.id)
 
     @pytest.mark.asyncio
     async def test_send_message_404_session_not_found(self):

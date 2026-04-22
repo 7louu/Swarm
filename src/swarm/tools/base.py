@@ -1,5 +1,6 @@
 from abc import abstractmethod
 from typing import Any, Dict, Optional
+from uuid import UUID
 
 from langchain_core.tools import BaseTool as LangChainBaseTool
 from pydantic import ConfigDict
@@ -10,8 +11,14 @@ from swarm.tools.response import ToolResponse
 
 class SwarmBaseTool(LangChainBaseTool):
     session: Optional[AsyncSession] = None
+    user_id: Optional[UUID] = None
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    def _require_user_id(self) -> Optional[ToolResponse]:
+        if self.user_id is None:
+            return self._build_error_response("Tool invoked without an authenticated user context.")
+        return None
 
     def _build_error_response(self, error: str) -> ToolResponse:
         return ToolResponse(

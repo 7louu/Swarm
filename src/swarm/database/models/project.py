@@ -17,6 +17,7 @@ class ProjectStatus(str, Enum):
 class Project(SQLModel, table=True):
     __tablename__ = "project"
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    owner_id: uuid.UUID = Field(foreign_key="user_account.id", index=True)
     name: str
     description: Optional[str] = None
     status: ProjectStatus = Field(default=ProjectStatus.ACTIVE, index=True)

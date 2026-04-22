@@ -25,6 +25,7 @@ class TicketPriority(str, Enum):
 class Ticket(SQLModel, table=True):
     __tablename__ = "ticket"
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    owner_id: uuid.UUID = Field(foreign_key="user_account.id", index=True)
     title: str
     description: Optional[str] = None
     status: TicketStatus = Field(default=TicketStatus.OPEN, index=True)
