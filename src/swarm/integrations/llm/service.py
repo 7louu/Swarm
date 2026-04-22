@@ -122,10 +122,10 @@ class LLMService:
                 adapter_output_save_path=self.adapter_output_save_path,
                 base_model=self.model,
             )
-            if adapter_name in self.adapter_manager.list_available_adapters():
+            try:
                 self.adapter_manager.load_adapter(adapter_name)
                 generation_model = self.adapter_manager.active_model
-            else:
+            except FileNotFoundError:
                 logging.warning("Adapter '%s' not found, falling back to base model.", adapter_name)
                 generation_model = self.model
 
