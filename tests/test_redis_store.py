@@ -408,3 +408,34 @@ class TestDeleteConversation:
 
         assert len(await redis_store.get_messages("web:keep")) == 1
         assert await redis_store.get_messages("web:remove") == []
+
+
+# ============================================================
+# Update Session Title
+# ============================================================
+
+
+class TestUpdateSessionTitle:
+    @pytest.mark.asyncio
+    async def test_update_title_persists_on_existing_session(self, redis_store):
+        await redis_store.create_session("web:s1", {"user_id": "u1", "title": None})
+        await redis_store.update_session_title("web:s1", "My first chat")
+        result = await redis_store.get_session("web:s1")
+        assert result["title"] == "My first chat"
+
+    @pytest.mark.asyncio
+    async def test_update_title_preserves_other_fields(self, redis_store):
+        await redis_store.create_session(
+            "web:s2", {"user_id": "u2", "created_at": "2026-04-22T10:00:00", "title": None}
+        )
+        await redis_store.update_session_title("web:s2", "Chat about billing")
+        result = await redis_store.get_session("web:s2")
+        assert result["user_id"] == "u2"
+        assert result["created_at"] == "2026-04-22T10:00:00"
+        assert result["title"] == "Chat about billing"
+
+    @pytest.mark.asyncio
+    async def test_update_title_on_missing_session_is_noop(self, redis_store):
+        await redis_store.update_session_title("web:ghost", "Title for nobody")
+        result = await redis_store.get_session("web:ghost")
+        assert result is None

@@ -8,7 +8,8 @@ import type {
 } from "@/types";
 
 export const chatApi = {
-  createSession: () => api.post<ChatSession>("/api/chat/session"),
+  createSession: (title?: string) =>
+    api.post<ChatSession>("/api/chat/session", title ? { title } : undefined),
 
   listSessions: () => api.get<ChatSessionListResponse>("/api/chat/sessions"),
 
@@ -22,4 +23,10 @@ export const chatApi = {
 
   deleteSession: (sessionId: string) =>
     api.delete<void>(`/api/chat/session/${encodeURIComponent(sessionId)}`),
+
+  renameSession: (sessionId: string, title: string) =>
+    api.patch<ChatSession>(
+      `/api/chat/session/${encodeURIComponent(sessionId)}/title`,
+      { title }
+    ),
 };

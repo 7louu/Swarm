@@ -144,6 +144,15 @@ class RedisStore:
         key = self._key("user", user_id, "sessions")
         await self._conn.zrem(key, session_id)
 
+    async def update_session_title(self, session_id: str, title: str) -> None:
+        key = self._key("session", session_id)
+        raw = await self._conn.get(key)
+        if raw is None:
+            return
+        data = json.loads(raw)
+        data["title"] = title
+        await self._conn.set(key, json.dumps(data), keepttl=True)
+
     async def delete_conversation(self, session_id: str) -> None:
         keys = [
             self._key("conv", session_id, "messages"),

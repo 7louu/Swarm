@@ -4,6 +4,14 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 
+class CreateSessionRequest(BaseModel):
+    title: Optional[str] = Field(default=None, max_length=100)
+
+
+class RenameSessionRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+
+
 class ChatMessageRequest(BaseModel):
     session_id: str
     message: str = Field(min_length=1, max_length=4000)
@@ -16,11 +24,13 @@ class ChatMessageResponse(BaseModel):
     session_id: str
     timestamp: datetime
     transfer_occurred: bool
+    session_title: Optional[str] = None
 
 
 class ChatSessionResponse(BaseModel):
     session_id: str
     created_at: datetime
+    title: Optional[str] = None
 
 
 class ChatSessionListResponse(BaseModel):

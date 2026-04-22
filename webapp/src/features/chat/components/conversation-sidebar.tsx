@@ -10,6 +10,7 @@ import { useChatUIStore } from "../stores/chat-ui-store";
 import {
   useCreateSessionMutation,
   useDeleteSessionMutation,
+  useRenameSessionMutation,
   useSessionsQuery,
 } from "../queries";
 import { SessionListItem } from "./session-list-item";
@@ -31,13 +32,14 @@ export function ConversationSidebar({
   const { data: sessions, isLoading } = useSessionsQuery();
   const createSession = useCreateSessionMutation();
   const deleteSession = useDeleteSessionMutation();
+  const renameSession = useRenameSessionMutation();
 
   const activeSessionId = useChatUIStore((s) => s.activeSessionId);
   const setActiveSessionId = useChatUIStore((s) => s.setActiveSessionId);
   const setMobileSidebarOpen = useChatUIStore((s) => s.setMobileSidebarOpen);
 
   const handleNewChat = async () => {
-    const session = await createSession.mutateAsync();
+    const session = await createSession.mutateAsync(undefined);
     setActiveSessionId(session.session_id);
     setMobileSidebarOpen(false);
   };
@@ -52,6 +54,10 @@ export function ConversationSidebar({
     if (activeSessionId === id) {
       setActiveSessionId(null);
     }
+  };
+
+  const handleRename = (id: string, title: string) => {
+    renameSession.mutate({ sessionId: id, title });
   };
 
   return (
@@ -133,10 +139,12 @@ export function ConversationSidebar({
                 key={s.session_id}
                 sessionId={s.session_id}
                 createdAt={s.created_at}
+                title={s.title ?? undefined}
                 isActive={s.session_id === activeSessionId}
                 isCollapsed={collapsed}
                 onSelect={() => handleSelect(s.session_id)}
                 onDelete={() => handleDelete(s.session_id)}
+                onRename={(title) => handleRename(s.session_id, title)}
               />
             ))
           )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { MessageSquare, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ interface SessionListItemProps {
   isCollapsed?: boolean;
   onSelect: () => void;
   onDelete: () => void;
+  onRename?: (title: string) => void;
 }
 
 export function SessionListItem({
@@ -23,8 +25,32 @@ export function SessionListItem({
   isCollapsed = false,
   onSelect,
   onDelete,
+  onRename,
 }: SessionListItemProps) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [inputValue, setInputValue] = useState("");
+
   const label = title ?? `Chat ${sessionId.slice(0, 6)}`;
+
+  const handleTitleClick = (e: React.MouseEvent) => {
+    if (!onRename) return;
+    e.stopPropagation();
+    setInputValue(label);
+    setIsEditing(true);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const trimmed = inputValue.trim();
+      if (trimmed) {
+        onRename?.(trimmed);
+      }
+      setIsEditing(false);
+    } else if (e.key === "Escape") {
+      setIsEditing(false);
+    }
+  };
 
   if (isCollapsed) {
     return (
@@ -53,39 +79,59 @@ export function SessionListItem({
         isActive ? "bg-primary/10" : "hover:bg-muted"
       )}
     >
-      <button
-        type="button"
-        onClick={onSelect}
-        className={cn(
-          "flex min-w-0 flex-1 flex-col items-start gap-0.5 px-3 py-2 text-left",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
-        )}
-      >
-        <span
+      {isEditing ? (
+        <input
+          autoFocus
+          value={inputValue}
+          onChange={(e) => setInputValue(e.target.value)}
+          onKeyDown={handleKeyDown}
+          onBlur={() => setIsEditing(false)}
+          aria-label="Rename session"
           className={cn(
-            "w-full truncate text-sm",
-            isActive ? "font-medium text-primary" : "text-foreground"
+            "flex-1 min-w-0 px-3 py-2 text-sm bg-transparent",
+            "outline-none ring-2 ring-ring rounded-md",
+            "text-foreground"
           )}
-        >
-          {label}
-        </span>
-        <span className="text-xs text-muted-foreground">
-          {formatSessionDate(createdAt)}
-        </span>
-      </button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        onClick={(e) => {
-          e.stopPropagation();
-          onDelete();
-        }}
-        aria-label={`Delete ${label}`}
-        className="mr-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-      >
-        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-      </Button>
+        />
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={onSelect}
+            className={cn(
+              "flex min-w-0 flex-1 flex-col items-start gap-0.5 px-3 py-2 text-left",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+            )}
+          >
+            <span
+              onClick={handleTitleClick}
+              className={cn(
+                "w-full truncate text-sm",
+                isActive ? "font-medium text-primary" : "text-foreground",
+                onRename && "cursor-text"
+              )}
+            >
+              {label}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {formatSessionDate(createdAt)}
+            </span>
+          </button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete();
+            }}
+            aria-label={`Delete ${label}`}
+            className="mr-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+        </>
+      )}
     </div>
   );
 }

@@ -41,7 +41,7 @@ export function useHistoryQuery(sessionId: string | null) {
 export function useCreateSessionMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: chatApi.createSession,
+    mutationFn: (title?: string) => chatApi.createSession(title),
     onSuccess: (session: ChatSession) => {
       qc.setQueryData<ChatSessionListResponse>(
         chatKeys.sessions(),
@@ -158,6 +158,45 @@ export function useSendMessageMutation() {
             },
           ],
         })
+      );
+
+      if (response.session_title != null) {
+        qc.setQueryData<ChatSessionListResponse>(
+          chatKeys.sessions(),
+          (prev) =>
+            prev
+              ? {
+                  sessions: prev.sessions.map((s) =>
+                    s.session_id === sessionId
+                      ? { ...s, title: response.session_title! }
+                      : s
+                  ),
+                }
+              : prev
+        );
+      }
+    },
+  });
+}
+
+export function useRenameSessionMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ sessionId, title }: { sessionId: string; title: string }) =>
+      chatApi.renameSession(sessionId, title),
+    onSuccess: (updatedSession: ChatSession) => {
+      qc.setQueryData<ChatSessionListResponse>(
+        chatKeys.sessions(),
+        (prev) =>
+          prev
+            ? {
+                sessions: prev.sessions.map((s) =>
+                  s.session_id === updatedSession.session_id
+                    ? { ...s, title: updatedSession.title }
+                    : s
+                ),
+              }
+            : prev
       );
     },
   });
