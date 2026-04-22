@@ -146,7 +146,7 @@ class TestSalesContextFromDefaults:
 
     def test_has_expected_agent_name(self):
         ctx = SalesContext.from_defaults()
-        assert ctx.agent_name == "Eva Marchal"
+        assert ctx.agent_name == "Nathalie ROCHE"
 
     def test_has_communication_style(self):
         ctx = SalesContext.from_defaults()
@@ -167,7 +167,7 @@ class TestIntegrationWithRealTemplate:
         pm = PromptManager(templates_dir="src/swarm/prompts")
         ctx = SalesContext.from_defaults()
         result = pm.get_system_prompt("sales", ctx)
-        assert "Eva Marchal" in result
+        assert "Nathalie ROCHE" in result
         assert "Ask Innovation" in result
         assert len(result) > 100
 
