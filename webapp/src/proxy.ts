@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { decodeSessionClaims } from "@/lib/jwt-edge";
 
 const PUBLIC_PATHS = [
   "/login",
@@ -16,9 +17,29 @@ function isPublic(pathname: string) {
   );
 }
 
+// Routes that live in the (admin) route group (admin + super_admin only).
+const ADMIN_PREFIXES = ["/admin", "/users"];
+// Routes that live in the (super) route group (super_admin only).
+const SUPER_PREFIXES = ["/roles", "/flags"];
+
+function matchesPrefix(pathname: string, prefixes: string[]) {
+  return prefixes.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`)
+  );
+}
+
+function isAdminPath(pathname: string) {
+  return matchesPrefix(pathname, ADMIN_PREFIXES);
+}
+
+function isSuperPath(pathname: string) {
+  return matchesPrefix(pathname, SUPER_PREFIXES);
+}
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const hasSession = !!request.cookies.get(SESSION_COOKIE)?.value;
+  const sessionToken = request.cookies.get(SESSION_COOKIE)?.value;
+  const hasSession = !!sessionToken;
 
   // Unauthenticated access to any protected path -> /login?from=<path>
   if (!hasSession && !isPublic(pathname)) {
@@ -30,6 +51,25 @@ export function proxy(request: NextRequest) {
   // Authenticated user hitting a public auth page -> /home
   if (hasSession && isPublic(pathname)) {
     return NextResponse.redirect(new URL("/home", request.url));
+  }
+
+  // Role gates for (admin) and (super) groups. JWT is decoded without
+  // signature verification — backend remains the authoritative validator;
+  // this only prevents wasted server-render work for clearly wrong roles.
+  if (hasSession && (isAdminPath(pathname) || isSuperPath(pathname))) {
+    const claims = sessionToken ? decodeSessionClaims(sessionToken) : null;
+    const role = claims?.role;
+
+    if (isSuperPath(pathname) && role !== "super_admin") {
+      return NextResponse.redirect(new URL("/home", request.url));
+    }
+    if (
+      isAdminPath(pathname) &&
+      role !== "admin" &&
+      role !== "super_admin"
+    ) {
+      return NextResponse.redirect(new URL("/home", request.url));
+    }
   }
 
   return NextResponse.next();

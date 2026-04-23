@@ -1,11 +1,21 @@
 import type { ReactNode } from "react";
+import { redirect } from "next/navigation";
+import { fetchCurrentUserServer } from "@/lib/api-server";
 import { OnboardingStepper } from "@/features/onboarding/components/stepper";
 
-export default function OnboardingLayout({
+export default async function OnboardingLayout({
   children,
 }: {
   children: ReactNode;
 }) {
+  const user = await fetchCurrentUserServer();
+  if (!user) {
+    redirect("/login");
+  }
+  // Already completed onboarding — skip the flow entirely.
+  if (user.onboarding_completed) {
+    redirect("/home");
+  }
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <header className="border-b border-border">
