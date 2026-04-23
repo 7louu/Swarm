@@ -17,4 +17,8 @@ def webapp(
     cmd = ["pnpm", "dev"]
     if port is not None:
         cmd += ["--", "--port", str(port)]
-    raise SystemExit(subprocess.run(cmd, cwd=webapp_dir, shell=sys.platform == "win32").returncode)
+    try:
+        returncode = subprocess.run(cmd, cwd=webapp_dir, shell=sys.platform == "win32").returncode
+    except KeyboardInterrupt:
+        returncode = 130
+    raise SystemExit(returncode)

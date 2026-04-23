@@ -5,7 +5,7 @@ import { UseCaseForm } from "@/features/onboarding/components/use-case-form";
 export default async function UseCasePage() {
   const user = await fetchCurrentUserServer();
   if (!user) {
-    redirect("/login?from=/use-case");
+    redirect("/home");
   }
   return <UseCaseForm initialValue={user.primary_use_case} />;
 }

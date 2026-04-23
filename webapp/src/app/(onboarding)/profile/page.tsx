@@ -5,7 +5,7 @@ import { ProfileForm } from "@/features/onboarding/components/profile-form";
 export default async function OnboardingProfilePage() {
   const user = await fetchCurrentUserServer();
   if (!user) {
-    redirect("/login?from=/profile");
+    redirect("/home");
   }
   return <ProfileForm initialUser={user} />;
 }
