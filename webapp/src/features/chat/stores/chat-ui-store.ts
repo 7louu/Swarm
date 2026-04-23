@@ -1,9 +1,8 @@
 import { create } from "zustand";
 
+// Ephemeral chat UI state only. The active session id lives in the URL
+// (see /chat/[sessionId]) — do not duplicate it here.
 interface ChatUIState {
-  activeSessionId: string | null;
-  setActiveSessionId: (id: string | null) => void;
-
   /** Collapsed on md+; drawer on mobile. */
   isSidebarCollapsed: boolean;
   toggleSidebar: () => void;
@@ -15,9 +14,6 @@ interface ChatUIState {
 }
 
 export const useChatUIStore = create<ChatUIState>((set) => ({
-  activeSessionId: null,
-  setActiveSessionId: (id) => set({ activeSessionId: id }),
-
   isSidebarCollapsed: false,
   toggleSidebar: () =>
     set((s) => ({ isSidebarCollapsed: !s.isSidebarCollapsed })),

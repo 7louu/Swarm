@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, LogOut, PanelLeft, Plus, Settings, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -158,22 +160,22 @@ function UserProfileButton({
 
             {/* Menu items */}
             <div className="p-1.5">
-              <button
-                type="button"
+              <Link
+                href="/settings/preferences"
                 onClick={() => setOpen(false)}
                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Settings className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                 Settings
-              </button>
-              <button
-                type="button"
+              </Link>
+              <Link
+                href="/settings/profile"
                 onClick={() => setOpen(false)}
                 className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <User className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                 Profile
-              </button>
+              </Link>
             </div>
 
             <div className="border-t border-border p-1.5">
@@ -212,8 +214,9 @@ export function ConversationSidebar({
   const deleteSession = useDeleteSessionMutation();
   const renameSession = useRenameSessionMutation();
 
-  const activeSessionId = useChatUIStore((s) => s.activeSessionId);
-  const setActiveSessionId = useChatUIStore((s) => s.setActiveSessionId);
+  const router = useRouter();
+  const params = useParams<{ sessionId?: string }>();
+  const activeSessionId = params?.sessionId ?? null;
   const setMobileSidebarOpen = useChatUIStore((s) => s.setMobileSidebarOpen);
 
   // If SSR hydration missed the user (e.g. first run before cookie propagated),
@@ -228,19 +231,19 @@ export function ConversationSidebar({
 
   const handleNewChat = async () => {
     const session = await createSession.mutateAsync(undefined);
-    setActiveSessionId(session.session_id);
+    router.push(`/chat/${session.session_id}`);
     setMobileSidebarOpen(false);
   };
 
   const handleSelect = (id: string) => {
-    setActiveSessionId(id);
+    router.push(`/chat/${id}`);
     setMobileSidebarOpen(false);
   };
 
   const handleDelete = async (id: string) => {
     await deleteSession.mutateAsync(id);
     if (activeSessionId === id) {
-      setActiveSessionId(null);
+      router.push("/chat");
     }
   };
 
