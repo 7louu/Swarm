@@ -1,9 +1,17 @@
 import type { ReactNode } from "react";
+import { redirect } from "next/navigation";
+import { fetchCurrentUserServer } from "@/lib/api-server";
 
-// Minimal authenticated shell. Global navigation will be added in a later
-// ticket; for now each leaf (chat, workspace, studio, settings) renders inside
-// this pass-through. Middleware guarantees the user is authenticated before
-// reaching any (app)/* route.
-export default function AppLayout({ children }: { children: ReactNode }) {
+// Authenticated shell. Proxy guarantees the request carries a session cookie
+// before reaching this layout. Here we additionally enforce that the user has
+// completed onboarding — anyone who hasn't is sent to /welcome to finish it.
+export default async function AppLayout({ children }: { children: ReactNode }) {
+  const user = await fetchCurrentUserServer();
+  if (!user) {
+    redirect("/login");
+  }
+  if (!user.onboarding_completed) {
+    redirect("/welcome");
+  }
   return <div className="flex min-h-full flex-1 flex-col">{children}</div>;
 }
