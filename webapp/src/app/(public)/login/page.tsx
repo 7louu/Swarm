@@ -30,7 +30,7 @@ function LoginForm() {
 
     try {
       await login(email, password);
-      const from = searchParams.get("from") ?? "/chat";
+      const from = searchParams.get("from") ?? "/home";
       router.push(from);
     } catch (err) {
       if (err instanceof ApiResponseError) {

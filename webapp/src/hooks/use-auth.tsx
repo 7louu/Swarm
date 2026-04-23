@@ -4,113 +4,71 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useState,
 } from "react";
 import type { ReactNode } from "react";
-import { api, setTokenGetter } from "@/lib/api";
-import type { LoginResponse, User } from "@/types";
+import { api } from "@/lib/api";
+import type { User } from "@/types";
 
 interface AuthContextValue {
   user: User | null;
-  token: string | null;
   isAuthenticated: boolean;
-  isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
+  refresh: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function setAuthCookie(value: boolean) {
-  if (value) {
-    document.cookie = "is-authenticated=true; path=/; SameSite=Lax";
-  } else {
-    document.cookie =
-      "is-authenticated=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-  }
+interface AuthProviderProps {
+  children: ReactNode;
+  initialUser: User | null;
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => {
-    if (typeof window !== "undefined") {
-      return sessionStorage.getItem("swarm_token");
-    }
-    return null;
-  });
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(() => {
-    if (typeof window !== "undefined") {
-      return sessionStorage.getItem("swarm_token") !== null;
-    }
-    return false;
-  });
-
-  useEffect(() => {
-    setTokenGetter(() => token);
-  }, [token]);
-
-  useEffect(() => {
-    if (!token) {
-      return;
-    }
-
-    let cancelled = false;
-
-    api
-      .get<User>("/api/auth/me")
-      .then((userData) => {
-        if (!cancelled) {
-          setUser(userData);
-          setAuthCookie(true);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setToken(null);
-          sessionStorage.removeItem("swarm_token");
-          setAuthCookie(false);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [token]);
+export function AuthProvider({ children, initialUser }: AuthProviderProps) {
+  const [user, setUser] = useState<User | null>(initialUser);
 
   const login = useCallback(async (email: string, password: string) => {
-    const data = await api.post<LoginResponse>("/api/auth/login", {
-      email,
-      password,
-    });
-    sessionStorage.setItem("swarm_token", data.access_token);
-    setToken(data.access_token);
+    await api.post<{ access_token: string; token_type: string }>(
+      "/api/auth/login",
+      { email, password }
+    );
+    // Backend sets httpOnly `swarm_session` cookie; fetch /me to hydrate state.
+    const me = await api.get<User>("/api/auth/me");
+    setUser(me);
   }, []);
 
-  const logout = useCallback(() => {
-    setToken(null);
+  const logout = useCallback(async () => {
+    try {
+      await api.post("/api/auth/logout");
+    } catch {
+      // Even if the server call fails, drop local state.
+    }
     setUser(null);
-    sessionStorage.removeItem("swarm_token");
-    setAuthCookie(false);
-    window.location.href = "/login";
+    if (typeof window !== "undefined") {
+      window.location.href = "/login";
+    }
+  }, []);
+
+  const refresh = useCallback(async () => {
+    try {
+      const me = await api.get<User>("/api/auth/me");
+      setUser(me);
+    } catch {
+      setUser(null);
+    }
   }, []);
 
   const value = useMemo(
     () => ({
       user,
-      token,
-      isAuthenticated: !!token && !!user,
-      isLoading,
+      isAuthenticated: !!user,
       login,
       logout,
+      refresh,
     }),
-    [user, token, isLoading, login, logout]
+    [user, login, logout, refresh]
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;
