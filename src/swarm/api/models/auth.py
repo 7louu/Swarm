@@ -50,8 +50,12 @@ class UserResponse(BaseModel):
 
 
 class UpdateProfileRequest(BaseModel):
-    display_name: Optional[str] = None
+    display_name: Optional[str] = Field(default=None, max_length=120)
     password: Optional[str] = Field(default=None, min_length=8, max_length=128)
+    avatar_seed: Optional[str] = Field(default=None, max_length=64)
+    avatar_style: Optional[str] = Field(default=None, max_length=32)
+    primary_use_case: Optional[PrimaryUseCase] = None
+    onboarding_completed: Optional[bool] = None
 
 
 class ResendVerificationRequest(BaseModel):

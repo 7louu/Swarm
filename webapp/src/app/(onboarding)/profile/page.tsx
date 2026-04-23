@@ -1,10 +1,11 @@
-export default function OnboardingProfilePage() {
-  return (
-    <div className="space-y-2">
-      <h1 className="text-2xl font-semibold">Your profile</h1>
-      <p className="text-sm text-muted-foreground">
-        TODO: display name and avatar picker
-      </p>
-    </div>
-  );
+import { redirect } from "next/navigation";
+import { fetchCurrentUserServer } from "@/lib/api-server";
+import { ProfileForm } from "@/features/onboarding/components/profile-form";
+
+export default async function OnboardingProfilePage() {
+  const user = await fetchCurrentUserServer();
+  if (!user) {
+    redirect("/login?from=/profile");
+  }
+  return <ProfileForm initialUser={user} />;
 }
