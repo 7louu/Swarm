@@ -49,6 +49,11 @@ class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class AuthProvidersResponse(BaseModel):
+    google_enabled: bool
+    email_verification_required: bool
+
+
 class UpdateProfileRequest(BaseModel):
     display_name: Optional[str] = Field(default=None, max_length=120)
     password: Optional[str] = Field(default=None, min_length=8, max_length=128)

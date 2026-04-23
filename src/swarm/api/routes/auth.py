@@ -25,10 +25,12 @@ from swarm.api.auth.google_oauth import (
     create_oauth_state_token,
     exchange_code_for_userinfo,
     get_google_oauth_config,
+    is_google_oauth_configured,
     verify_oauth_state_token,
 )
 from swarm.api.auth.security import create_access_token, hash_password, verify_password
 from swarm.api.models.auth import (
+    AuthProvidersResponse,
     LoginRequest,
     LoginResponse,
     RegisterRequest,
@@ -41,6 +43,16 @@ from swarm.database.models.user import AuthProvider, User, UserRole
 from swarm.database.session import get_session
 
 router = APIRouter()
+
+
+@router.get("/auth/providers", response_model=AuthProvidersResponse)
+async def get_auth_providers() -> AuthProvidersResponse:
+    """Public: lists which auth providers / policies are enabled on this backend."""
+    auth_config = get_auth_config()
+    return AuthProvidersResponse(
+        google_enabled=is_google_oauth_configured(),
+        email_verification_required=auth_config.require_email_verification,
+    )
 
 
 @router.post("/auth/login", response_model=LoginResponse)
@@ -66,8 +78,15 @@ async def login(
             detail="Account is deactivated",
         )
 
+    auth_config = get_auth_config()
+    if auth_config.require_email_verification and user.auth_provider == AuthProvider.LOCAL and not user.email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Email not verified. Please check your inbox for the verification link.",
+        )
+
     token = create_access_token(str(user.id), user.role.value)
-    set_session_cookie(response, token, get_auth_config())
+    set_session_cookie(response, token, auth_config)
     return LoginResponse(access_token=token)
 
 

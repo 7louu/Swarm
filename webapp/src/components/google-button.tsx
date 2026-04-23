@@ -1,4 +1,7 @@
+"use client";
+
 import { buttonVariants } from "@/components/ui/button";
+import { useAuthProviders } from "@/hooks/use-auth-providers";
 import { cn } from "@/lib/utils";
 
 const API_URL =
@@ -13,6 +16,26 @@ export function GoogleButton({
   label = "Continue with Google",
   disabled,
 }: GoogleButtonProps) {
+  const providers = useAuthProviders();
+
+  if (providers === null) {
+    return (
+      <div
+        aria-hidden="true"
+        className={cn(
+          buttonVariants({ variant: "outline" }),
+          "w-full animate-pulse opacity-40"
+        )}
+      >
+        &nbsp;
+      </div>
+    );
+  }
+
+  if (!providers.google_enabled) {
+    return null;
+  }
+
   return (
     <a
       href={disabled ? undefined : `${API_URL}/api/auth/google/login`}

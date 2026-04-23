@@ -40,6 +40,15 @@ def get_google_oauth_config() -> GoogleOAuthConfig:
     return GoogleOAuthConfig()
 
 
+def is_google_oauth_configured() -> bool:
+    """Return True when all required Google OAuth env vars are set."""
+    try:
+        get_google_oauth_config()
+        return True
+    except Exception:
+        return False
+
+
 def create_oauth_state_token() -> str:
     """Create a short-lived signed state token for CSRF protection."""
     auth_config = get_auth_config()

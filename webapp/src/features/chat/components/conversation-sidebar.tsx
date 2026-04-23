@@ -38,13 +38,26 @@ interface UserProfileButtonProps {
   collapsed: boolean;
   displayName: string | null | undefined;
   email: string | null | undefined;
+  avatarSeed: string | null | undefined;
+  avatarStyle: string | null | undefined;
   onSignOut: () => void;
 }
 
-function UserProfileButton({ collapsed, displayName, email, onSignOut }: UserProfileButtonProps) {
+function UserProfileButton({
+  collapsed,
+  displayName,
+  email,
+  avatarSeed,
+  avatarStyle,
+  onSignOut,
+}: UserProfileButtonProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const initials = getInitials(displayName ?? email);
+  const avatarUrl =
+    avatarSeed && avatarStyle
+      ? `https://api.dicebear.com/9.x/${avatarStyle}/svg?seed=${encodeURIComponent(avatarSeed)}`
+      : null;
 
   // Close when clicking outside
   useEffect(() => {
@@ -75,12 +88,22 @@ function UserProfileButton({ collapsed, displayName, email, onSignOut }: UserPro
         {/* Avatar circle */}
         <span
           className={cn(
-            "inline-flex shrink-0 items-center justify-center rounded-full",
+            "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full",
             "bg-primary/15 text-primary font-semibold select-none",
             collapsed ? "h-7 w-7 text-[11px]" : "h-7 w-7 text-[11px]"
           )}
         >
-          {initials}
+          {avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={avatarUrl}
+              alt=""
+              className="h-full w-full object-cover"
+              draggable={false}
+            />
+          ) : (
+            initials
+          )}
         </span>
 
         {/* Name — only in expanded state */}
@@ -183,7 +206,7 @@ export function ConversationSidebar({
   onToggleCollapsed,
   className,
 }: ConversationSidebarProps) {
-  const { user, logout } = useAuth();
+  const { user, logout, refresh } = useAuth();
   const { data: sessions, isLoading } = useSessionsQuery();
   const createSession = useCreateSessionMutation();
   const deleteSession = useDeleteSessionMutation();
@@ -192,6 +215,16 @@ export function ConversationSidebar({
   const activeSessionId = useChatUIStore((s) => s.activeSessionId);
   const setActiveSessionId = useChatUIStore((s) => s.setActiveSessionId);
   const setMobileSidebarOpen = useChatUIStore((s) => s.setMobileSidebarOpen);
+
+  // If SSR hydration missed the user (e.g. first run before cookie propagated),
+  // fetch /me on mount so the avatar/name show up without a full reload.
+  useEffect(() => {
+    if (!user) {
+      void refresh();
+    }
+    // Intentionally run only once per mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleNewChat = async () => {
     const session = await createSession.mutateAsync(undefined);
@@ -351,6 +384,8 @@ export function ConversationSidebar({
               collapsed={collapsed}
               displayName={user?.display_name}
               email={user?.email}
+              avatarSeed={user?.avatar_seed}
+              avatarStyle={user?.avatar_style}
               onSignOut={logout}
             />
           </div>
@@ -362,6 +397,8 @@ export function ConversationSidebar({
                 collapsed={collapsed}
                 displayName={user?.display_name}
                 email={user?.email}
+                avatarSeed={user?.avatar_seed}
+                avatarStyle={user?.avatar_style}
                 onSignOut={logout}
               />
             </div>

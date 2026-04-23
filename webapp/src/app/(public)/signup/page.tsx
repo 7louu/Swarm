@@ -13,6 +13,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { GoogleButton } from "@/components/google-button";
+import { useAuthProviders } from "@/hooks/use-auth-providers";
 import type { User } from "@/types";
 
 export default function SignupPage() {
@@ -22,6 +23,7 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
+  const providers = useAuthProviders();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -82,18 +84,22 @@ export default function SignupPage() {
           <CardDescription>Start building your AI team on Swarm</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <GoogleButton label="Sign up with Google" disabled={isSubmitting} />
+          {providers?.google_enabled ? (
+            <>
+              <GoogleButton label="Sign up with Google" disabled={isSubmitting} />
 
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t border-border" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-card px-2 text-muted-foreground">
-                or with email
-              </span>
-            </div>
-          </div>
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-border" />
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-card px-2 text-muted-foreground">
+                    or with email
+                  </span>
+                </div>
+              </div>
+            </>
+          ) : null}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
