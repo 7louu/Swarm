@@ -27,7 +27,7 @@ function avatarUrl(style: string, seed: string) {
 }
 
 interface ProfileFormProps {
-  initialUser: User;
+  initialUser: User | null;
 }
 
 export function ProfileForm({ initialUser }: ProfileFormProps) {
@@ -35,13 +35,13 @@ export function ProfileForm({ initialUser }: ProfileFormProps) {
   const { refresh } = useAuth();
 
   const [displayName, setDisplayName] = useState(
-    initialUser.display_name ?? ""
+    initialUser?.display_name ?? ""
   );
   const [avatarSeed, setAvatarSeed] = useState(
-    initialUser.avatar_seed || randomSeed()
+    initialUser?.avatar_seed || randomSeed()
   );
   const [avatarStyle, setAvatarStyle] = useState<string>(
-    initialUser.avatar_style || AVATAR_STYLES[0].id
+    initialUser?.avatar_style || AVATAR_STYLES[0].id
   );
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);

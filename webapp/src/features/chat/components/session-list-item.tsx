@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MessageSquare, Trash2 } from "lucide-react";
+import { MessageSquare, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { formatSessionDate } from "../lib/message-utils";
@@ -31,13 +31,6 @@ export function SessionListItem({
   const [inputValue, setInputValue] = useState("");
 
   const label = title ?? `Chat ${sessionId.slice(0, 6)}`;
-
-  const handleTitleClick = (e: React.MouseEvent) => {
-    if (!onRename) return;
-    e.stopPropagation();
-    setInputValue(label);
-    setIsEditing(true);
-  };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
@@ -76,7 +69,7 @@ export function SessionListItem({
     <div
       className={cn(
         "group relative flex items-center gap-2 rounded-md transition-colors",
-        isActive ? "bg-primary/10" : "hover:bg-muted"
+        isActive ? "bg-primary/10" : "hover:bg-sidebar-accent"
       )}
     >
       {isEditing ? (
@@ -104,11 +97,9 @@ export function SessionListItem({
             )}
           >
             <span
-              onClick={handleTitleClick}
               className={cn(
                 "w-full truncate text-sm",
-                isActive ? "font-medium text-primary" : "text-foreground",
-                onRename && "cursor-text"
+                isActive ? "font-medium text-primary" : "text-foreground"
               )}
             >
               {label}
@@ -117,6 +108,22 @@ export function SessionListItem({
               {formatSessionDate(createdAt)}
             </span>
           </button>
+          {onRename ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                setInputValue(label);
+                setIsEditing(true);
+              }}
+              aria-label={`Rename ${label}`}
+              className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="ghost"

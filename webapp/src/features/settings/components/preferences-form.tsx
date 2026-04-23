@@ -43,7 +43,7 @@ const THEME_OPTIONS = [
 ] as const;
 
 interface PreferencesFormProps {
-  initialUser: User;
+  initialUser: User | null;
 }
 
 export function PreferencesForm({ initialUser }: PreferencesFormProps) {
@@ -51,7 +51,7 @@ export function PreferencesForm({ initialUser }: PreferencesFormProps) {
   const { theme, setTheme } = useTheme();
 
   const [useCase, setUseCase] = useState<PrimaryUseCase | null>(
-    initialUser.primary_use_case
+    initialUser?.primary_use_case ?? null
   );
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);

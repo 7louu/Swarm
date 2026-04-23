@@ -26,20 +26,20 @@ function avatarUrl(style: string, seed: string) {
 }
 
 interface ProfileSettingsFormProps {
-  initialUser: User;
+  initialUser: User | null;
 }
 
 export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
   const { refresh } = useAuth();
 
   const [displayName, setDisplayName] = useState(
-    initialUser.display_name ?? ""
+    initialUser?.display_name ?? ""
   );
   const [avatarSeed, setAvatarSeed] = useState(
-    initialUser.avatar_seed || randomSeed()
+    initialUser?.avatar_seed || randomSeed()
   );
   const [avatarStyle, setAvatarStyle] = useState<string>(
-    initialUser.avatar_style || AVATAR_STYLES[0].id
+    initialUser?.avatar_style || AVATAR_STYLES[0].id
   );
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -181,7 +181,7 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
           <label className="text-sm font-medium">Email</label>
           <Input
             type="email"
-            value={initialUser.email}
+            value={initialUser?.email ?? ""}
             readOnly
             disabled
             className="cursor-not-allowed opacity-70"

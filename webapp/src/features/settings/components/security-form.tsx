@@ -7,11 +7,11 @@ import { Input } from "@/components/ui/input";
 import type { User } from "@/types";
 
 interface SecurityFormProps {
-  initialUser: User;
+  initialUser: User | null;
 }
 
 export function SecurityForm({ initialUser }: SecurityFormProps) {
-  const isLocal = initialUser.auth_provider === "local";
+  const isLocal = initialUser?.auth_provider === "local";
 
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -57,6 +57,7 @@ export function SecurityForm({ initialUser }: SecurityFormProps) {
     setResendMessage(null);
     setResendSubmitting(true);
     try {
+      if (!initialUser) return;
       await api.post("/api/auth/resend-verification", {
         email: initialUser.email,
       });
@@ -89,18 +90,22 @@ export function SecurityForm({ initialUser }: SecurityFormProps) {
           <div className="space-y-0.5">
             <dt className="text-xs text-muted-foreground">Sign-in method</dt>
             <dd className="font-medium capitalize">
-              {initialUser.auth_provider === "google" ? "Google" : "Email + password"}
+              {initialUser
+                ? initialUser.auth_provider === "google"
+                  ? "Google"
+                  : "Email + password"
+                : "—"}
             </dd>
           </div>
           <div className="space-y-0.5">
             <dt className="text-xs text-muted-foreground">Email verified</dt>
             <dd className="font-medium">
-              {initialUser.email_verified ? "Yes" : "No"}
+              {initialUser ? (initialUser.email_verified ? "Yes" : "No") : "—"}
             </dd>
           </div>
         </dl>
 
-        {!initialUser.email_verified && isLocal ? (
+        {!initialUser?.email_verified && isLocal ? (
           <div className="space-y-2 border-t border-border pt-4">
             <p className="text-sm text-muted-foreground">
               Your email is not verified yet. Resend the verification link to

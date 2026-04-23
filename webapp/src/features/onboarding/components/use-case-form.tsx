@@ -1,14 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Check } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { api, ApiResponseError } from "@/lib/api";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { PrimaryUseCase, User } from "@/types";
 
-const OPTIONS: { id: PrimaryUseCase; label: string; description: string }[] = [
+type SpecificUseCase = Exclude<PrimaryUseCase, "all">;
+
+const OPTIONS: { id: SpecificUseCase; label: string; description: string }[] = [
   {
     id: "support",
     label: "Customer support",
@@ -29,12 +33,15 @@ const OPTIONS: { id: PrimaryUseCase; label: string; description: string }[] = [
     label: "Marketing",
     description: "Draft content, schedule posts, and grow your brand.",
   },
-  {
-    id: "all",
-    label: "All of the above",
-    description: "Give me the full multi-agent team.",
-  },
 ];
+
+const ALL_IDS = OPTIONS.map((o) => o.id);
+
+function expandToSet(value: PrimaryUseCase | null): Set<SpecificUseCase> {
+  if (!value) return new Set();
+  if (value === "all") return new Set(ALL_IDS);
+  return new Set([value]);
+}
 
 interface UseCaseFormProps {
   initialValue: PrimaryUseCase | null;
@@ -42,23 +49,65 @@ interface UseCaseFormProps {
 
 export function UseCaseForm({ initialValue }: UseCaseFormProps) {
   const router = useRouter();
-  const { refresh } = useAuth();
-  const [selected, setSelected] = useState<PrimaryUseCase | null>(initialValue);
+  const { user, refresh } = useAuth();
+  const [selected, setSelected] = useState<Set<SpecificUseCase>>(() =>
+    expandToSet(initialValue ?? user?.primary_use_case ?? null)
+  );
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Track the last use-case value the context has given us, to detect late loads.
+  const [syncedUseCase, setSyncedUseCase] = useState<PrimaryUseCase | null>(
+    initialValue ?? user?.primary_use_case ?? null
+  );
+
+  // SSR-fail recovery: load user from backend once on mount if context is empty.
+  useEffect(() => {
+    if (!user) void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // "During render" pattern (React docs): when auth context loads the user after
+  // an SSR miss, update selection inline — avoids calling setState inside an effect.
+  const latestUseCase = user?.primary_use_case ?? null;
+  if (latestUseCase !== syncedUseCase) {
+    setSyncedUseCase(latestUseCase);
+    if (selected.size === 0 && latestUseCase) {
+      setSelected(expandToSet(latestUseCase));
+    }
+  }
+
+  function toggle(id: SpecificUseCase) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  const allSelected = ALL_IDS.every((id) => selected.has(id));
+
+  function toggleAll() {
+    setSelected(allSelected ? new Set() : new Set(ALL_IDS));
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!selected) {
-      setError("Pick one option to continue.");
+    if (selected.size === 0) {
+      setError("Pick at least one option to continue.");
       return;
     }
     setError(null);
     setIsSubmitting(true);
+    // Multiple selections map to "all" since the backend stores a single value.
+    const toSave: PrimaryUseCase =
+      selected.size === 1 ? ([...selected][0] as PrimaryUseCase) : "all";
     try {
-      await api.patch<User>("/api/auth/me", {
-        primary_use_case: selected,
-      });
+      await api.patch<User>("/api/auth/me", { primary_use_case: toSave });
       await refresh();
       router.push("/integrations");
     } catch (err) {
@@ -79,7 +128,7 @@ export function UseCaseForm({ initialValue }: UseCaseFormProps) {
           What brings you here?
         </h1>
         <p className="text-sm text-muted-foreground">
-          Pick your primary use case. You can change this later.
+          Select one or more. Selecting multiple shows all agents equally.
         </p>
       </div>
 
@@ -94,37 +143,78 @@ export function UseCaseForm({ initialValue }: UseCaseFormProps) {
 
       <div className="space-y-2">
         {OPTIONS.map((opt) => {
-          const active = selected === opt.id;
+          const active = selected.has(opt.id);
           return (
             <button
               key={opt.id}
               type="button"
-              onClick={() => setSelected(opt.id)}
+              onClick={() => toggle(opt.id)}
               disabled={isSubmitting}
               className={cn(
                 "w-full rounded-md border p-4 text-left transition",
-                active
-                  ? "border-primary bg-primary/5"
-                  : "border-border hover:bg-muted"
+                active ? "border-primary bg-primary/5" : "border-border hover:bg-muted"
               )}
               aria-pressed={active}
             >
-              <div className="font-medium">{opt.label}</div>
-              <div className="text-sm text-muted-foreground">
-                {opt.description}
+              <div className="flex items-center gap-3">
+                <span
+                  className={cn(
+                    "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border transition",
+                    active ? "border-primary bg-primary" : "border-muted-foreground"
+                  )}
+                  aria-hidden="true"
+                >
+                  {active ? (
+                    <Check className="h-3 w-3 text-primary-foreground" strokeWidth={3} />
+                  ) : null}
+                </span>
+                <span className="font-medium">{opt.label}</span>
               </div>
+              <p className="mt-1 pl-7 text-sm text-muted-foreground">
+                {opt.description}
+              </p>
             </button>
           );
         })}
+
+        <button
+          type="button"
+          onClick={toggleAll}
+          disabled={isSubmitting}
+          className={cn(
+            "w-full rounded-md border p-4 text-left transition",
+            allSelected ? "border-primary bg-primary/5" : "border-border hover:bg-muted"
+          )}
+          aria-pressed={allSelected}
+        >
+          <div className="flex items-center gap-3">
+            <span
+              className={cn(
+                "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border transition",
+                allSelected ? "border-primary bg-primary" : "border-muted-foreground"
+              )}
+              aria-hidden="true"
+            >
+              {allSelected ? (
+                <Check className="h-3 w-3 text-primary-foreground" strokeWidth={3} />
+              ) : null}
+            </span>
+            <span className="font-medium">All of the above</span>
+          </div>
+          <p className="mt-1 pl-7 text-sm text-muted-foreground">
+            Give me the full multi-agent team.
+          </p>
+        </button>
       </div>
 
-      <Button
-        type="submit"
-        className="w-full"
-        disabled={isSubmitting || !selected}
-      >
-        {isSubmitting ? "Saving..." : "Continue"}
-      </Button>
+      <div className="flex items-center justify-between gap-4">
+        <Link href="/profile" className={buttonVariants({ variant: "ghost" })}>
+          Back
+        </Link>
+        <Button type="submit" disabled={isSubmitting || selected.size === 0}>
+          {isSubmitting ? "Saving..." : "Continue"}
+        </Button>
+      </div>
     </form>
   );
 }
