@@ -1,11 +1,28 @@
 export type UserRole = "user" | "admin" | "super_admin";
 
+export type PrimaryUseCase =
+  | "support"
+  | "sales"
+  | "project_management"
+  | "marketing"
+  | "all";
+
+export type AuthProvider = "local" | "google";
+
 export interface User {
   id: string;
   email: string;
   display_name: string | null;
   role: UserRole;
   is_active: boolean;
+  avatar_seed: string;
+  avatar_style: string;
+  primary_use_case: PrimaryUseCase | null;
+  onboarding_completed: boolean;
+  onboarding_version: number;
+  auth_provider: AuthProvider;
+  google_linked: boolean;
+  email_verified: boolean;
   created_at: string;
   updated_at: string;
 }
