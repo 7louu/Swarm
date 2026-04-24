@@ -4,6 +4,7 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict
 
+from swarm.api.models.workspace_common import OwnerSummary, PaginatedResponse
 from swarm.database.models.company_event import EventPriority, EventStatus, EventType
 
 
@@ -17,6 +18,7 @@ class CreateEvent(BaseModel):
 
 class EventResponse(BaseModel):
     id: uuid.UUID
+    owner_id: Optional[uuid.UUID] = None
     type: EventType
     title: str
     description: str
@@ -25,7 +27,12 @@ class EventResponse(BaseModel):
     status: EventStatus
     created_at: datetime
     updated_at: datetime
+    owner: Optional[OwnerSummary] = None
     model_config = ConfigDict(from_attributes=True)
+
+
+class EventListResponse(PaginatedResponse[EventResponse]):
+    pass
 
 
 class UpdateEvent(BaseModel):

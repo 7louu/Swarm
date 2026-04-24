@@ -276,13 +276,13 @@ class TestDraftsAuth:
             r = await ac.get("/api/content/drafts", headers=_auth_header(_make_token(user)))
         assert r.status_code == 200
 
-    # -- GET /api/content/drafts/{event_id} (get_current_user) --
+    # -- GET /api/content/drafts/event/{event_id} (get_current_user) --
 
     @pytest.mark.asyncio
     async def test_get_draft_by_event_no_token(self):
         app = self._app(None)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-            r = await ac.get(f"/api/content/drafts/{uuid.uuid4()}")
+            r = await ac.get(f"/api/content/drafts/event/{uuid.uuid4()}")
         assert r.status_code == 401
 
     @pytest.mark.asyncio
@@ -291,7 +291,7 @@ class TestDraftsAuth:
         app = self._app(user)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
             r = await ac.get(
-                f"/api/content/drafts/{uuid.uuid4()}",
+                f"/api/content/drafts/event/{uuid.uuid4()}",
                 headers=_auth_header(_make_token(user)),
             )
         assert r.status_code == 200

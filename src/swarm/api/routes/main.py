@@ -18,9 +18,13 @@ from swarm.api.routes import (
     drafts,
     events,
     feature_flags,
+    leads,
     linkedin,
+    projects,
     publish,
+    tasks,
     telegram,
+    tickets,
 )
 from swarm.api.services.conversation import ConversationService
 from swarm.api.services.feature_flags import FeatureFlagService
@@ -196,3 +200,7 @@ app.include_router(drafts.router, prefix="/api", tags=["Drafts"])
 app.include_router(publish.router, prefix="/api", tags=["Publish"])
 app.include_router(linkedin.router, prefix="/api", tags=["LinkedIn"])
 app.include_router(telegram.router, prefix="/api", tags=["Telegram"])
+app.include_router(tickets.router, prefix="/api", tags=["Tickets"])
+app.include_router(leads.router, prefix="/api", tags=["Leads"])
+app.include_router(projects.router, prefix="/api", tags=["Projects"])
+app.include_router(tasks.router, prefix="/api", tags=["Tasks"])
