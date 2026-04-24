@@ -77,20 +77,22 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
       <ScrollArea className="min-h-0 flex-1">
         {showEmpty ? (
-          <div className="flex min-h-full items-center justify-center">
+          <div className="flex min-h-full items-center justify-center px-4 md:px-6">
             <EmptyState onSelectPrompt={handleSuggestion} />
           </div>
         ) : (
-          <MessageList
-            messages={viewMessages}
-            isAgentTyping={isSending}
-            typingAgent={currentAgent}
-          />
+          <div className="mx-auto w-full max-w-3xl px-4 md:px-6">
+            <MessageList
+              messages={viewMessages}
+              isAgentTyping={isSending}
+              typingAgent={currentAgent}
+            />
+          </div>
         )}
       </ScrollArea>
 
-      <div className="border-t border-border bg-background px-3 py-3 md:px-6 md:py-4">
-        <div className="mx-auto w-full max-w-3xl">
+      <div className="border-t border-border bg-background/80 backdrop-blur-sm">
+        <div className="mx-auto w-full max-w-3xl px-4 py-3 md:px-6 md:py-4">
           <MessageComposer
             ref={composerRef}
             isSending={isSending}

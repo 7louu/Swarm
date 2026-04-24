@@ -40,7 +40,7 @@ export function MessageList({
   const stream = withTransferMarkers(messages);
 
   return (
-    <div className={cn("flex flex-col gap-4 px-4 py-6 md:px-8", className)}>
+    <div className={cn("flex flex-col gap-4 py-6", className)}>
       <AnimatePresence initial={false}>
         {stream.map((item) => {
           if (item.kind === "transfer") {

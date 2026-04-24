@@ -1,13 +1,25 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { AgentHeroSection } from "@/features/home/components/agent-hero-section";
 import { AgentQuickStartGrid } from "@/features/home/components/agent-quick-start-grid";
 import { RecentSessionsCard } from "@/features/home/components/recent-sessions-card";
 import {
   PlatformHealthCard,
   TeamOverviewCard,
 } from "@/features/home/components/admin-cards";
+import {
+  HUB_AGENTS,
+  deriveSelectedAgents,
+} from "@/features/home/lib/selected-agents";
+
+// Stable no-op subscriber for useSyncExternalStore: `mounted` flips from
+// false (SSR / first client render) to true after hydration and never changes
+// again, so there is nothing to subscribe to.
+function subscribeNoop() {
+  return () => {};
+}
 
 // Client component so role-specific cards appear correctly even when the SSR
 // /me fetch fails — useAuth() refreshes on mount if user is missing.
@@ -21,12 +33,28 @@ export default function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Selected-agent highlights depend on sessionStorage (client-only). Gate
+  // them behind a mounted flag so SSR and the first client render match.
+  const mounted = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false
+  );
+
   const displayName = user?.display_name?.split(" ")[0] ?? "there";
   const isAdminOrSuper = user?.role === "admin" || user?.role === "super_admin";
   const isSuper = user?.role === "super_admin";
 
+  const selectedAgents = mounted
+    ? deriveSelectedAgents(user?.primary_use_case ?? null)
+    : new Set<string>();
+  const heroAgents = HUB_AGENTS.filter((a) => selectedAgents.has(a));
+  // Hide the hero when every agent is "selected" or when none are — in both
+  // cases the user has no specific focus, so the plain grid is the best UX.
+  const showHero = heroAgents.length > 0 && heroAgents.length < HUB_AGENTS.length;
+
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-8 p-6 md:p-10">
+    <div className="mx-auto w-full max-w-6xl space-y-8 p-6 pt-24 md:p-10 md:pt-28">
       <header className="space-y-2">
         {user ? (
           <p className="text-sm font-medium text-muted-foreground">
@@ -42,14 +70,20 @@ export default function HomePage() {
         </p>
       </header>
 
+      {showHero ? <AgentHeroSection agents={heroAgents} /> : null}
+
       <section aria-labelledby="agents-heading" className="space-y-3">
         <h2
           id="agents-heading"
           className="text-sm font-semibold tracking-tight"
         >
-          Your agents
+          {showHero ? "Your full team" : "Your agents"}
         </h2>
-        <AgentQuickStartGrid primaryUseCase={user?.primary_use_case ?? null} />
+        <AgentQuickStartGrid
+          primaryUseCase={user?.primary_use_case ?? null}
+          selectedAgents={selectedAgents as Set<import("@/types").AgentName>}
+          mounted={mounted}
+        />
       </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

@@ -14,21 +14,23 @@ export function AgentContextBar({ agent, className }: AgentContextBarProps) {
   return (
     <div
       className={cn(
-        "flex items-center gap-3 border-b border-border bg-background/80 px-4 py-3 backdrop-blur md:px-6",
+        "border-b border-border bg-background/80 backdrop-blur",
         className
       )}
     >
-      <AgentAvatar agent={agent} size="sm" />
-      <div className="flex min-w-0 flex-col">
-        <div className="flex items-center gap-2">
-          <span className={cn("text-sm font-medium", meta.tokenClass.text)}>
-            {meta.label}
+      <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-3 md:px-6">
+        <AgentAvatar agent={agent} size="sm" />
+        <div className="flex min-w-0 flex-col">
+          <div className="flex items-center gap-2">
+            <span className={cn("text-sm font-medium", meta.tokenClass.text)}>
+              {meta.label}
+            </span>
+            <AgentHandle agent={agent} />
+          </div>
+          <span className="text-xs text-muted-foreground">
+            {agent ? "Currently handling this conversation" : "Awaiting first message"}
           </span>
-          <AgentHandle agent={agent} />
         </div>
-        <span className="text-xs text-muted-foreground">
-          {agent ? "Currently handling this conversation" : "Awaiting first message"}
-        </span>
       </div>
     </div>
   );

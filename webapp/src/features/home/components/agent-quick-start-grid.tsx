@@ -1,18 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { AGENT_META } from "@/features/chat/lib/agent-meta";
 import type { AgentName, PrimaryUseCase } from "@/types";
 import { cn } from "@/lib/utils";
-
-// Agents exposed on the home hub. `router` is internal and not surfaced.
-const HUB_AGENTS: AgentName[] = [
-  "tech_support",
-  "sales",
-  "project_manager",
-  "marketing",
-];
+import { HUB_AGENTS } from "../lib/selected-agents";
 
 const USE_CASE_TO_AGENT: Record<PrimaryUseCase, AgentName | null> = {
   support: "tech_support",
@@ -22,7 +15,18 @@ const USE_CASE_TO_AGENT: Record<PrimaryUseCase, AgentName | null> = {
   all: null,
 };
 
-function orderAgents(useCase: PrimaryUseCase | null): AgentName[] {
+// Pin selected agents first (preserving their mutual order from HUB_AGENTS),
+// then the remaining ones. If nothing is selected, fall back to `primaryUseCase`
+// for the single-agent ordering; otherwise keep HUB_AGENTS default.
+function orderAgents(
+  useCase: PrimaryUseCase | null,
+  selected: Set<AgentName>
+): AgentName[] {
+  if (selected.size > 0) {
+    const pinned = HUB_AGENTS.filter((a) => selected.has(a));
+    const rest = HUB_AGENTS.filter((a) => !selected.has(a));
+    return [...pinned, ...rest];
+  }
   if (!useCase) return HUB_AGENTS;
   const preferred = USE_CASE_TO_AGENT[useCase];
   if (!preferred) return HUB_AGENTS;
@@ -31,29 +35,89 @@ function orderAgents(useCase: PrimaryUseCase | null): AgentName[] {
 
 interface AgentQuickStartGridProps {
   primaryUseCase: PrimaryUseCase | null;
+  // Agents the user explicitly selected during onboarding or in preferences.
+  // Used to visually highlight (ring, pill, spotlight). Empty set = no
+  // specific focus — render the grid plain.
+  selectedAgents?: Set<AgentName>;
+  // Whether the client has mounted. Selection-derived visuals (which depend on
+  // sessionStorage) are gated on this to avoid a hydration mismatch.
+  mounted?: boolean;
 }
 
-export function AgentQuickStartGrid({ primaryUseCase }: AgentQuickStartGridProps) {
-  const ordered = orderAgents(primaryUseCase);
+export function AgentQuickStartGrid({
+  primaryUseCase,
+  selectedAgents,
+  mounted = false,
+}: AgentQuickStartGridProps) {
+  const effectiveSelected =
+    mounted && selectedAgents ? selectedAgents : new Set<AgentName>();
+  const ordered = orderAgents(primaryUseCase, effectiveSelected);
+  const reducedMotion = useReducedMotion();
+
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {ordered.map((agentName, idx) => {
         const meta = AGENT_META[agentName];
+        const isSelected = effectiveSelected.has(agentName);
         return (
           <motion.div
             key={agentName}
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: idx * 0.05, duration: 0.25 }}
+            className="relative"
           >
             <Link
               href={`/chat?agent=${agentName}`}
               className={cn(
-                "group flex h-full flex-col rounded-xl border border-border bg-card p-5 transition-all",
-                "hover:border-primary/40 hover:shadow-md focus-visible:outline-none",
-                "focus-visible:ring-2 focus-visible:ring-ring"
+                "group relative flex h-full flex-col overflow-hidden rounded-xl border bg-card p-5 transition-all",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                isSelected
+                  ? "shadow-md hover:shadow-lg"
+                  : "border-border hover:border-primary/40 hover:shadow-md"
               )}
+              style={
+                isSelected
+                  ? {
+                      borderColor: meta.accentHex,
+                      boxShadow: `0 0 0 1px ${meta.accentHex}33`,
+                    }
+                  : undefined
+              }
             >
+              {isSelected ? (
+                <>
+                  {/* Radial spotlight pulse behind card content. */}
+                  <motion.div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 -z-10"
+                    style={{
+                      background: `radial-gradient(ellipse at center, ${meta.accentHex}22 0%, transparent 70%)`,
+                    }}
+                    animate={
+                      reducedMotion
+                        ? { opacity: 0.5 }
+                        : { opacity: [0.35, 0.75, 0.35] }
+                    }
+                    transition={
+                      reducedMotion
+                        ? { duration: 0 }
+                        : {
+                            duration: 3.2,
+                            repeat: Infinity,
+                            ease: "easeInOut",
+                          }
+                    }
+                  />
+                  <span
+                    className="absolute right-3 top-3 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white"
+                    style={{ backgroundColor: meta.accentHex }}
+                  >
+                    Your focus
+                  </span>
+                </>
+              ) : null}
+
               <div className="flex items-center gap-3">
                 <span
                   className={cn(

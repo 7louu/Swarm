@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { fetchCurrentUserServer } from "@/lib/api-server";
+import { IslandNav } from "@/features/navigation/components/island-nav";
+import { CommandPalette } from "@/features/chat/components/command-palette";
 
 // Authenticated shell. The proxy already guarantees that only requests with a
 // valid session cookie reach this layout, so we must NOT redirect to /login
@@ -15,5 +17,12 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   if (user && !user.onboarding_completed) {
     redirect("/welcome");
   }
-  return <div className="flex min-h-full flex-1 flex-col">{children}</div>;
+  return (
+    <div className="flex min-h-full flex-1 flex-col">
+      <IslandNav />
+      {children}
+      {/* Mounted once so Ctrl+K / Cmd+K is available on every authenticated page. */}
+      <CommandPalette />
+    </div>
+  );
 }
