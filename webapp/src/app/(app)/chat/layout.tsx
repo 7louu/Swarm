@@ -1,96 +1,21 @@
 "use client";
 
-import { PanelLeft, X } from "lucide-react";
-import { useEffect } from "react";
-import { Button } from "@/components/ui/button";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { cn } from "@/lib/utils";
-import { ConversationSidebar } from "@/features/chat/components/conversation-sidebar";
-import { useChatUIStore } from "@/features/chat/stores/chat-ui-store";
+import { SessionsEdgeRail } from "@/features/chat/components/sessions-edge-rail";
 
-export default function DashboardLayout({
+// Chat shell. The old pinned ConversationSidebar is gone — sessions are now
+// reached via the floating SessionsEdgeRail (drawer), the global command
+// palette (Ctrl/Cmd+K, mounted in (app)/layout.tsx), or the Chat submenu on
+// the dynamic island. That leaves the chat canvas as a single, centered
+// column so the message list and the composer share identical edges.
+export default function ChatLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const isCollapsed = useChatUIStore((s) => s.isSidebarCollapsed);
-  const toggleCollapsed = useChatUIStore((s) => s.toggleSidebar);
-  const isMobileOpen = useChatUIStore((s) => s.isMobileSidebarOpen);
-  const setMobileOpen = useChatUIStore((s) => s.setMobileSidebarOpen);
-
-  // Close mobile drawer on Escape
-  useEffect(() => {
-    if (!isMobileOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [isMobileOpen, setMobileOpen]);
-
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-background">
-      {/* Desktop sidebar */}
-      <div className="hidden md:block">
-        <ConversationSidebar
-          collapsed={isCollapsed}
-          onToggleCollapsed={toggleCollapsed}
-        />
-      </div>
-
-      {/* Mobile drawer */}
-      {isMobileOpen ? (
-        <>
-          <div
-            role="presentation"
-            aria-hidden="true"
-            onClick={() => setMobileOpen(false)}
-            className="fixed inset-0 z-40 bg-background/60 md:hidden"
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Conversations"
-            className={cn(
-              "fixed inset-y-0 left-0 z-50 md:hidden",
-              "animate-in slide-in-from-left duration-200"
-            )}
-          >
-            <ConversationSidebar />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setMobileOpen(false)}
-              aria-label="Close sidebar"
-              className="absolute right-2 top-2"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          </div>
-        </>
-      ) : null}
-
-      {/* Main content */}
-      <main className="flex min-w-0 flex-1 flex-col">
-        {/* Mobile topbar */}
-        <div className="flex items-center gap-2 border-b border-border px-3 py-2 md:hidden">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => setMobileOpen(true)}
-            aria-label="Open conversations"
-          >
-            <PanelLeft className="h-4 w-4" aria-hidden="true" />
-          </Button>
-          <span className="font-heading text-sm font-semibold">Swarm</span>
-          <div className="ml-auto">
-            <ThemeToggle />
-          </div>
-        </div>
-        <div className="min-h-0 flex-1">{children}</div>
-      </main>
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-background pt-16 md:pt-20">
+      <SessionsEdgeRail />
+      <div className="min-h-0 flex-1">{children}</div>
     </div>
   );
 }

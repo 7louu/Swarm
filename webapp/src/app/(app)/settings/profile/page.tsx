@@ -1,8 +1,7 @@
-export default function ProfileSettingsPage() {
-  return (
-    <div className="p-6 space-y-2">
-      <h1 className="text-2xl font-semibold">Profile</h1>
-      <p className="text-sm text-muted-foreground">TODO: profile settings</p>
-    </div>
-  );
+import { fetchCurrentUserServer } from "@/lib/api-server";
+import { ProfileSettingsForm } from "@/features/settings/components/profile-settings-form";
+
+export default async function ProfileSettingsPage() {
+  const user = await fetchCurrentUserServer();
+  return <ProfileSettingsForm initialUser={user} />;
 }
