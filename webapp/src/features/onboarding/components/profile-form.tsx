@@ -35,10 +35,10 @@ export function ProfileForm({ initialUser }: ProfileFormProps) {
   const { user, refresh } = useAuth();
 
   const seed = initialUser ?? user;
+  // Use a stable default so SSR and client render the same initial markup.
+  // If the user has no saved seed, they can click Shuffle to randomize.
   const [displayName, setDisplayName] = useState(seed?.display_name ?? "");
-  const [avatarSeed, setAvatarSeed] = useState(
-    seed?.avatar_seed || randomSeed()
-  );
+  const [avatarSeed, setAvatarSeed] = useState(seed?.avatar_seed || "swarm");
   const [avatarStyle, setAvatarStyle] = useState<string>(
     seed?.avatar_style || AVATAR_STYLES[0].id
   );
