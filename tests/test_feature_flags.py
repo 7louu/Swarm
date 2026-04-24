@@ -406,3 +406,72 @@ class TestFeatureFlagAdminAPI:
             response = await ac.get("/api/admin/feature-flags")
 
         assert response.status_code == 403
+
+    @pytest.mark.asyncio
+    async def test_patch_writes_audit_row_on_toggle(self):
+        from swarm.database.models.audit_log import AuditLog
+
+        flag = _make_flag("agent_sales", enabled=True)
+        result_mock = MagicMock()
+        result_mock.scalar_one_or_none.return_value = flag
+        session = AsyncMock()
+        session.execute.return_value = result_mock
+        session.add = MagicMock()
+
+        async def _fake_refresh(obj):
+            return None
+
+        session.refresh = _fake_refresh
+
+        app = _build_app()
+        app.state.feature_flag_service = MagicMock()
+        app.state.feature_flag_service.invalidate_cache = MagicMock()
+        super_admin = _make_user()
+        _override_deps(app, session, super_admin)
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.patch(
+                "/api/admin/feature-flags/agent_sales",
+                json={"enabled": False},
+            )
+
+        assert response.status_code == 200
+        audit_rows = [c.args[0] for c in session.add.call_args_list if isinstance(c.args[0], AuditLog)]
+        assert len(audit_rows) == 1
+        row = audit_rows[0]
+        assert row.action == "flag.toggle"
+        assert row.entity_type == "feature_flag"
+        assert row.actor_id == super_admin.id
+        assert row.audit_metadata == {"key": "agent_sales", "from": True, "to": False}
+
+    @pytest.mark.asyncio
+    async def test_patch_skips_audit_when_value_unchanged(self):
+        from swarm.database.models.audit_log import AuditLog
+
+        flag = _make_flag("agent_sales", enabled=True)
+        result_mock = MagicMock()
+        result_mock.scalar_one_or_none.return_value = flag
+        session = AsyncMock()
+        session.execute.return_value = result_mock
+        session.add = MagicMock()
+
+        async def _fake_refresh(obj):
+            return None
+
+        session.refresh = _fake_refresh
+
+        app = _build_app()
+        app.state.feature_flag_service = MagicMock()
+        app.state.feature_flag_service.invalidate_cache = MagicMock()
+        super_admin = _make_user()
+        _override_deps(app, session, super_admin)
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.patch(
+                "/api/admin/feature-flags/agent_sales",
+                json={"enabled": True},
+            )
+
+        assert response.status_code == 200
+        audit_rows = [c.args[0] for c in session.add.call_args_list if isinstance(c.args[0], AuditLog)]
+        assert audit_rows == []
