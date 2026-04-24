@@ -4,11 +4,13 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict
 
+from swarm.api.models.workspace_common import OwnerSummary, PaginatedResponse
 from swarm.database.models.content_draft import ContentPlatform, ContentStatus
 
 
 class ContentDraftResponse(BaseModel):
     id: uuid.UUID
+    owner_id: Optional[uuid.UUID] = None
     event_id: uuid.UUID
     platform: ContentPlatform
     content: str
@@ -22,7 +24,12 @@ class ContentDraftResponse(BaseModel):
     approved_at: Optional[datetime] = None
     posted_at: Optional[datetime] = None
     generation_metadata: dict
+    owner: Optional[OwnerSummary] = None
     model_config = ConfigDict(from_attributes=True)
+
+
+class ContentDraftListResponse(PaginatedResponse[ContentDraftResponse]):
+    pass
 
 
 class RejectDraftRequest(BaseModel):
