@@ -47,6 +47,11 @@ interface UseCaseFormProps {
   initialValue: PrimaryUseCase | null;
 }
 
+// Key used to persist the exact checkbox selections across back/forward navigation.
+// The backend can only store a single PrimaryUseCase value ("all" for 2+ items),
+// so we keep the actual Set in sessionStorage to restore the correct UI state.
+const SELECTION_STORAGE_KEY = "swarm_onboarding_use_cases";
+
 export function UseCaseForm({ initialValue }: UseCaseFormProps) {
   const router = useRouter();
   const { user, refresh } = useAuth();
@@ -56,19 +61,30 @@ export function UseCaseForm({ initialValue }: UseCaseFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Track the last use-case value the context has given us, to detect late loads.
+  // Restore the exact checkbox selections saved when the user last clicked
+  // Continue. This avoids the lossy "all" expansion that happens when 2+ items
+  // were saved to the backend and the user presses Back. Uses the React
+  // "during-render sync" pattern (gated on `hasRestored`) to avoid calling
+  // setState in an effect.
+  const [hasRestored, setHasRestored] = useState(false);
+  if (!hasRestored && typeof window !== "undefined") {
+    setHasRestored(true);
+    const stored = sessionStorage.getItem(SELECTION_STORAGE_KEY);
+    if (stored) {
+      try {
+        const parsed = JSON.parse(stored) as SpecificUseCase[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setSelected(new Set(parsed));
+        }
+      } catch {
+        // ignore corrupt data
+      }
+    }
+  }
+
   const [syncedUseCase, setSyncedUseCase] = useState<PrimaryUseCase | null>(
     initialValue ?? user?.primary_use_case ?? null
   );
-
-  // SSR-fail recovery: load user from backend once on mount if context is empty.
-  useEffect(() => {
-    if (!user) void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // "During render" pattern (React docs): when auth context loads the user after
-  // an SSR miss, update selection inline — avoids calling setState inside an effect.
   const latestUseCase = user?.primary_use_case ?? null;
   if (latestUseCase !== syncedUseCase) {
     setSyncedUseCase(latestUseCase);
@@ -76,6 +92,12 @@ export function UseCaseForm({ initialValue }: UseCaseFormProps) {
       setSelected(expandToSet(latestUseCase));
     }
   }
+
+  // SSR-fail recovery: load user from backend if context is empty.
+  useEffect(() => {
+    if (!user) void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function toggle(id: SpecificUseCase) {
     setSelected((prev) => {
@@ -109,6 +131,9 @@ export function UseCaseForm({ initialValue }: UseCaseFormProps) {
     try {
       await api.patch<User>("/api/auth/me", { primary_use_case: toSave });
       await refresh();
+      // Persist the exact UI selections so Back navigation restores them
+      // correctly (backend stores "all" for 2+ items, losing specificity).
+      sessionStorage.setItem(SELECTION_STORAGE_KEY, JSON.stringify([...selected]));
       router.push("/integrations");
     } catch (err) {
       if (err instanceof ApiResponseError) {

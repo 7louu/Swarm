@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { api, ApiResponseError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -30,20 +30,36 @@ interface ProfileSettingsFormProps {
 }
 
 export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
-  const { refresh } = useAuth();
+  const { user, refresh } = useAuth();
 
-  const [displayName, setDisplayName] = useState(
-    initialUser?.display_name ?? ""
-  );
+  const seed = initialUser ?? user;
+  const [displayName, setDisplayName] = useState(seed?.display_name ?? "");
   const [avatarSeed, setAvatarSeed] = useState(
-    initialUser?.avatar_seed || randomSeed()
+    seed?.avatar_seed || randomSeed()
   );
   const [avatarStyle, setAvatarStyle] = useState<string>(
-    initialUser?.avatar_style || AVATAR_STYLES[0].id
+    seed?.avatar_style || AVATAR_STYLES[0].id
   );
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [syncedUserId, setSyncedUserId] = useState<string | null>(
+    seed?.id ?? null
+  );
+  if (user && user.id !== syncedUserId) {
+    setSyncedUserId(user.id);
+    setDisplayName(user.display_name ?? "");
+    if (user.avatar_seed) setAvatarSeed(user.avatar_seed);
+    if (user.avatar_style) setAvatarStyle(user.avatar_style);
+  }
+
+  // SSR-fail recovery: if the server-side /me call failed, fetch the user
+  // on the client so saved name, avatar, and email render correctly.
+  useEffect(() => {
+    if (!user) void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const previewUrl = useMemo(
     () => avatarUrl(avatarStyle, avatarSeed),
@@ -181,7 +197,7 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
           <label className="text-sm font-medium">Email</label>
           <Input
             type="email"
-            value={initialUser?.email ?? ""}
+            value={initialUser?.email ?? user?.email ?? ""}
             readOnly
             disabled
             className="cursor-not-allowed opacity-70"

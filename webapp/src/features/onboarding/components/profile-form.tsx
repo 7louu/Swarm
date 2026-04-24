@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
 import { api, ApiResponseError } from "@/lib/api";
@@ -32,19 +32,35 @@ interface ProfileFormProps {
 
 export function ProfileForm({ initialUser }: ProfileFormProps) {
   const router = useRouter();
-  const { refresh } = useAuth();
+  const { user, refresh } = useAuth();
 
-  const [displayName, setDisplayName] = useState(
-    initialUser?.display_name ?? ""
-  );
+  const seed = initialUser ?? user;
+  const [displayName, setDisplayName] = useState(seed?.display_name ?? "");
   const [avatarSeed, setAvatarSeed] = useState(
-    initialUser?.avatar_seed || randomSeed()
+    seed?.avatar_seed || randomSeed()
   );
   const [avatarStyle, setAvatarStyle] = useState<string>(
-    initialUser?.avatar_style || AVATAR_STYLES[0].id
+    seed?.avatar_style || AVATAR_STYLES[0].id
   );
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [syncedUserId, setSyncedUserId] = useState<string | null>(
+    seed?.id ?? null
+  );
+  if (user && user.id !== syncedUserId) {
+    setSyncedUserId(user.id);
+    setDisplayName(user.display_name ?? "");
+    if (user.avatar_seed) setAvatarSeed(user.avatar_seed);
+    if (user.avatar_style) setAvatarStyle(user.avatar_style);
+  }
+
+  // SSR-fail recovery: if the root-layout /me call failed, trigger a client
+  // refresh so the user's saved avatar/name appears when navigating back.
+  useEffect(() => {
+    if (!user) void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const previewUrl = useMemo(
     () => avatarUrl(avatarStyle, avatarSeed),

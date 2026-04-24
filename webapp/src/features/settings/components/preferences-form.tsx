@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
 import { useAuth } from "@/hooks/use-auth";
 import { api, ApiResponseError } from "@/lib/api";
@@ -47,15 +47,30 @@ interface PreferencesFormProps {
 }
 
 export function PreferencesForm({ initialUser }: PreferencesFormProps) {
-  const { refresh } = useAuth();
+  const { user, refresh } = useAuth();
   const { theme, setTheme } = useTheme();
 
+  const seed = initialUser ?? user;
   const [useCase, setUseCase] = useState<PrimaryUseCase | null>(
-    initialUser?.primary_use_case ?? null
+    seed?.primary_use_case ?? null
   );
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [syncedUserId, setSyncedUserId] = useState<string | null>(
+    seed?.id ?? null
+  );
+  if (user && user.id !== syncedUserId) {
+    setSyncedUserId(user.id);
+    setUseCase(user.primary_use_case ?? null);
+  }
+
+  // SSR-fail recovery.
+  useEffect(() => {
+    if (!user) void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

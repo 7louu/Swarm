@@ -36,7 +36,7 @@ function isSuperPath(pathname: string) {
   return matchesPrefix(pathname, SUPER_PREFIXES);
 }
 
-export function proxy(request: NextRequest) {
+export default function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const sessionToken = request.cookies.get(SESSION_COOKIE)?.value;
   const hasSession = !!sessionToken;

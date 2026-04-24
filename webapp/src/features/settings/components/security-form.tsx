@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/hooks/use-auth";
 import { api, ApiResponseError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +12,17 @@ interface SecurityFormProps {
 }
 
 export function SecurityForm({ initialUser }: SecurityFormProps) {
-  const isLocal = initialUser?.auth_provider === "local";
+  const { user, refresh } = useAuth();
+
+  // SSR-fail recovery so account status renders correctly.
+  useEffect(() => {
+    if (!user) void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Prefer live client user; fall back to SSR payload.
+  const effectiveUser = user ?? initialUser;
+  const isLocal = effectiveUser?.auth_provider === "local";
 
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -57,9 +68,9 @@ export function SecurityForm({ initialUser }: SecurityFormProps) {
     setResendMessage(null);
     setResendSubmitting(true);
     try {
-      if (!initialUser) return;
+      if (!effectiveUser) return;
       await api.post("/api/auth/resend-verification", {
-        email: initialUser.email,
+        email: effectiveUser.email,
       });
       setResendMessage(
         "If a matching account exists, we sent a new verification email."
@@ -90,8 +101,8 @@ export function SecurityForm({ initialUser }: SecurityFormProps) {
           <div className="space-y-0.5">
             <dt className="text-xs text-muted-foreground">Sign-in method</dt>
             <dd className="font-medium capitalize">
-              {initialUser
-                ? initialUser.auth_provider === "google"
+              {effectiveUser
+                ? effectiveUser.auth_provider === "google"
                   ? "Google"
                   : "Email + password"
                 : "—"}
@@ -100,12 +111,16 @@ export function SecurityForm({ initialUser }: SecurityFormProps) {
           <div className="space-y-0.5">
             <dt className="text-xs text-muted-foreground">Email verified</dt>
             <dd className="font-medium">
-              {initialUser ? (initialUser.email_verified ? "Yes" : "No") : "—"}
+              {effectiveUser
+                ? effectiveUser.email_verified
+                  ? "Yes"
+                  : "No"
+                : "—"}
             </dd>
           </div>
         </dl>
 
-        {!initialUser?.email_verified && isLocal ? (
+        {effectiveUser && !effectiveUser.email_verified && isLocal ? (
           <div className="space-y-2 border-t border-border pt-4">
             <p className="text-sm text-muted-foreground">
               Your email is not verified yet. Resend the verification link to
