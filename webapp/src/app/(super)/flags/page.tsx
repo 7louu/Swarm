@@ -1,10 +1,18 @@
+import {
+  AdminPageShell,
+  AdminPlaceholder,
+} from "@/features/admin/components/admin-page-shell";
+
 export default function FeatureFlagsPage() {
   return (
-    <div className="p-6 space-y-2">
-      <h1 className="text-2xl font-semibold">Feature flags</h1>
-      <p className="text-sm text-muted-foreground">
-        TODO: super-admin flag editor
-      </p>
-    </div>
+    <AdminPageShell
+      title="Feature flags"
+      subtitle="Disable individual agents platform-wide. Router replies with an unavailable message while off."
+    >
+      <AdminPlaceholder
+        title="Agent toggle grid coming soon"
+        description="The persona-card toggle grid lands in ticket F5."
+      />
+    </AdminPageShell>
   );
 }

@@ -1,8 +1,18 @@
+import {
+  AdminPageShell,
+  AdminPlaceholder,
+} from "@/features/admin/components/admin-page-shell";
+
 export default function AdminUsersPage() {
   return (
-    <div className="p-6 space-y-2">
-      <h1 className="text-2xl font-semibold">Users</h1>
-      <p className="text-sm text-muted-foreground">TODO: user management</p>
-    </div>
+    <AdminPageShell
+      title="Users"
+      subtitle="Invite, promote, deactivate, and audit team members."
+    >
+      <AdminPlaceholder
+        title="User management coming soon"
+        description="The searchable user table with role controls lands in ticket F3."
+      />
+    </AdminPageShell>
   );
 }

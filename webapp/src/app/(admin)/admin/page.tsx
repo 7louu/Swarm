@@ -1,10 +1,18 @@
+import {
+  AdminPageShell,
+  AdminPlaceholder,
+} from "@/features/admin/components/admin-page-shell";
+
 export default function AdminDashboardPage() {
   return (
-    <div className="p-6 space-y-2">
-      <h1 className="text-2xl font-semibold">Admin</h1>
-      <p className="text-sm text-muted-foreground">
-        TODO: admin dashboard (role-gated)
-      </p>
-    </div>
+    <AdminPageShell
+      title="Overview"
+      subtitle="Platform-wide usage and team activity."
+    >
+      <AdminPlaceholder
+        title="Analytics coming soon"
+        description="Message volume, agent usage, and tool-call metrics will land in ticket F4."
+      />
+    </AdminPageShell>
   );
 }
