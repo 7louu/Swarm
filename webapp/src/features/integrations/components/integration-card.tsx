@@ -87,22 +87,48 @@ export function IntegrationCard({
     <>
       <Card
         className={cn(
-          "flex flex-col gap-4 p-5 transition-colors",
-          !isLive && "opacity-80",
-          compact && "gap-3 p-4"
+          "group relative flex w-full flex-col gap-4 overflow-hidden p-5 transition-all duration-200",
+          "hover:-translate-y-0.5 hover:border-border hover:shadow-[0px_8px_20px_rgba(26,26,30,0.06)]",
+          !isLive && "opacity-90",
+          compact && "gap-3 p-4",
         )}
       >
-        <div className="flex items-start justify-between gap-3">
+        {/* Accent spotlight */}
+        {meta?.accentHex ? (
+          <div
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute -top-16 -right-16 h-36 w-36 rounded-full blur-3xl transition-opacity duration-300",
+              "opacity-20 group-hover:opacity-40",
+            )}
+            style={{ backgroundColor: meta.accentHex }}
+          />
+        ) : null}
+
+        <div className="relative flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div
               className={cn(
-                "flex h-10 w-10 items-center justify-center rounded-lg border bg-muted/40",
-                compact && "h-9 w-9"
+                "flex h-10 w-10 items-center justify-center rounded-lg border transition-transform duration-200 group-hover:scale-105",
+                compact && "h-9 w-9",
               )}
+              style={
+                meta?.accentHex
+                  ? {
+                      backgroundColor: `${meta.accentHex}14`,
+                      borderColor: `${meta.accentHex}33`,
+                    }
+                  : undefined
+              }
               aria-hidden
             >
               {Icon ? (
-                <Icon className="h-5 w-5 text-muted-foreground" />
+                <Icon
+                  className="h-5 w-5"
+                  style={
+                    meta?.accentHex ? { color: meta.accentHex } : undefined
+                  }
+                />
               ) : (
                 <span className="text-sm font-semibold">
                   {integration.name.charAt(0)}
@@ -121,10 +147,12 @@ export function IntegrationCard({
           {statusBadge}
         </div>
 
-        <p className="text-sm text-muted-foreground">{integration.description}</p>
+        <p className="relative text-sm text-muted-foreground">
+          {integration.description}
+        </p>
 
         {isConnected && integration.connection.account_name && !compact ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="relative text-xs text-muted-foreground">
             Account:{" "}
             <span className="font-medium text-foreground">
               {integration.connection.account_name}
@@ -132,7 +160,7 @@ export function IntegrationCard({
           </p>
         ) : null}
 
-        <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+        <div className="relative mt-auto flex items-center justify-between gap-2 pt-2">
           {integration.docs_url && !compact ? (
             <a
               href={integration.docs_url}

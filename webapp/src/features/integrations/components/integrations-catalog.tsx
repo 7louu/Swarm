@@ -51,7 +51,7 @@ export function IntegrationsCatalog() {
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {Array.from({ length: 6 }).map((_, i) => (
           <Skeleton key={i} className="h-48 rounded-xl" />
         ))}
@@ -67,12 +67,14 @@ export function IntegrationsCatalog() {
     );
   }
 
+  let animIndex = 0;
+
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       {connectedId ? (
         <div
           role="status"
-          className="rounded-lg border border-emerald-500/40 bg-emerald-500/5 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-400"
+          className="rounded-lg border border-emerald-500/40 bg-emerald-500/5 px-4 py-3 text-sm text-emerald-700 animate-in fade-in-0 slide-in-from-top-2 duration-300 dark:text-emerald-400"
         >
           Connected successfully. You can now publish from Swarm.
         </div>
@@ -83,18 +85,23 @@ export function IntegrationsCatalog() {
         if (!items || items.length === 0) return null;
         return (
           <section key={category} className="flex flex-col gap-3">
-            <h2 className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {CATEGORY_LABEL[category]}
             </h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {items.map((integration) => (
-                <div
-                  key={integration.id}
-                  id={`integration-${integration.id}`}
-                >
-                  <IntegrationCard integration={integration} />
-                </div>
-              ))}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {items.map((integration) => {
+                const delay = animIndex++ * 40;
+                return (
+                  <div
+                    key={integration.id}
+                    id={`integration-${integration.id}`}
+                    style={{ animationDelay: `${delay}ms` }}
+                    className="flex animate-in fade-in-0 slide-in-from-bottom-2 duration-300 [animation-fill-mode:backwards] motion-reduce:animate-none"
+                  >
+                    <IntegrationCard integration={integration} />
+                  </div>
+                );
+              })}
             </div>
           </section>
         );

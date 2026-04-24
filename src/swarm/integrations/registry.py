@@ -90,6 +90,15 @@ _PROVIDERS: list[IntegrationProvider] = [
         logo_slug="notion",
     ),
     IntegrationProvider(
+        id="atlassian",
+        name="Atlassian",
+        category=IntegrationCategory.PRODUCTIVITY,
+        status=IntegrationStatus.COMING_SOON,
+        auth_type=IntegrationAuthType.OAUTH2,
+        description="Sync Jira tickets and Confluence pages with your project manager agent.",
+        logo_slug="atlassian",
+    ),
+    IntegrationProvider(
         id="google_calendar",
         name="Google Calendar",
         category=IntegrationCategory.CALENDAR,

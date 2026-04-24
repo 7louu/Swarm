@@ -28,8 +28,14 @@ export function AgentGrid() {
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-2">
-      {data.agents.map((profile) => (
-        <AgentPersonaCard key={profile.name} profile={profile} />
+      {data.agents.map((profile, index) => (
+        <div
+          key={profile.name}
+          style={{ animationDelay: `${index * 60}ms` }}
+          className="flex animate-in fade-in-0 slide-in-from-bottom-2 duration-300 [animation-fill-mode:backwards] motion-reduce:animate-none"
+        >
+          <AgentPersonaCard profile={profile} />
+        </div>
       ))}
     </div>
   );

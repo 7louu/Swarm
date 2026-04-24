@@ -23,18 +23,18 @@ export function AgentPersonaCard({ profile }: AgentPersonaCardProps) {
   const initial = profile.first_name.charAt(0).toUpperCase();
 
   return (
-    <Card className="relative flex flex-col gap-5 overflow-hidden p-6">
+    <Card className="group relative flex w-full flex-col gap-5 overflow-hidden p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-border hover:shadow-[0px_8px_20px_rgba(26,26,30,0.06)]">
       {/* Accent spotlight */}
       <div
         aria-hidden
-        className="pointer-events-none absolute -top-20 -right-20 h-40 w-40 rounded-full opacity-30 blur-3xl"
+        className="pointer-events-none absolute -top-20 -right-20 h-40 w-40 rounded-full opacity-30 blur-3xl transition-opacity duration-300 group-hover:opacity-50"
         style={{ backgroundColor: profile.accent_hex }}
       />
 
       {/* Header: portrait + identity */}
-      <div className="flex items-center gap-4">
+      <div className="relative flex items-center gap-4">
         <div
-          className="flex h-14 w-14 items-center justify-center rounded-full text-lg font-semibold text-white shadow-sm"
+          className="flex h-14 w-14 items-center justify-center rounded-full text-lg font-semibold text-white shadow-sm transition-transform duration-200 group-hover:scale-105"
           style={{
             background: `linear-gradient(135deg, ${profile.accent_hex} 0%, ${profile.accent_hex}99 100%)`,
           }}
