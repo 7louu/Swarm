@@ -257,14 +257,20 @@ class PublishDraftTool(SwarmBaseTool):
                     f"Publishing to '{draft.platform.value}' is not yet supported. Only LinkedIn is available."
                 )
 
-            # Fetch active LinkedIn credential
-
-            cred_stmt = select(LinkedinCredential).where(LinkedinCredential.is_active.is_(True))
+            # Fetch active LinkedIn credential for the draft owner. Credentials
+            # are per-user, so the publishing identity is always the user who
+            # owns the draft (not "any active credential on the platform").
+            cred_stmt = select(LinkedinCredential).where(
+                LinkedinCredential.user_id == draft.owner_id,
+                LinkedinCredential.is_active.is_(True),
+            )
             cred_result = await self.session.execute(cred_stmt)
             credential = cred_result.scalars().first()
 
             if credential is None:
-                return self._build_error_response("No active LinkedIn credentials found. Complete OAuth first.")
+                return self._build_error_response(
+                    "No active LinkedIn connection for the draft owner. Connect LinkedIn in Studio first."
+                )
 
             # Check token expiry and refresh if needed
             if credential.token_expires_at and credential.token_expires_at < datetime.now(timezone.utc).replace(

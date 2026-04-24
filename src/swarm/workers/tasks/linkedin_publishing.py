@@ -14,18 +14,32 @@ async def linkedin_publishing(ctx, draft_id) -> None:
 
     async with db_session() as session:
         draft_statement = await session.execute(select(ContentDraft).where(ContentDraft.id == uuid.UUID(draft_id)))
-        credential_statement = await session.execute(
-            select(LinkedinCredential).where(LinkedinCredential.is_active.is_(True))
-        )
         content_draft = draft_statement.scalars().first()
-        credential = credential_statement.scalars().first()
 
         if not content_draft:
             logging.error(f"ContentDraft with ID {draft_id} not found")
             return None
 
+        # Credentials are per-user: publish using the draft owner's LinkedIn
+        # connection. Falls back to nothing if the owner never connected.
+        credential_statement = await session.execute(
+            select(LinkedinCredential).where(
+                LinkedinCredential.user_id == content_draft.owner_id,
+                LinkedinCredential.is_active.is_(True),
+            )
+        )
+        credential = credential_statement.scalars().first()
+
         if not credential:
-            logging.error(f"No active LinkedIn credentials found for publishing draft {draft_id}")
+            logging.error(
+                "No active LinkedIn credentials for draft owner %s (draft %s)",
+                content_draft.owner_id,
+                draft_id,
+            )
+            await session.execute(
+                update(ContentDraft).where(ContentDraft.id == content_draft.id).values(status=ContentStatus.FAILED)
+            )
+            await session.commit()
             return None
 
         if credential.token_expires_at and credential.token_expires_at < datetime.now(timezone.utc).replace(

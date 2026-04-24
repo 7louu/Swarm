@@ -412,7 +412,7 @@ class TestPublishDraftTool:
         response = await tool._arun(draft_id=str(draft_id))
 
         assert response.success is False
-        assert "No active LinkedIn credentials" in response.error
+        assert "No active LinkedIn connection" in response.error
 
     async def test_publish_draft_no_linkedin_client(self, mock_session, draft_id):
         tool = PublishDraftTool(session=mock_session, user_id=TEST_USER_ID, linkedin_client=None)

@@ -1,7 +1,17 @@
+"use client";
+
 import Link from "next/link";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+
+import { IntegrationCard } from "@/features/integrations/components/integration-card";
+import { useIntegrationsQuery } from "@/features/integrations/queries";
+
+const ONBOARDING_RETURN = "/integrations?onboarding=1";
 
 export default function OnboardingIntegrationsPage() {
+  const { data, isLoading, isError } = useIntegrationsQuery();
+
   return (
     <div className="space-y-6">
       <div className="space-y-2 text-center">
@@ -13,18 +23,25 @@ export default function OnboardingIntegrationsPage() {
         </p>
       </div>
 
-      <div className="rounded-md border border-border p-4">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <div className="font-medium">LinkedIn</div>
-            <div className="text-sm text-muted-foreground">
-              Let the marketing agent publish drafts to your LinkedIn.
-            </div>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {isLoading ? (
+          Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-28 rounded-xl" />
+          ))
+        ) : isError || !data ? (
+          <div className="md:col-span-2 rounded-lg border border-destructive/50 bg-destructive/5 p-4 text-sm text-destructive">
+            Could not load integrations.
           </div>
-          <Button type="button" variant="outline" disabled>
-            Coming soon
-          </Button>
-        </div>
+        ) : (
+          data.integrations.map((integration) => (
+            <IntegrationCard
+              key={integration.id}
+              integration={integration}
+              returnTo={ONBOARDING_RETURN}
+              compact
+            />
+          ))
+        )}
       </div>
 
       <div className="flex justify-between">
