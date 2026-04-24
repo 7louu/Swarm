@@ -1,27 +1,28 @@
 "use client";
 
 import { WorkspaceFilterBar } from "@/features/workspace/components/filter-bar";
+import { WorkspaceHeader } from "@/features/workspace/components/workspace-header";
 import {
   LeadsTable,
   leadFilterConfigs,
 } from "@/features/leads/components/leads-table";
+import { useDetailDrawer } from "@/features/workspace/hooks/use-detail-drawer";
 
 export default function LeadsPage() {
+  const { open } = useDetailDrawer();
   return (
     <div className="flex h-full flex-col">
-      <div className="border-b px-6 py-4">
-        <h1 className="text-xl font-semibold">Leads</h1>
-        <p className="text-sm text-muted-foreground">
-          Leads captured by your sales agent or imported manually.
-        </p>
-      </div>
-      <div className="px-6 py-4">
+      <WorkspaceHeader
+        title="Leads"
+        subtitle="Leads captured by your sales agent or imported manually."
+      />
+      <div className="px-5 py-4 md:px-8">
         <WorkspaceFilterBar
           searchPlaceholder="Search name, email, company or notes..."
           filters={leadFilterConfigs}
         />
       </div>
-      <LeadsTable />
+      <LeadsTable onRowClick={(l) => open(l.id)} />
     </div>
   );
 }

@@ -1,22 +1,17 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Target } from "lucide-react";
 
-import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  EntityList,
+  type EntityColumn,
+} from "@/features/workspace/components/entity-list";
+import { EmptyState } from "@/features/workspace/components/empty-state";
+import { PaginationBar } from "@/features/workspace/components/pagination-bar";
 import {
   StatusBadge,
   toneForLeadStatus,
 } from "@/features/workspace/components/status-badge";
-import { PaginationBar } from "@/features/workspace/components/pagination-bar";
 import { useWorkspaceFilters } from "@/features/workspace/hooks/use-workspace-filters";
 import {
   formatDate,
@@ -25,125 +20,137 @@ import {
 } from "@/features/workspace/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { useLeadsQuery } from "@/features/leads/queries";
+import type { Lead } from "@/types/workspace";
 
-const STATUSES = ["new", "contacted", "qualified", "converted", "lost"];
-const SOURCES = ["linkedin", "website", "referral", "event", "other"];
+const LEAD_STATUSES = ["new", "contacted", "qualified", "converted", "lost"];
+const LEAD_SOURCES = ["linkedin", "website", "referral", "event", "other"];
 
 export const leadFilterConfigs = [
   {
     key: "status" as const,
     label: "Status",
-    options: STATUSES.map((v) => ({ value: v, label: humanize(v) })),
+    options: LEAD_STATUSES.map((v) => ({ value: v, label: humanize(v) })),
   },
   {
     key: "source" as const,
     label: "Source",
-    options: SOURCES.map((v) => ({ value: v, label: humanize(v) })),
+    options: LEAD_SOURCES.map((v) => ({ value: v, label: humanize(v) })),
   },
 ];
 
-export function LeadsTable() {
-  const { filters, toQueryString } = useWorkspaceFilters();
+interface LeadsTableProps {
+  onRowClick?: (lead: Lead) => void;
+}
+
+export function LeadsTable({ onRowClick }: LeadsTableProps = {}) {
+  const { filters, toQueryString, setFilters } = useWorkspaceFilters();
   const qs = toQueryString();
   const { user } = useAuth();
   const isAdmin = isAdminRole(user?.role);
-  const router = useRouter();
 
-  const { data, isLoading, isError, error } = useLeadsQuery(qs);
+  const { data, isLoading, error } = useLeadsQuery(qs);
 
-  if (isLoading) {
-    return (
-      <div className="space-y-2 p-4">
-        {Array.from({ length: 6 }).map((_, idx) => (
-          <Skeleton key={idx} className="h-10 w-full" />
-        ))}
-      </div>
-    );
-  }
-  if (isError) {
-    return (
-      <div className="p-6 text-sm text-destructive">
-        Failed to load leads: {(error as Error)?.message ?? "Unknown error"}
-      </div>
-    );
-  }
+  const columns: EntityColumn<Lead>[] = [
+    {
+      key: "name",
+      header: "Name",
+      cell: (l) => <span className="font-medium text-foreground">{l.name}</span>,
+    },
+    {
+      key: "company",
+      header: "Company",
+      cell: (l) => (
+        <span className="text-muted-foreground">{l.company ?? "-"}</span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortKey: "status",
+      cell: (l) => (
+        <StatusBadge label={humanize(l.status)} tone={toneForLeadStatus(l.status)} />
+      ),
+    },
+    {
+      key: "source",
+      header: "Source",
+      cell: (l) => (
+        <span className="text-muted-foreground">{humanize(l.source)}</span>
+      ),
+    },
+    {
+      key: "owner",
+      header: "Owner",
+      adminOnly: true,
+      cell: (l) => (
+        <span className="text-muted-foreground">
+          {l.owner?.display_name ?? l.owner?.email ?? "-"}
+        </span>
+      ),
+    },
+    {
+      key: "updated_at",
+      header: "Updated",
+      sortKey: "updated_at",
+      cell: (l) => (
+        <span className="text-muted-foreground">{formatDate(l.updated_at)}</span>
+      ),
+    },
+  ];
 
-  const items = data?.items ?? [];
   return (
-    <div className="flex flex-col">
-      <div className="overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Company</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Source</TableHead>
-              {isAdmin ? <TableHead>Owner</TableHead> : null}
-              <TableHead>Updated</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={isAdmin ? 7 : 6}
-                  className="text-center text-muted-foreground"
-                >
-                  No leads yet.
-                </TableCell>
-              </TableRow>
-            ) : (
-              items.map((l) => (
-                <TableRow
-                  key={l.id}
-                  className="cursor-pointer"
-                  onClick={() => router.push(`/workspace/leads/${l.id}`)}
-                >
-                  <TableCell className="font-medium">
-                    <Link
-                      href={`/workspace/leads/${l.id}`}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {l.name}
-                    </Link>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {l.email ?? "-"}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {l.company ?? "-"}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge
-                      label={humanize(l.status)}
-                      tone={toneForLeadStatus(l.status)}
-                    />
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {humanize(l.source)}
-                  </TableCell>
-                  {isAdmin ? (
-                    <TableCell className="text-muted-foreground">
-                      {l.owner?.display_name ?? l.owner?.email ?? "-"}
-                    </TableCell>
-                  ) : null}
-                  <TableCell className="text-muted-foreground">
-                    {formatDate(l.updated_at)}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
-      <PaginationBar
-        page={filters.page}
-        pageSize={filters.page_size}
-        total={data?.total ?? 0}
-        hasMore={data?.has_more ?? false}
-      />
-    </div>
+    <EntityList<Lead>
+      columns={columns}
+      rows={data?.items}
+      getRowId={(l) => l.id}
+      getRowHref={(l) => `/workspace/leads/${l.id}`}
+      onRowClick={onRowClick}
+      loading={isLoading}
+      error={error}
+      isAdmin={isAdmin}
+      sort={{ sort: filters.sort, order: filters.order }}
+      onSortChange={(next) => setFilters(next)}
+      emptyState={
+        <EmptyState
+          icon={Target}
+          title="No leads yet"
+          description="Leads captured by the sales agent will show up here."
+        />
+      }
+      mobileCardRenderer={(l) => (
+        <div className="flex flex-col gap-2">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-foreground">{l.name}</div>
+              {l.company ? (
+                <div className="truncate text-xs text-muted-foreground">
+                  {l.company}
+                </div>
+              ) : null}
+            </div>
+            <span className="text-[10px] text-muted-foreground">
+              {formatDate(l.updated_at)}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge
+              label={humanize(l.status)}
+              tone={toneForLeadStatus(l.status)}
+            />
+            <span className="text-[11px] text-muted-foreground">
+              {humanize(l.source)}
+            </span>
+          </div>
+        </div>
+      )}
+      footer={
+        <PaginationBar
+          page={filters.page}
+          pageSize={filters.page_size}
+          total={data?.total ?? 0}
+          hasMore={data?.has_more ?? false}
+        />
+      }
+    />
   );
 }

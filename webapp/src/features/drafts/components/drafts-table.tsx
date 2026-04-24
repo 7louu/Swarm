@@ -1,22 +1,17 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { FileText } from "lucide-react";
 
-import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  EntityList,
+  type EntityColumn,
+} from "@/features/workspace/components/entity-list";
+import { EmptyState } from "@/features/workspace/components/empty-state";
+import { PaginationBar } from "@/features/workspace/components/pagination-bar";
 import {
   StatusBadge,
   toneForDraftStatus,
 } from "@/features/workspace/components/status-badge";
-import { PaginationBar } from "@/features/workspace/components/pagination-bar";
 import { useWorkspaceFilters } from "@/features/workspace/hooks/use-workspace-filters";
 import {
   formatDate,
@@ -25,8 +20,9 @@ import {
 } from "@/features/workspace/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { useDraftsQuery } from "@/features/drafts/queries";
+import type { ContentDraft } from "@/types/workspace";
 
-const STATUSES = [
+const DRAFT_STATUSES = [
   "pending",
   "draft",
   "approved",
@@ -35,118 +31,129 @@ const STATUSES = [
   "published",
   "failed",
 ];
+const PLATFORMS = ["linkedin", "twitter", "telegram"];
 
 export const draftFilterConfigs = [
   {
     key: "status" as const,
     label: "Status",
-    options: STATUSES.map((v) => ({ value: v, label: humanize(v) })),
+    options: DRAFT_STATUSES.map((v) => ({ value: v, label: humanize(v) })),
+  },
+  {
+    key: "source" as const,
+    label: "Platform",
+    options: PLATFORMS.map((v) => ({ value: v, label: humanize(v) })),
   },
 ];
 
 function truncate(text: string, max = 80) {
   if (text.length <= max) return text;
-  return text.slice(0, max - 1) + "...";
+  return `${text.slice(0, max).trimEnd()}…`;
 }
 
-export function DraftsTable() {
+interface DraftsTableProps {
+  onRowClick?: (draft: ContentDraft) => void;
+}
+
+export function DraftsTable({ onRowClick }: DraftsTableProps = {}) {
   const { filters, toQueryString } = useWorkspaceFilters();
   const qs = toQueryString();
   const { user } = useAuth();
   const isAdmin = isAdminRole(user?.role);
-  const router = useRouter();
 
-  const { data, isLoading, isError, error } = useDraftsQuery(qs);
+  const { data, isLoading, error } = useDraftsQuery(qs);
 
-  if (isLoading) {
-    return (
-      <div className="space-y-2 p-4">
-        {Array.from({ length: 6 }).map((_, idx) => (
-          <Skeleton key={idx} className="h-10 w-full" />
-        ))}
-      </div>
-    );
-  }
-  if (isError) {
-    return (
-      <div className="p-6 text-sm text-destructive">
-        Failed to load drafts: {(error as Error)?.message ?? "Unknown error"}
-      </div>
-    );
-  }
+  const columns: EntityColumn<ContentDraft>[] = [
+    {
+      key: "content",
+      header: "Content",
+      cell: (d) => (
+        <span className="text-sm text-foreground">{truncate(d.content)}</span>
+      ),
+      className: "max-w-md",
+    },
+    {
+      key: "platform",
+      header: "Platform",
+      cell: (d) => (
+        <span className="text-muted-foreground">{humanize(d.platform)}</span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      cell: (d) => (
+        <StatusBadge
+          label={humanize(d.status)}
+          tone={toneForDraftStatus(d.status)}
+        />
+      ),
+    },
+    {
+      key: "scheduled",
+      header: "Scheduled",
+      cell: (d) => (
+        <span className="text-muted-foreground">{formatDate(d.scheduled_at)}</span>
+      ),
+    },
+    {
+      key: "owner",
+      header: "Owner",
+      adminOnly: true,
+      cell: (d) => (
+        <span className="text-muted-foreground">
+          {d.owner?.display_name ?? d.owner?.email ?? "-"}
+        </span>
+      ),
+    },
+    {
+      key: "updated_at",
+      header: "Updated",
+      cell: (d) => (
+        <span className="text-muted-foreground">{formatDate(d.updated_at)}</span>
+      ),
+    },
+  ];
 
-  const items = data?.items ?? [];
   return (
-    <div className="flex flex-col">
-      <div className="overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Content</TableHead>
-              <TableHead>Platform</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Scheduled</TableHead>
-              {isAdmin ? <TableHead>Owner</TableHead> : null}
-              <TableHead>Updated</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={isAdmin ? 6 : 5}
-                  className="text-center text-muted-foreground"
-                >
-                  No drafts yet.
-                </TableCell>
-              </TableRow>
-            ) : (
-              items.map((d) => (
-                <TableRow
-                  key={d.id}
-                  className="cursor-pointer"
-                  onClick={() => router.push(`/workspace/drafts/${d.id}`)}
-                >
-                  <TableCell className="font-medium">
-                    <Link
-                      href={`/workspace/drafts/${d.id}`}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {truncate(d.content)}
-                    </Link>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {humanize(d.platform)}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge
-                      label={humanize(d.status)}
-                      tone={toneForDraftStatus(d.status)}
-                    />
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {formatDate(d.scheduled_at)}
-                  </TableCell>
-                  {isAdmin ? (
-                    <TableCell className="text-muted-foreground">
-                      {d.owner?.display_name ?? d.owner?.email ?? "-"}
-                    </TableCell>
-                  ) : null}
-                  <TableCell className="text-muted-foreground">
-                    {formatDate(d.updated_at)}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
-      <PaginationBar
-        page={filters.page}
-        pageSize={filters.page_size}
-        total={data?.total ?? 0}
-        hasMore={data?.has_more ?? false}
-      />
-    </div>
+    <EntityList<ContentDraft>
+      columns={columns}
+      rows={data?.items}
+      getRowId={(d) => d.id}
+      getRowHref={(d) => `/workspace/drafts/${d.id}`}
+      onRowClick={onRowClick}
+      loading={isLoading}
+      error={error}
+      isAdmin={isAdmin}
+      emptyState={
+        <EmptyState
+          icon={FileText}
+          title="No drafts yet"
+          description="Content drafts generated by the marketing agent will appear here."
+        />
+      }
+      mobileCardRenderer={(d) => (
+        <div className="flex flex-col gap-2">
+          <div className="text-sm text-foreground">{truncate(d.content, 120)}</div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge
+              label={humanize(d.status)}
+              tone={toneForDraftStatus(d.status)}
+            />
+            <span className="text-[11px] text-muted-foreground">
+              {humanize(d.platform)}
+            </span>
+          </div>
+        </div>
+      )}
+      footer={
+        <PaginationBar
+          page={filters.page}
+          pageSize={filters.page_size}
+          total={data?.total ?? 0}
+          hasMore={data?.has_more ?? false}
+        />
+      }
+    />
   );
 }
