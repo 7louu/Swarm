@@ -18,6 +18,8 @@ export interface WorkspaceFiltersState {
   priority?: string;
   source?: string;
   assigned_to?: string;
+  role?: string;
+  is_active?: string;
   sort?: string;
   order?: "asc" | "desc";
   page: number;
@@ -63,6 +65,8 @@ export function useWorkspaceFilters(
       priority: get("priority") || undefined,
       source: get("source") || undefined,
       assigned_to: get("assigned_to") || undefined,
+      role: get("role") || undefined,
+      is_active: get("is_active") || undefined,
       sort: get("sort") || defaultSort,
       order: order === "asc" || order === "desc" ? order : defaultOrder,
       page: Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1,

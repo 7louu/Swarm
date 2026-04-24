@@ -10,6 +10,7 @@ from sqlalchemy import text
 
 from swarm.agents.graph import build_agent_graph
 from swarm.agents.tool_registry import ToolRegistry
+from swarm.api.routes import admin as admin_routes
 from swarm.api.routes import (
     agents,
     auth,
@@ -208,3 +209,4 @@ app.include_router(tickets.router, prefix="/api", tags=["Tickets"])
 app.include_router(leads.router, prefix="/api", tags=["Leads"])
 app.include_router(projects.router, prefix="/api", tags=["Projects"])
 app.include_router(tasks.router, prefix="/api", tags=["Tasks"])
+app.include_router(admin_routes.router, prefix="/api", tags=["Admin Users"])
