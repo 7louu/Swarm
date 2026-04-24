@@ -1,0 +1,114 @@
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from swarm.api.auth.dependencies import get_current_user
+from swarm.api.models.integrations import (
+    IntegrationConnection,
+    IntegrationListResponse,
+    IntegrationResponse,
+)
+from swarm.database.models.linkedin_credential import LinkedinCredential
+from swarm.database.models.user import User
+from swarm.database.session import get_session
+from swarm.integrations.registry import (
+    IntegrationProvider,
+    IntegrationStatus,
+    get_provider,
+    get_providers,
+)
+
+router = APIRouter()
+
+
+def _empty_connection() -> IntegrationConnection:
+    return IntegrationConnection(connected=False)
+
+
+def _provider_to_response(provider: IntegrationProvider, connection: IntegrationConnection) -> IntegrationResponse:
+    return IntegrationResponse(
+        id=provider.id,
+        name=provider.name,
+        category=provider.category,
+        status=provider.status,
+        auth_type=provider.auth_type,
+        description=provider.description,
+        logo_slug=provider.logo_slug,
+        scopes=list(provider.scopes),
+        docs_url=provider.docs_url,
+        connection=connection,
+    )
+
+
+async def _linkedin_connection(session: AsyncSession, user_id) -> IntegrationConnection:
+    result = await session.execute(
+        select(LinkedinCredential).where(
+            LinkedinCredential.user_id == user_id,
+            LinkedinCredential.is_active.is_(True),
+        )
+    )
+    credential = result.scalars().first()
+    if not credential:
+        return _empty_connection()
+    return IntegrationConnection(
+        connected=True,
+        account_name=credential.linkedin_username,
+        connected_at=credential.created_at,
+    )
+
+
+@router.get("/integrations", response_model=IntegrationListResponse)
+async def list_integrations(
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> IntegrationListResponse:
+    """Return all providers with the current user's connection status."""
+    linkedin_conn = await _linkedin_connection(session, current_user.id)
+    responses: list[IntegrationResponse] = []
+    for provider in get_providers():
+        if provider.id == "linkedin":
+            connection = linkedin_conn
+        else:
+            connection = _empty_connection()
+        responses.append(_provider_to_response(provider, connection))
+    return IntegrationListResponse(integrations=responses)
+
+
+@router.get("/integrations/{provider_id}", response_model=IntegrationResponse)
+async def get_integration(
+    provider_id: str,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> IntegrationResponse:
+    provider = get_provider(provider_id)
+    if provider is None:
+        raise HTTPException(status_code=404, detail="Unknown integration provider")
+    if provider.id == "linkedin":
+        connection = await _linkedin_connection(session, current_user.id)
+    else:
+        connection = _empty_connection()
+    return _provider_to_response(provider, connection)
+
+
+@router.delete("/integrations/linkedin", status_code=204)
+async def disconnect_linkedin(
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    provider = get_provider("linkedin")
+    if provider is None or provider.status != IntegrationStatus.LIVE:
+        raise HTTPException(status_code=404, detail="Integration not available")
+
+    await session.execute(
+        update(LinkedinCredential)
+        .where(
+            LinkedinCredential.user_id == current_user.id,
+            LinkedinCredential.is_active.is_(True),
+        )
+        .values(is_active=False)
+    )
+    await session.commit()
+    logging.info("User %s disconnected LinkedIn", current_user.id)
+    return None

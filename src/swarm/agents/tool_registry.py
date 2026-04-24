@@ -66,3 +66,37 @@ class ToolRegistry:
             CreateScheduleTool(session=session, user_id=user_id),
             KnowledgeSearchTool(qdrant_service=self.qdrant_service),
         ]
+
+    @staticmethod
+    def _describe(tool_classes: list[type]) -> list[dict[str, str]]:
+        described = []
+        for cls in tool_classes:
+            fields = getattr(cls, "model_fields", {})
+            name = fields["name"].default if "name" in fields else cls.__name__
+            description = fields["description"].default if "description" in fields else ""
+            described.append({"name": name, "description": description})
+        return described
+
+    def describe_tech_support_tools(self) -> list[dict[str, str]]:
+        return self._describe(
+            [CreateTicketTool, UpdateTicketTool, ListTicketsTool, EscalateTicketTool, KnowledgeSearchTool]
+        )
+
+    def describe_sales_tools(self) -> list[dict[str, str]]:
+        return self._describe([CreateLeadTool, UpdateLeadTool, QualifyLeadTool, KnowledgeSearchTool])
+
+    def describe_pm_tools(self) -> list[dict[str, str]]:
+        return self._describe([CreateProjectTool, CreateTaskTool, UpdateTaskTool, ListTasksTool, KnowledgeSearchTool])
+
+    def describe_marketing_tools(self) -> list[dict[str, str]]:
+        return self._describe(
+            [
+                CreateDraftTool,
+                ListDraftsTool,
+                ApproveDraftTool,
+                PublishDraftTool,
+                ListSchedulesTool,
+                CreateScheduleTool,
+                KnowledgeSearchTool,
+            ]
+        )

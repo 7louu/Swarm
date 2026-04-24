@@ -11,6 +11,7 @@ from sqlalchemy import text
 from swarm.agents.graph import build_agent_graph
 from swarm.agents.tool_registry import ToolRegistry
 from swarm.api.routes import (
+    agents,
     auth,
     chat,
     chatwoot_webhook,
@@ -18,6 +19,7 @@ from swarm.api.routes import (
     drafts,
     events,
     feature_flags,
+    integrations,
     leads,
     linkedin,
     projects,
@@ -200,6 +202,8 @@ app.include_router(drafts.router, prefix="/api", tags=["Drafts"])
 app.include_router(publish.router, prefix="/api", tags=["Publish"])
 app.include_router(linkedin.router, prefix="/api", tags=["LinkedIn"])
 app.include_router(telegram.router, prefix="/api", tags=["Telegram"])
+app.include_router(integrations.router, prefix="/api", tags=["Integrations"])
+app.include_router(agents.router, prefix="/api", tags=["Agents"])
 app.include_router(tickets.router, prefix="/api", tags=["Tickets"])
 app.include_router(leads.router, prefix="/api", tags=["Leads"])
 app.include_router(projects.router, prefix="/api", tags=["Projects"])

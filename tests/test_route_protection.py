@@ -519,7 +519,7 @@ class TestLinkedInAuth:
         app.dependency_overrides[get_session] = lambda: session
         return app
 
-    # -- GET /api/linkedin/auth (require_admin) --
+    # -- GET /api/linkedin/auth (now: any authenticated user) --
 
     @pytest.mark.asyncio
     async def test_linkedin_auth_no_token(self):
@@ -528,20 +528,9 @@ class TestLinkedInAuth:
             r = await ac.get("/api/linkedin/auth")
         assert r.status_code == 401
 
+    @pytest.mark.parametrize("role", [UserRole.USER, UserRole.ADMIN, UserRole.SUPER_ADMIN])
     @pytest.mark.asyncio
-    async def test_linkedin_auth_user_forbidden(self):
-        user = _make_user(role=UserRole.USER)
-        app = self._app(user)
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-            r = await ac.get(
-                "/api/linkedin/auth",
-                headers=_auth_header(_make_token(user)),
-            )
-        assert r.status_code == 403
-
-    @pytest.mark.parametrize("role", [UserRole.ADMIN, UserRole.SUPER_ADMIN])
-    @pytest.mark.asyncio
-    async def test_linkedin_auth_admin_allowed(self, role):
+    async def test_linkedin_auth_any_authenticated_user_allowed(self, role):
         user = _make_user(role=role)
         app = self._app(user)
         mock_redis = AsyncMock()
@@ -555,6 +544,8 @@ class TestLinkedInAuth:
                 headers=_auth_header(_make_token(user)),
             )
         assert r.status_code == 200
+        body = r.json()
+        assert body["auth_url"].startswith("https://linkedin.com/oauth")
 
     # -- GET /api/linkedin/callback (no auth -- OAuth redirect) --
 
@@ -563,7 +554,10 @@ class TestLinkedInAuth:
         """LinkedIn callback must stay public -- LinkedIn redirects to it."""
         app = self._app(None)
         mock_redis = AsyncMock()
-        mock_redis.get_auth_state.return_value = "1"
+        # State payload is now JSON: {user_id, return_to}
+        mock_redis.get_auth_state.return_value = (
+            '{"user_id": "00000000-0000-0000-0000-000000000001", "return_to": "/studio/integrations"}'
+        )
         app.state.redis_store = mock_redis
         mock_client = AsyncMock()
         mock_client.exchange_code_for_token.return_value = {
@@ -575,7 +569,7 @@ class TestLinkedInAuth:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
             with patch("swarm.api.routes.linkedin.jwt.decode") as mock_decode:
                 mock_decode.return_value = {"sub": "uid", "name": "Test"}
-                r = await ac.get("/api/linkedin/callback?code=abc&state=xyz")
+                r = await ac.get("/api/linkedin/callback?code=abc&state=xyz&format=json")
         # Should not be 401/403 -- auth is not required
         assert r.status_code != 401
         assert r.status_code != 403
