@@ -88,3 +88,66 @@ async def test_profiles_returns_four_user_facing_agents():
         assert all("name" in t and "description" in t for t in agent["tools"])
         assert len(agent["capabilities"]) > 0
         assert len(agent["sample_prompts"]) > 0
+        # Without a feature_flag_service on app.state, agents default to enabled.
+        assert agent["enabled"] is True
+
+
+@pytest.mark.asyncio
+async def test_profiles_reflect_feature_flag_state():
+    from swarm.api.routes.agents import router
+    from swarm.database.session import get_session
+
+    user = _make_user()
+    token = create_access_token(str(user.id), user.role.value)
+
+    app = FastAPI()
+    app.include_router(router, prefix="/api")
+    app.state.tool_registry = ToolRegistry(session_factory=MagicMock())
+
+    flag_service = MagicMock()
+    flag_service.get_all = AsyncMock(
+        return_value={
+            "agent_tech_support": True,
+            "agent_sales": False,
+            "agent_project_manager": True,
+            "agent_marketing": False,
+        }
+    )
+    app.state.feature_flag_service = flag_service
+    app.dependency_overrides[get_session] = lambda: _mock_auth_session(user)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        r = await ac.get("/api/agents/profiles", headers=_auth_header(token))
+
+    assert r.status_code == 200
+    by_name = {a["name"]: a["enabled"] for a in r.json()["agents"]}
+    assert by_name == {
+        "tech_support": True,
+        "sales": False,
+        "project_manager": True,
+        "marketing": False,
+    }
+
+
+@pytest.mark.asyncio
+async def test_profiles_default_enabled_when_flag_service_fails():
+    from swarm.api.routes.agents import router
+    from swarm.database.session import get_session
+
+    user = _make_user()
+    token = create_access_token(str(user.id), user.role.value)
+
+    app = FastAPI()
+    app.include_router(router, prefix="/api")
+    app.state.tool_registry = ToolRegistry(session_factory=MagicMock())
+
+    flag_service = MagicMock()
+    flag_service.get_all = AsyncMock(side_effect=RuntimeError("db down"))
+    app.state.feature_flag_service = flag_service
+    app.dependency_overrides[get_session] = lambda: _mock_auth_session(user)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        r = await ac.get("/api/agents/profiles", headers=_auth_header(token))
+
+    assert r.status_code == 200
+    assert all(a["enabled"] is True for a in r.json()["agents"])

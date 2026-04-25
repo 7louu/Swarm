@@ -15,6 +15,7 @@ export interface AgentProfile {
   example_tasks: string[];
   sample_prompts: string[];
   tools: AgentTool[];
+  enabled: boolean;
 }
 
 export interface AgentProfileListResponse {

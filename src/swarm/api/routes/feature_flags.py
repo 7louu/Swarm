@@ -17,6 +17,7 @@ from swarm.api.models.feature_flag import (
     FeatureFlagResponse,
     FeatureFlagUpdateRequest,
 )
+from swarm.api.services.audit import record_audit
 from swarm.api.services.feature_flags import AGENT_FLAG_KEYS, FeatureFlagService
 from swarm.database.models.feature_flag import FeatureFlag
 from swarm.database.models.user import User
@@ -60,8 +61,23 @@ async def update_feature_flag(
     if flag is None:
         raise HTTPException(status_code=404, detail="Feature flag not found")
 
+    previous_enabled = flag.enabled
     flag.enabled = body.enabled
     session.add(flag)
+
+    if previous_enabled != body.enabled:
+        await record_audit(
+            session,
+            actor=current_user,
+            action="flag.toggle",
+            entity_type="feature_flag",
+            metadata={
+                "key": flag_key,
+                "from": previous_enabled,
+                "to": body.enabled,
+            },
+        )
+
     await session.commit()
     await session.refresh(flag)
 

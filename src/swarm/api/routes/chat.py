@@ -124,6 +124,7 @@ async def get_history(
             content=msg.get("content", ""),
             timestamp=msg.get("timestamp"),
             agent_name=msg.get("name"),
+            disabled_agent=(msg.get("additional_kwargs") or {}).get("disabled_agent"),
         )
         for msg in raw_messages
     ]
@@ -160,6 +161,7 @@ async def send_message(
         timestamp=datetime.now(timezone.utc),
         transfer_occurred=result["transfer_occurred"],
         session_title=session_title,
+        disabled_agent=result.get("disabled_agent"),
     )
 
 

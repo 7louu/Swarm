@@ -106,7 +106,6 @@ class ConversationService:
             "ConversationService: started processing message",
             extra={"session_id": session_id, "message_length": len(message)},
         )
-
         messages_dicts = await self.redis_store.get_messages(session_id)
         history_count = len(messages_dicts)
         messages: list[BaseMessage] = [self._dict_to_base_message(msg_dict) for msg_dict in messages_dicts]
@@ -151,14 +150,18 @@ class ConversationService:
         await self.redis_store.set_current_agent(session_id, final_agent)
 
         content = ""
+        disabled_agent: Optional[str] = None
         if final_messages:
             last_msg = final_messages[-1]
             if isinstance(last_msg, AIMessage):
                 content = last_msg.content
+                extras = getattr(last_msg, "additional_kwargs", None) or {}
+                disabled_agent = extras.get("disabled_agent")
 
         transfer_count = result.get("transfer_count", 0)
 
         elapsed = time.time() - start_time
+        latency_ms = int(elapsed * 1000)
         logging.info(
             "ConversationService: message processed successfully",
             extra={
@@ -169,13 +172,65 @@ class ConversationService:
             },
         )
 
+        await self._write_message_logs(
+            session_id=session_id,
+            user_id=user_id,
+            agent=final_agent,
+            user_message_length=len(message),
+            assistant_message_length=len(content) if isinstance(content, str) else 0,
+            latency_ms=latency_ms,
+        )
+
         return {
             "agent_name": final_agent,
             "content": content,
             "classification": result.get("classification", ""),
             "session_id": session_id,
             "transfer_occurred": transfer_count > 0,
+            "disabled_agent": disabled_agent,
         }
+
+    async def _write_message_logs(
+        self,
+        *,
+        session_id: str,
+        user_id: Optional[UUID],
+        agent: str,
+        user_message_length: int,
+        assistant_message_length: int,
+        latency_ms: int,
+    ) -> None:
+        try:
+            from swarm.database.models.message_log import MessageLog
+
+            async with self.tool_registry.session_factory() as db_session:
+                db_session.add(
+                    MessageLog(
+                        session_id=session_id,
+                        user_id=user_id,
+                        agent=agent,
+                        role="user",
+                        content_length=user_message_length,
+                        latency_ms=None,
+                    )
+                )
+                db_session.add(
+                    MessageLog(
+                        session_id=session_id,
+                        user_id=user_id,
+                        agent=agent,
+                        role="assistant",
+                        content_length=assistant_message_length,
+                        latency_ms=latency_ms,
+                    )
+                )
+                await db_session.commit()
+        except Exception as exc:
+            logging.warning(
+                "ConversationService: message_log write failed: %s",
+                exc,
+                extra={"session_id": session_id},
+            )
 
     async def handle_web_message(self, session_id: str, message: str, user_id: Optional[UUID] = None) -> dict:
         return await self._process_message(session_id, message, user_id=user_id)

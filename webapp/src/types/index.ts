@@ -72,6 +72,7 @@ export interface ChatMessageResponse {
   timestamp: string;
   transfer_occurred: boolean;
   session_title?: string | null;
+  disabled_agent?: string | null;
 }
 
 export interface ChatSession {
@@ -89,6 +90,7 @@ export interface ChatHistoryMessage {
   content: string;
   timestamp: string | null;
   agent_name: string | null;
+  disabled_agent?: string | null;
 }
 
 export interface ChatHistoryResponse {

@@ -1,4 +1,5 @@
 import type { AgentName, ChatHistoryMessage, MessageType } from "@/types";
+import { normalizeAgentName } from "./lib/message-utils";
 
 /**
  * View-layer message type.
@@ -12,6 +13,10 @@ export interface ChatViewMessage {
   timestamp: string | null;
   agent_name: AgentName | null;
   status: "sent" | "sending" | "failed";
+  // Set when the router intercepted a request to a feature-flag-disabled
+  // agent. The canonical agent name (e.g. "tech_support") drives a special
+  // "unavailable" bubble treatment in AssistantMessage.
+  disabled_agent?: AgentName | null;
 }
 
 /**
@@ -40,5 +45,8 @@ export function toViewMessage(
     timestamp: msg.timestamp,
     agent_name: (msg.agent_name as AgentName | null) ?? null,
     status: "sent",
+    disabled_agent: msg.disabled_agent
+      ? normalizeAgentName(msg.disabled_agent)
+      : null,
   };
 }

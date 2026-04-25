@@ -1,6 +1,8 @@
 import logging
 import re
+import time
 from typing import Optional
+from uuid import UUID
 
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
@@ -49,6 +51,41 @@ def detect_transfer(content: str) -> bool:
 def strip_transfer_signal(content: str) -> str:
     cleaned = TRANSFER_PATTERN.sub("", content)
     return cleaned.strip()
+
+
+async def _log_tool_call(
+    session,
+    *,
+    session_id: str,
+    user_id: Optional[UUID],
+    agent: str,
+    tool_name: str,
+    latency_ms: int,
+    success: bool,
+    error_message: Optional[str],
+) -> None:
+    """Best-effort tool_call_log write on the active agent-node session.
+
+    Uses the same session that executes the tool so the audit entry is
+    part of the same commit boundary; swallow errors so observability
+    cannot break the agent loop.
+    """
+    try:
+        from swarm.database.models.tool_call_log import ToolCallLog
+
+        session.add(
+            ToolCallLog(
+                session_id=session_id,
+                user_id=user_id,
+                agent=agent,
+                tool_name=tool_name,
+                latency_ms=latency_ms,
+                success=success,
+                error_message=error_message,
+            )
+        )
+    except Exception as exc:
+        logging.warning("tool_call_log write failed: %s", exc)
 
 
 def _convert_tools_to_openai_format(tools: list) -> list[dict]:
@@ -159,13 +196,34 @@ async def execute_agent_node(
                             tool_call_id=tool_call_id,
                             name=tool_name,
                         )
+                        await _log_tool_call(
+                            session,
+                            session_id=session_id,
+                            user_id=user_id,
+                            agent=agent_name,
+                            tool_name=tool_name,
+                            latency_ms=0,
+                            success=False,
+                            error_message="ToolNotFound",
+                        )
                     else:
+                        tool_start = time.perf_counter()
                         try:
                             result = await tool_instance._arun(**tool_args)
                             tool_result = ToolMessage(
                                 content=str(result),
                                 tool_call_id=tool_call_id,
                                 name=tool_name,
+                            )
+                            await _log_tool_call(
+                                session,
+                                session_id=session_id,
+                                user_id=user_id,
+                                agent=agent_name,
+                                tool_name=tool_name,
+                                latency_ms=int((time.perf_counter() - tool_start) * 1000),
+                                success=True,
+                                error_message=None,
                             )
                         except Exception as tool_err:
                             logging.warning(
@@ -180,6 +238,16 @@ async def execute_agent_node(
                                 content=f"Error executing tool: {type(tool_err).__name__}",
                                 tool_call_id=tool_call_id,
                                 name=tool_name,
+                            )
+                            await _log_tool_call(
+                                session,
+                                session_id=session_id,
+                                user_id=user_id,
+                                agent=agent_name,
+                                tool_name=tool_name,
+                                latency_ms=int((time.perf_counter() - tool_start) * 1000),
+                                success=False,
+                                error_message=type(tool_err).__name__,
                             )
 
                     messages.append(tool_result)

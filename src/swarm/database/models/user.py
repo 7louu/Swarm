@@ -45,6 +45,8 @@ class User(SQLModel, table=True):
     auth_provider: AuthProvider = Field(default=AuthProvider.LOCAL)
     google_linked: bool = Field(default=False)
     email_verified: bool = Field(default=False)
+    last_seen_at: Optional[datetime] = Field(default=None)
+    deleted_at: Optional[datetime] = Field(default=None, index=True)
 
     created_at: datetime = Field(sa_column_kwargs={"server_default": text("NOW()")})
     updated_at: datetime = Field(

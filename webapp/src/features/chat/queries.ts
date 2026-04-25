@@ -155,6 +155,7 @@ export function useSendMessageMutation() {
               content: response.content,
               timestamp: response.timestamp,
               agent_name: response.agent_name,
+              disabled_agent: response.disabled_agent ?? null,
             },
           ],
         })

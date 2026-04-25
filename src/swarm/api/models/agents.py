@@ -16,6 +16,7 @@ class AgentProfileResponse(BaseModel):
     example_tasks: list[str]
     sample_prompts: list[str]
     tools: list[AgentToolDescription]
+    enabled: bool = True
 
 
 class AgentProfileListResponse(BaseModel):

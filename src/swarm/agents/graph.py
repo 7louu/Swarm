@@ -14,6 +14,9 @@ from swarm.agents.state import AgentState
 from swarm.agents.tech_support_agent import tech_support_agent_node
 
 MAX_TRANSFERS = 3
+_CLASSIFICATION_TO_AGENT_NAME: dict[str, str] = {
+    "project_management": "project_manager",
+}
 
 DISABLED_AGENT_MESSAGES: dict[str, str] = {
     "tech_support": (
@@ -40,8 +43,14 @@ async def unknown_handler_node(state: AgentState, config: RunnableConfig) -> dic
             disabled_agent,
             "That agent is currently unavailable. Please try again later.",
         )
+        true_agent_name = _CLASSIFICATION_TO_AGENT_NAME.get(disabled_agent, disabled_agent)
         return {
-            "messages": [AIMessage(content=message)],
+            "messages": [
+                AIMessage(
+                    content=message,
+                    additional_kwargs={"disabled_agent": true_agent_name},
+                )
+            ],
             "current_agent": "unknown_handler",
             "disabled_agent": None,
         }

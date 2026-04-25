@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
@@ -184,7 +185,21 @@ async def register(
 
 
 @router.get("/auth/me", response_model=UserResponse)
-async def get_me(current_user: User = Depends(get_current_user)) -> UserResponse:
+async def get_me(
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> UserResponse:
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    last_seen = current_user.last_seen_at
+    if last_seen is None or (now - last_seen) > timedelta(seconds=60):
+        try:
+            current_user.last_seen_at = now
+            session.add(current_user)
+            await session.commit()
+            await session.refresh(current_user)
+        except Exception:
+            logging.warning("last_seen_at update failed for user %s", current_user.id)
+            await session.rollback()
     return UserResponse.model_validate(current_user)
 
 

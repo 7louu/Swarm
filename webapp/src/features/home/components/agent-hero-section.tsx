@@ -4,6 +4,7 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { Sparkles } from "lucide-react";
 import { AGENT_META } from "@/features/chat/lib/agent-meta";
+import { useAgentAvailability } from "@/features/studio/agents/use-agent-availability";
 import type { AgentName } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -18,12 +19,18 @@ interface AgentHeroSectionProps {
 // you" pill, and a primary CTA linking straight into chat with the agent.
 export function AgentHeroSection({ agents }: AgentHeroSectionProps) {
   const reducedMotion = useReducedMotion();
-  if (agents.length === 0) return null;
+  const { isDisabled } = useAgentAvailability();
+
+  // Hide disabled agents from the "For you" hero entirely — we don't want to
+  // recommend something the user can't actually use right now. The full grid
+  // below still surfaces their disabled state.
+  const visible = agents.filter((a) => !isDisabled(a));
+  if (visible.length === 0) return null;
 
   const gridCols =
-    agents.length === 1
+    visible.length === 1
       ? "grid-cols-1"
-      : agents.length === 2
+      : visible.length === 2
       ? "grid-cols-1 md:grid-cols-2"
       : "grid-cols-1 md:grid-cols-3";
 
@@ -39,7 +46,7 @@ export function AgentHeroSection({ agents }: AgentHeroSectionProps) {
         </h2>
       </div>
       <div className={cn("grid gap-4", gridCols)}>
-        {agents.map((agentName, idx) => {
+        {visible.map((agentName, idx) => {
           const meta = AGENT_META[agentName];
           return (
             <motion.div
