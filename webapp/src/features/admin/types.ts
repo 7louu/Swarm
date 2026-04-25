@@ -12,6 +12,7 @@ export interface AdminUser {
   avatar_style: string;
   last_seen_at: string | null;
   created_at: string;
+  deleted_at: string | null;
 }
 
 export interface AdminUsersListResponse {
@@ -101,4 +102,8 @@ export interface AuditLogListResponse {
   page: number;
   page_size: number;
   has_more: boolean;
+}
+
+export interface AuditActionsResponse {
+  actions: string[];
 }

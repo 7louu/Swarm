@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { AGENT_META } from "@/features/chat/lib/agent-meta";
+import { AgentDisabledBadge } from "@/features/studio/agents/components/agent-disabled-badge";
+import { useAgentAvailability } from "@/features/studio/agents/use-agent-availability";
 import type { AgentName, PrimaryUseCase } from "@/types";
 import { cn } from "@/lib/utils";
 import { HUB_AGENTS } from "../lib/selected-agents";
@@ -53,12 +55,15 @@ export function AgentQuickStartGrid({
     mounted && selectedAgents ? selectedAgents : new Set<AgentName>();
   const ordered = orderAgents(primaryUseCase, effectiveSelected);
   const reducedMotion = useReducedMotion();
+  const { isDisabled } = useAgentAvailability();
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {ordered.map((agentName, idx) => {
         const meta = AGENT_META[agentName];
         const isSelected = effectiveSelected.has(agentName);
+        const disabled = isDisabled(agentName);
+        const showSelectedTreatment = isSelected && !disabled;
         return (
           <motion.div
             key={agentName}
@@ -67,17 +72,54 @@ export function AgentQuickStartGrid({
             transition={{ delay: idx * 0.05, duration: 0.25 }}
             className="relative"
           >
+            {disabled ? (
+              <div
+                aria-disabled="true"
+                title={`${meta.firstName} is currently unavailable`}
+                className={cn(
+                  "group relative flex h-full cursor-not-allowed flex-col overflow-hidden rounded-xl border border-dashed bg-muted/30 p-5",
+                )}
+              >
+                <span className="absolute right-3 top-3">
+                  <AgentDisabledBadge size="sm" />
+                </span>
+                <div className="flex items-center gap-3 opacity-60">
+                  <span
+                    className={cn(
+                      "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white grayscale",
+                      meta.tokenClass.bg,
+                    )}
+                    style={{ backgroundColor: meta.accentHex }}
+                    aria-hidden="true"
+                  >
+                    {meta.initial}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold leading-tight">
+                      {meta.firstName}
+                    </p>
+                    <p className="truncate text-xs leading-tight text-muted-foreground">
+                      {meta.role}
+                    </p>
+                  </div>
+                </div>
+                <p className="mt-4 text-xs text-muted-foreground">
+                  Paused by an administrator. Conversations are temporarily
+                  unavailable.
+                </p>
+              </div>
+            ) : (
             <Link
               href={`/chat?agent=${agentName}`}
               className={cn(
                 "group relative flex h-full flex-col overflow-hidden rounded-xl border bg-card p-5 transition-all",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                isSelected
+                showSelectedTreatment
                   ? "shadow-md hover:shadow-lg"
                   : "border-border hover:border-primary/40 hover:shadow-md"
               )}
               style={
-                isSelected
+                showSelectedTreatment
                   ? {
                       borderColor: meta.accentHex,
                       boxShadow: `0 0 0 1px ${meta.accentHex}33`,
@@ -85,7 +127,7 @@ export function AgentQuickStartGrid({
                   : undefined
               }
             >
-              {isSelected ? (
+              {showSelectedTreatment ? (
                 <>
                   {/* Radial spotlight pulse behind card content. */}
                   <motion.div
@@ -148,6 +190,7 @@ export function AgentQuickStartGrid({
                 Start a chat &rarr;
               </span>
             </Link>
+            )}
           </motion.div>
         );
       })}

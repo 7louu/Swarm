@@ -14,6 +14,7 @@ import type {
   AnalyticsOverview,
   AnalyticsWindow,
   ArtifactsAnalyticsResponse,
+  AuditActionsResponse,
   AuditLogListResponse,
   MessagesSeriesResponse,
   ToolsAnalyticsResponse,
@@ -37,6 +38,7 @@ export function useUpdateAdminUserMutation(id: string) {
     mutationFn: (body) => adminUsersApi.update(id, body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: adminUsersKeys.all });
+      qc.invalidateQueries({ queryKey: adminAuditKeys.all });
     },
   });
 }
@@ -53,6 +55,17 @@ export function useSoftDeleteAdminUserMutation(id: string) {
     mutationFn: () => adminUsersApi.softDelete(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: adminUsersKeys.all });
+    },
+  });
+}
+
+export function useRestoreAdminUserMutation(id: string) {
+  const qc = useQueryClient();
+  return useMutation<AdminUser, Error, void>({
+    mutationFn: () => adminUsersApi.restore(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: adminUsersKeys.all });
+      qc.invalidateQueries({ queryKey: adminAuditKeys.all });
     },
   });
 }
@@ -104,5 +117,13 @@ export function useAuditLogQuery(qs: string) {
   return useQuery<AuditLogListResponse>({
     queryKey: adminAuditKeys.list(qs),
     queryFn: () => adminAuditApi.list(qs),
+  });
+}
+
+export function useAuditActionsQuery() {
+  return useQuery<AuditActionsResponse>({
+    queryKey: [...adminAuditKeys.all, "actions"] as const,
+    queryFn: () => adminAuditApi.actions(),
+    staleTime: 60_000,
   });
 }

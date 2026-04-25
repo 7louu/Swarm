@@ -77,10 +77,18 @@ export function UsersTable() {
       key: "status",
       header: "Status",
       cell: (u) => (
-        <UserStatusPill
-          isActive={u.is_active}
-          emailVerified={u.email_verified}
-        />
+        <div className="flex flex-col gap-0.5">
+          <UserStatusPill
+            isActive={u.is_active}
+            emailVerified={u.email_verified}
+            deletedAt={u.deleted_at}
+          />
+          {u.deleted_at ? (
+            <span className="text-[10px] text-muted-foreground">
+              Deleted {formatDate(u.deleted_at)}
+            </span>
+          ) : null}
+        </div>
       ),
     },
     {
@@ -158,6 +166,7 @@ export function UsersTable() {
             <UserStatusPill
               isActive={u.is_active}
               emailVerified={u.email_verified}
+              deletedAt={u.deleted_at}
             />
           </div>
         </div>

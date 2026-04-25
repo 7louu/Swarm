@@ -20,6 +20,7 @@ export interface WorkspaceFiltersState {
   assigned_to?: string;
   role?: string;
   is_active?: string;
+  deleted_only?: string;
   sort?: string;
   order?: "asc" | "desc";
   page: number;
@@ -67,6 +68,7 @@ export function useWorkspaceFilters(
       assigned_to: get("assigned_to") || undefined,
       role: get("role") || undefined,
       is_active: get("is_active") || undefined,
+      deleted_only: get("deleted_only") || undefined,
       sort: get("sort") || defaultSort,
       order: order === "asc" || order === "desc" ? order : defaultOrder,
       page: Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1,

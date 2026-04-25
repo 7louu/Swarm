@@ -6,6 +6,7 @@ import type {
   AnalyticsOverview,
   AnalyticsWindow,
   ArtifactsAnalyticsResponse,
+  AuditActionsResponse,
   AuditLogListResponse,
   MessagesSeriesResponse,
   ToolsAnalyticsResponse,
@@ -24,6 +25,11 @@ export const adminUsersApi = {
   softDelete: (id: string) =>
     api.delete<{ status: string }>(
       `/api/admin/users/${encodeURIComponent(id)}`,
+    ),
+  restore: (id: string) =>
+    api.post<AdminUser>(
+      `/api/admin/users/${encodeURIComponent(id)}/restore`,
+      {},
     ),
 };
 
@@ -46,4 +52,6 @@ export const adminAuditApi = {
     api.get<AuditLogListResponse>(
       `/api/super/audit-log${qs ? `?${qs}` : ""}`,
     ),
+  actions: () =>
+    api.get<AuditActionsResponse>("/api/super/audit-log/actions"),
 };

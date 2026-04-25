@@ -3,21 +3,76 @@
 import { useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { useAuditLogQuery } from "@/features/admin/queries";
+import {
+  useAuditActionsQuery,
+  useAuditLogQuery,
+} from "@/features/admin/queries";
 import type { AuditLogEntry } from "@/features/admin/types";
 import { humanize } from "@/features/workspace/lib/utils";
-
-const ACTION_OPTIONS: { value: string; label: string }[] = [
-  { value: "", label: "All actions" },
-  { value: "user.role_change", label: "Role change" },
-  { value: "user.deactivate", label: "Deactivate" },
-  { value: "user.reactivate", label: "Reactivate" },
-  { value: "user.soft_delete", label: "Delete" },
-  { value: "user.resend_verification", label: "Resend verification" },
-  { value: "flag.toggle", label: "Feature flag toggle" },
-];
+import {
+  Activity,
+  Flag,
+  MailCheck,
+  RotateCcw,
+  ShieldCheck,
+  Trash2,
+  UserCog,
+  UserX,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
 const PAGE_SIZE = 25;
+
+const ACTION_LABEL_OVERRIDES: Record<string, string> = {
+  "user.role_change": "Role change",
+  "user.deactivate": "Deactivate",
+  "user.reactivate": "Reactivate",
+  "user.soft_delete": "Delete",
+  "user.restore": "Restore",
+  "user.resend_verification": "Resend verification",
+  "flag.toggle": "Feature flag toggle",
+};
+
+function actionLabel(value: string): string {
+  return ACTION_LABEL_OVERRIDES[value] ?? humanize(value.replace(/\./g, " "));
+}
+
+const ACTION_VISUAL: Record<string, { icon: LucideIcon; tone: string }> = {
+  "user.role_change": { icon: UserCog, tone: "border-l-indigo-500" },
+  "user.deactivate": { icon: UserX, tone: "border-l-amber-500" },
+  "user.reactivate": { icon: ShieldCheck, tone: "border-l-emerald-500" },
+  "user.soft_delete": { icon: Trash2, tone: "border-l-destructive" },
+  "user.restore": { icon: RotateCcw, tone: "border-l-emerald-500" },
+  "user.resend_verification": { icon: MailCheck, tone: "border-l-sky-500" },
+  "flag.toggle": { icon: Flag, tone: "border-l-violet-500" },
+};
+
+function visualFor(action: string): { icon: LucideIcon; tone: string } {
+  return ACTION_VISUAL[action] ?? { icon: Activity, tone: "border-l-border" };
+}
+
+const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ["year", 60 * 60 * 24 * 365],
+  ["month", 60 * 60 * 24 * 30],
+  ["week", 60 * 60 * 24 * 7],
+  ["day", 60 * 60 * 24],
+  ["hour", 60 * 60],
+  ["minute", 60],
+  ["second", 1],
+];
+
+function formatRelative(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const diffSec = Math.round((d.getTime() - Date.now()) / 1000);
+  const fmt = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  for (const [unit, secs] of RELATIVE_UNITS) {
+    if (Math.abs(diffSec) >= secs || unit === "second") {
+      return fmt.format(Math.round(diffSec / secs), unit);
+    }
+  }
+  return iso;
+}
 
 function formatTimestamp(iso: string): string {
   const d = new Date(iso);
@@ -45,6 +100,8 @@ function summarize(entry: AuditLogEntry): string {
       return `Reactivated ${typeof meta.email === "string" ? meta.email : "user"}`;
     case "user.soft_delete":
       return `Deleted ${typeof meta.email === "string" ? meta.email : "user"}`;
+    case "user.restore":
+      return `Restored ${typeof meta.email === "string" ? meta.email : "user"}`;
     case "user.resend_verification":
       return `Resent verification to ${typeof meta.email === "string" ? meta.email : "user"}`;
     case "flag.toggle": {
@@ -73,6 +130,7 @@ export function AuditLogFeed() {
   }, [page, action]);
 
   const { data, isLoading, error } = useAuditLogQuery(qs);
+  const { data: actionsData } = useAuditActionsQuery();
 
   const setSearch = (updates: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams.toString());
@@ -85,6 +143,7 @@ export function AuditLogFeed() {
 
   const total = data?.total ?? 0;
   const hasMore = data?.has_more ?? false;
+  const actions = actionsData?.actions ?? [];
 
   return (
     <div className="rounded-lg border border-border/60 bg-card">
@@ -105,9 +164,10 @@ export function AuditLogFeed() {
             onChange={(e) => setSearch({ action: e.target.value, page: "1" })}
             className="rounded-md border border-border/60 bg-background px-2 py-1 text-xs"
           >
-            {ACTION_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
+            <option value="">All actions</option>
+            {actions.map((value) => (
+              <option key={value} value={value}>
+                {actionLabel(value)}
               </option>
             ))}
           </select>
@@ -125,32 +185,46 @@ export function AuditLogFeed() {
           ))}
         </div>
       ) : !data || data.items.length === 0 ? (
-        <p className="px-4 py-6 text-center text-sm text-muted-foreground">
-          No audit events yet.
-        </p>
+        <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+          <Activity className="size-6 text-muted-foreground" aria-hidden />
+          <p className="text-sm text-muted-foreground">
+            No audit events match this filter.
+          </p>
+        </div>
       ) : (
         <ul className="divide-y divide-border/60">
-          {data.items.map((entry) => (
-            <li key={entry.id} className="px-4 py-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">{summarize(entry)}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {entry.actor
-                      ? `${entry.actor.display_name ?? entry.actor.email} (${entry.actor.role})`
-                      : "System"}
-                    {entry.entity_type ? ` - ${entry.entity_type}` : ""}
-                  </p>
+          {data.items.map((entry) => {
+            const { icon: Icon, tone } = visualFor(entry.action);
+            return (
+              <li
+                key={entry.id}
+                className={`flex items-start gap-3 border-l-2 px-4 py-3 transition-colors hover:bg-muted/30 ${tone}`}
+              >
+                <Icon
+                  className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+                <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">{summarize(entry)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {entry.actor
+                        ? `${entry.actor.display_name ?? entry.actor.email} (${entry.actor.role})`
+                        : "System"}
+                      {entry.entity_type ? ` - ${entry.entity_type}` : ""}
+                    </p>
+                  </div>
+                  <time
+                    dateTime={entry.created_at}
+                    title={formatTimestamp(entry.created_at)}
+                    className="shrink-0 text-xs tabular-nums text-muted-foreground"
+                  >
+                    {formatRelative(entry.created_at)}
+                  </time>
                 </div>
-                <time
-                  dateTime={entry.created_at}
-                  className="shrink-0 text-xs tabular-nums text-muted-foreground"
-                >
-                  {formatTimestamp(entry.created_at)}
-                </time>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
 

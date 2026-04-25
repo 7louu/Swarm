@@ -35,6 +35,7 @@ import { RoleBadge } from "@/features/admin/components/role-badge";
 import { UserStatusPill } from "@/features/admin/components/user-status-pill";
 import {
   useResendAdminVerificationMutation,
+  useRestoreAdminUserMutation,
   useSoftDeleteAdminUserMutation,
   useUpdateAdminUserMutation,
 } from "@/features/admin/queries";
@@ -84,6 +85,7 @@ export function UserDetailDrawer({
   const updateMutation = useUpdateAdminUserMutation(user?.id ?? "");
   const resendMutation = useResendAdminVerificationMutation(user?.id ?? "");
   const deleteMutation = useSoftDeleteAdminUserMutation(user?.id ?? "");
+  const restoreMutation = useRestoreAdminUserMutation(user?.id ?? "");
 
   const closeDrawer = (isOpen: boolean) => {
     if (isOpen) return;
@@ -103,8 +105,9 @@ export function UserDetailDrawer({
 
   const isSelf = viewerId === user.id;
   const isSuperAdmin = viewerRole === "super_admin";
-  const roleDisabled = !isSuperAdmin || isSelf;
-  const activeDisabled = isSelf;
+  const isDeleted = Boolean(user.deleted_at);
+  const roleDisabled = !isSuperAdmin || isSelf || isDeleted;
+  const activeDisabled = isSelf || isDeleted;
 
   const handleRoleChange = async (next: UserRole) => {
     if (next === user.role) return;
@@ -148,6 +151,15 @@ export function UserDetailDrawer({
     }
   };
 
+  const handleRestore = async () => {
+    setError(null);
+    try {
+      await restoreMutation.mutateAsync();
+    } catch (err) {
+      setError(describeError(err));
+    }
+  };
+
   return (
     <Sheet open={open} onOpenChange={closeDrawer}>
       <SheetContent className="flex w-full flex-col gap-0 sm:max-w-md">
@@ -173,6 +185,7 @@ export function UserDetailDrawer({
             <UserStatusPill
               isActive={user.is_active}
               emailVerified={user.email_verified}
+              deletedAt={user.deleted_at}
             />
             <span className="text-[11px] text-muted-foreground">
               Joined {formatDate(user.created_at)}
@@ -252,32 +265,56 @@ export function UserDetailDrawer({
           </section>
 
           {isSuperAdmin ? (
-            <section className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-destructive">
-                Danger zone
-              </h3>
-              <div className="rounded-md border border-destructive/40 p-3">
-                <div className="text-sm font-medium">Delete user</div>
-                <p className="mb-3 text-xs text-muted-foreground">
-                  Soft-deletes the account. The user will no longer appear in
-                  listings and cannot sign in.
-                </p>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  disabled={isSelf}
-                  onClick={() => setDeleteOpen(true)}
-                >
-                  Delete user
-                </Button>
-                {isSelf ? (
-                  <p className="mt-2 text-[11px] text-muted-foreground">
-                    You cannot delete your own account.
+            user.deleted_at ? (
+              <section className="space-y-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  Restore
+                </h3>
+                <div className="rounded-md border border-emerald-500/40 p-3">
+                  <div className="text-sm font-medium">Restore user</div>
+                  <p className="mb-3 text-xs text-muted-foreground">
+                    Clears the soft-delete and reactivates the account so the
+                    user can sign in again.
                   </p>
-                ) : null}
-              </div>
-            </section>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleRestore}
+                    disabled={restoreMutation.isPending}
+                  >
+                    {restoreMutation.isPending ? "Restoring..." : "Restore user"}
+                  </Button>
+                </div>
+              </section>
+            ) : (
+              <section className="space-y-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-destructive">
+                  Danger zone
+                </h3>
+                <div className="rounded-md border border-destructive/40 p-3">
+                  <div className="text-sm font-medium">Delete user</div>
+                  <p className="mb-3 text-xs text-muted-foreground">
+                    Soft-deletes the account. The user will no longer appear in
+                    listings and cannot sign in.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    disabled={isSelf}
+                    onClick={() => setDeleteOpen(true)}
+                  >
+                    Delete user
+                  </Button>
+                  {isSelf ? (
+                    <p className="mt-2 text-[11px] text-muted-foreground">
+                      You cannot delete your own account.
+                    </p>
+                  ) : null}
+                </div>
+              </section>
+            )
           ) : null}
 
           {error ? (

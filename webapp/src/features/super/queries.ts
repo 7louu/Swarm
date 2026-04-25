@@ -49,6 +49,9 @@ export function useToggleFeatureFlagMutation() {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: featureFlagKeys.list() });
+      // Refresh agent profiles everywhere (home grid, hero, studio cards) so
+      // the disabled affordance updates immediately after a toggle.
+      qc.invalidateQueries({ queryKey: ["agent-profiles"] });
     },
   });
 }

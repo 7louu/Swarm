@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { fetchCurrentUserServer } from "@/lib/api-server";
 import { IslandNav } from "@/features/navigation/components/island-nav";
 import { CommandPalette } from "@/features/chat/components/command-palette";
+import { DensityProvider } from "@/features/workspace/hooks/use-density";
 
 /**
  * Authenticated shell for /(super) routes (super_admin only).
@@ -28,10 +29,12 @@ export default async function SuperLayout({
     }
   }
   return (
-    <div className="flex min-h-full flex-1 flex-col">
-      <IslandNav />
-      {children}
-      <CommandPalette />
-    </div>
+    <DensityProvider>
+      <div className="flex min-h-full flex-1 flex-col pt-20 md:pt-24">
+        <IslandNav />
+        {children}
+        <CommandPalette />
+      </div>
+    </DensityProvider>
   );
 }

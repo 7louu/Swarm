@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { AdminPageShell } from "@/features/admin/components/admin-page-shell";
 import { UserDetailDrawer } from "@/features/admin/components/user-detail-drawer";
 import { UsersFilterBar } from "@/features/admin/components/users-filter-bar";
+import { UsersKpiStrip } from "@/features/admin/components/users-kpi-strip";
 import { UsersTable } from "@/features/admin/components/users-table";
 import { useAdminUsersQuery } from "@/features/admin/queries";
 import { useWorkspaceFilters } from "@/features/workspace/hooks/use-workspace-filters";
@@ -26,6 +27,7 @@ function AdminUsersBody() {
   return (
     <>
       <div className="space-y-4">
+        <UsersKpiStrip />
         <UsersFilterBar />
         <UsersTable />
       </div>
