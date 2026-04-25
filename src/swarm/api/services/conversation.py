@@ -150,10 +150,13 @@ class ConversationService:
         await self.redis_store.set_current_agent(session_id, final_agent)
 
         content = ""
+        disabled_agent: Optional[str] = None
         if final_messages:
             last_msg = final_messages[-1]
             if isinstance(last_msg, AIMessage):
                 content = last_msg.content
+                extras = getattr(last_msg, "additional_kwargs", None) or {}
+                disabled_agent = extras.get("disabled_agent")
 
         transfer_count = result.get("transfer_count", 0)
 
@@ -184,6 +187,7 @@ class ConversationService:
             "classification": result.get("classification", ""),
             "session_id": session_id,
             "transfer_occurred": transfer_count > 0,
+            "disabled_agent": disabled_agent,
         }
 
     async def _write_message_logs(

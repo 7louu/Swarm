@@ -25,6 +25,7 @@ class ChatMessageResponse(BaseModel):
     timestamp: datetime
     transfer_occurred: bool
     session_title: Optional[str] = None
+    disabled_agent: Optional[str] = None
 
 
 class ChatSessionResponse(BaseModel):
@@ -42,6 +43,7 @@ class ChatHistoryMessage(BaseModel):
     content: str
     timestamp: Optional[datetime] = None
     agent_name: Optional[str] = None
+    disabled_agent: Optional[str] = None
 
 
 class ChatHistoryResponse(BaseModel):

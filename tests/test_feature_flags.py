@@ -186,11 +186,25 @@ class TestUnknownHandlerDisabledMessage:
         assert "tech support agent is currently unavailable" in result["messages"][0].content
 
     @pytest.mark.asyncio
+    async def test_disabled_agent_stamped_on_message_metadata(self):
+        # The chat bubble in the UI relies on additional_kwargs.disabled_agent
+        # to render the original persona's avatar/handle with an Unavailable
+        # badge. Project management classification must be normalized to the
+        # canonical agent name (project_manager).
+        state = _make_state(disabled_agent="project_management")
+        result = await unknown_handler_node(state, config={"configurable": {}})
+
+        msg = result["messages"][0]
+        assert msg.additional_kwargs.get("disabled_agent") == "project_manager"
+
+    @pytest.mark.asyncio
     async def test_falls_back_to_generic_when_no_disabled_agent(self):
         state = _make_state()
         result = await unknown_handler_node(state, config={"configurable": {}})
 
         assert "not sure how to help" in result["messages"][0].content
+        # No metadata stamp when nothing was actually disabled.
+        assert result["messages"][0].additional_kwargs.get("disabled_agent") is None
 
 
 # ---------------------------------------------------------------------------

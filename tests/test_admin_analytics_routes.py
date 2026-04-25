@@ -14,6 +14,17 @@ from swarm.database.models.user import AuthProvider, User, UserRole
 _NOW = datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+@pytest.fixture(autouse=True)
+def _clear_analytics_cache():
+    """Reset the in-process analytics TTL cache between tests so each test
+    sees fresh database results from its own mocks."""
+    from swarm.api.routes.admin import _analytics_cache
+
+    _analytics_cache.clear()
+    yield
+    _analytics_cache.clear()
+
+
 def _make_user(role: UserRole = UserRole.ADMIN, email: str = "admin@example.com") -> User:
     return User(
         id=uuid.uuid4(),

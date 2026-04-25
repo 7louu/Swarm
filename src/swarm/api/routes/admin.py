@@ -9,7 +9,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, distinct, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from swarm.api.auth.dependencies import require_admin, require_super_admin
@@ -22,6 +22,7 @@ from swarm.api.models.admin import (
     AdminUserUpdateRequest,
     AnalyticsOverviewResponse,
     ArtifactsAnalyticsResponse,
+    AuditActionsResponse,
     AuditLogActor,
     AuditLogEntryResponse,
     AuditLogListResponse,
@@ -73,11 +74,22 @@ async def _load_user_or_404(session: AsyncSession, user_id: uuid.UUID) -> User:
     return user
 
 
+async def _load_user_including_deleted_or_404(session: AsyncSession, user_id: uuid.UUID) -> User:
+    """Load a user regardless of soft-delete state. Used by restore."""
+    result = await session.execute(select(User).where(User.id == user_id))
+    user = result.scalars().first()
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    return user
+
+
 @router.get("/admin/users", response_model=AdminUserListResponse)
 async def list_users(
     q: Optional[str] = Query(default=None, max_length=120),
     role: Optional[UserRole] = Query(default=None),
     is_active: Optional[bool] = Query(default=None),
+    include_deleted: bool = Query(default=False),
+    deleted_only: bool = Query(default=False),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=MAX_PAGE_SIZE),
     sort: str = Query(default="created_at"),
@@ -85,7 +97,11 @@ async def list_users(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_admin),
 ) -> AdminUserListResponse:
-    filters = [User.deleted_at.is_(None)]
+    filters = []
+    if deleted_only:
+        filters.append(User.deleted_at.is_not(None))
+    elif not include_deleted:
+        filters.append(User.deleted_at.is_(None))
     if q:
         pattern = f"%{q.lower()}%"
         filters.append(
@@ -129,10 +145,16 @@ async def export_users_csv(
     q: Optional[str] = Query(default=None, max_length=120),
     role: Optional[UserRole] = Query(default=None),
     is_active: Optional[bool] = Query(default=None),
+    include_deleted: bool = Query(default=False),
+    deleted_only: bool = Query(default=False),
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_admin),
 ) -> StreamingResponse:
-    filters = [User.deleted_at.is_(None)]
+    filters = []
+    if deleted_only:
+        filters.append(User.deleted_at.is_not(None))
+    elif not include_deleted:
+        filters.append(User.deleted_at.is_(None))
     if q:
         pattern = f"%{q.lower()}%"
         filters.append(
@@ -351,6 +373,37 @@ async def soft_delete_user(
     return AdminUserActionResponse(status="deleted")
 
 
+@router.post(
+    "/admin/users/{user_id}/restore",
+    response_model=AdminUserResponse,
+)
+async def restore_user(
+    user_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(require_super_admin),
+) -> AdminUserResponse:
+    user = await _load_user_including_deleted_or_404(session, user_id)
+
+    if user.deleted_at is None and user.is_active:
+        # Already in normal state; nothing to do but return current row.
+        return AdminUserResponse.model_validate(user)
+
+    user.deleted_at = None
+    user.is_active = True
+    session.add(user)
+    await record_audit(
+        session,
+        actor=current_user,
+        action="user.restore",
+        entity_type="user",
+        entity_id=user.id,
+        metadata={"email": user.email, "role": user.role.value},
+    )
+    await session.commit()
+    await session.refresh(user)
+    return AdminUserResponse.model_validate(user)
+
+
 WINDOW_DAYS = {"7d": 7, "30d": 30}
 
 
@@ -363,11 +416,45 @@ async def _scalar_count(session: AsyncSession, stmt) -> int:
     return int((await session.execute(stmt)).scalar_one() or 0)
 
 
+# In-process TTL cache for analytics endpoints. The dashboards poll cheaply
+# but every request runs several count/group-by queries; a 60s cache keeps
+# the UI responsive without showing meaningfully stale data and acts as a
+# light rate-limit (a flood of refreshes hits the DB at most once per minute).
+ANALYTICS_CACHE_TTL_SECONDS = 60.0
+_analytics_cache: dict[str, tuple[float, object]] = {}
+
+
+def _cache_get(key: str) -> object | None:
+    import time
+
+    entry = _analytics_cache.get(key)
+    if entry is None:
+        return None
+    expires_at, value = entry
+    if time.monotonic() >= expires_at:
+        _analytics_cache.pop(key, None)
+        return None
+    return value
+
+
+def _cache_set(key: str, value: object) -> None:
+    import time
+
+    _analytics_cache[key] = (
+        time.monotonic() + ANALYTICS_CACHE_TTL_SECONDS,
+        value,
+    )
+
+
 @router.get("/admin/analytics/overview", response_model=AnalyticsOverviewResponse)
 async def analytics_overview(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_admin),
 ) -> AnalyticsOverviewResponse:
+    cache_key = "overview"
+    cached = _cache_get(cache_key)
+    if isinstance(cached, AnalyticsOverviewResponse):
+        return cached
     cutoff = _window_cutoff("7d")
 
     users_total = await _scalar_count(
@@ -399,7 +486,7 @@ async def analytics_overview(
         select(func.count()).select_from(ContentDraft).where(ContentDraft.status == ContentStatus.PENDING),
     )
 
-    return AnalyticsOverviewResponse(
+    response = AnalyticsOverviewResponse(
         users_total=users_total,
         users_active_7d=users_active_7d,
         messages_7d=messages_7d,
@@ -407,6 +494,8 @@ async def analytics_overview(
         open_tickets=open_tickets,
         pending_drafts=pending_drafts,
     )
+    _cache_set(cache_key, response)
+    return response
 
 
 @router.get("/admin/analytics/messages", response_model=MessagesSeriesResponse)
@@ -415,6 +504,10 @@ async def analytics_messages(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_admin),
 ) -> MessagesSeriesResponse:
+    cache_key = f"messages:{window}"
+    cached = _cache_get(cache_key)
+    if isinstance(cached, MessagesSeriesResponse):
+        return cached
     cutoff = _window_cutoff(window)
     day_col = func.date(MessageLog.created_at).label("day")
 
@@ -435,7 +528,9 @@ async def analytics_messages(
         for row in rows
     ]
     agents = sorted({p.agent for p in points})
-    return MessagesSeriesResponse(window=window, agents=agents, points=points)
+    response = MessagesSeriesResponse(window=window, agents=agents, points=points)
+    _cache_set(cache_key, response)
+    return response
 
 
 @router.get("/admin/analytics/tools", response_model=ToolsAnalyticsResponse)
@@ -444,6 +539,10 @@ async def analytics_tools(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_admin),
 ) -> ToolsAnalyticsResponse:
+    cache_key = f"tools:{window}"
+    cached = _cache_get(cache_key)
+    if isinstance(cached, ToolsAnalyticsResponse):
+        return cached
     cutoff = _window_cutoff(window)
     success_sum = func.sum(case((ToolCallLog.success.is_(True), 1), else_=0)).label("success")
 
@@ -475,7 +574,9 @@ async def analytics_tools(
                 avg_latency_ms=int(row.avg_latency or 0),
             )
         )
-    return ToolsAnalyticsResponse(window=window, tools=tools)
+    response = ToolsAnalyticsResponse(window=window, tools=tools)
+    _cache_set(cache_key, response)
+    return response
 
 
 @router.get(
@@ -486,6 +587,11 @@ async def analytics_artifacts(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_admin),
 ) -> ArtifactsAnalyticsResponse:
+    cache_key = "artifacts"
+    cached = _cache_get(cache_key)
+    if isinstance(cached, ArtifactsAnalyticsResponse):
+        return cached
+
     async def _breakdown(model, status_col, label: str) -> StatusBreakdown:
         stmt = select(status_col.label("status"), func.count().label("count")).select_from(model).group_by(status_col)
         rows = (await session.execute(stmt)).all()
@@ -504,7 +610,9 @@ async def analytics_artifacts(
         await _breakdown(ContentDraft, ContentDraft.status, "drafts"),
         await _breakdown(Project, Project.status, "projects"),
     ]
-    return ArtifactsAnalyticsResponse(breakdowns=breakdowns)
+    response = ArtifactsAnalyticsResponse(breakdowns=breakdowns)
+    _cache_set(cache_key, response)
+    return response
 
 
 @router.get(
@@ -562,3 +670,24 @@ async def list_audit_log(
         page_size=page_size,
         has_more=(offset + len(items)) < total,
     )
+
+
+@router.get(
+    "/super/audit-log/actions",
+    response_model=AuditActionsResponse,
+)
+async def list_audit_log_actions(
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_super_admin),
+) -> AuditActionsResponse:
+    cache_key = "audit:actions"
+    cached = _cache_get(cache_key)
+    if isinstance(cached, AuditActionsResponse):
+        return cached
+
+    stmt = select(distinct(AuditLog.action)).order_by(AuditLog.action.asc())
+    rows = (await session.execute(stmt)).all()
+    actions = [row[0] for row in rows if row[0]]
+    response = AuditActionsResponse(actions=actions)
+    _cache_set(cache_key, response)
+    return response

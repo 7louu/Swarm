@@ -21,6 +21,7 @@ class AdminUserResponse(BaseModel):
     avatar_style: str
     last_seen_at: Optional[datetime] = None
     created_at: datetime
+    deleted_at: Optional[datetime] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -111,3 +112,7 @@ class AuditLogListResponse(BaseModel):
     page: int
     page_size: int
     has_more: bool
+
+
+class AuditActionsResponse(BaseModel):
+    actions: list[str]

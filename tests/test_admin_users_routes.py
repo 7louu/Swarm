@@ -381,3 +381,137 @@ class TestResendVerification:
         rows = _audit_rows(session)
         assert len(rows) == 1
         assert rows[0].action == "user.resend_verification"
+
+
+# ---------------------------------------------------------------------------
+# GET /api/admin/users with include_deleted / deleted_only
+# ---------------------------------------------------------------------------
+class TestListUsersDeletedFilters:
+    @pytest.mark.asyncio
+    async def test_default_omits_deleted(self):
+        admin = _make_user(role=UserRole.ADMIN, email="admin@x.com")
+        active = _make_user(email="a@x.com")
+        session = AsyncMock()
+        session.execute.side_effect = [
+            _mock_result(scalar=1),
+            _mock_result(scalars_all=[active]),
+        ]
+        session.add = MagicMock()
+
+        app = _build_app()
+        _override_deps(app, session, admin)
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+            resp = await ac.get("/api/admin/users")
+
+        assert resp.status_code == 200
+        # Sanity: route accepted with no extra params and surfaced the row.
+        assert resp.json()["total"] == 1
+
+    @pytest.mark.asyncio
+    async def test_deleted_only_returns_deleted_rows(self):
+        admin = _make_user(role=UserRole.ADMIN, email="admin@x.com")
+        gone = _make_user(email="gone@x.com", deleted_at=_NOW, is_active=False)
+        session = AsyncMock()
+        session.execute.side_effect = [
+            _mock_result(scalar=1),
+            _mock_result(scalars_all=[gone]),
+        ]
+        session.add = MagicMock()
+
+        app = _build_app()
+        _override_deps(app, session, admin)
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+            resp = await ac.get("/api/admin/users?deleted_only=true")
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["total"] == 1
+        assert body["items"][0]["deleted_at"] is not None
+
+    @pytest.mark.asyncio
+    async def test_include_deleted_does_not_force_filter(self):
+        admin = _make_user(role=UserRole.ADMIN, email="admin@x.com")
+        active = _make_user(email="a@x.com")
+        gone = _make_user(email="g@x.com", deleted_at=_NOW, is_active=False)
+        session = AsyncMock()
+        session.execute.side_effect = [
+            _mock_result(scalar=2),
+            _mock_result(scalars_all=[active, gone]),
+        ]
+        session.add = MagicMock()
+
+        app = _build_app()
+        _override_deps(app, session, admin)
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+            resp = await ac.get("/api/admin/users?include_deleted=true")
+
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 2
+
+
+# ---------------------------------------------------------------------------
+# POST /api/admin/users/{id}/restore
+# ---------------------------------------------------------------------------
+class TestRestoreUser:
+    @pytest.mark.asyncio
+    async def test_admin_forbidden(self):
+        admin = _make_user(role=UserRole.ADMIN, email="admin@x.com")
+        session = AsyncMock()
+
+        app = _build_app()
+        # super_admin=False so require_super_admin denies.
+        _override_deps(app, session, admin)
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+            resp = await ac.post(f"/api/admin/users/{uuid.uuid4()}/restore")
+
+        assert resp.status_code == 403
+
+    @pytest.mark.asyncio
+    async def test_restore_clears_deleted_and_writes_audit(self):
+        boss = _make_user(role=UserRole.SUPER_ADMIN, email="boss@x.com")
+        target = _make_user(email="gone@x.com", is_active=False, deleted_at=_NOW)
+
+        async def _fake_refresh(obj):
+            return None
+
+        session = AsyncMock()
+        session.refresh = _fake_refresh
+        session.add = MagicMock()
+        session.execute.side_effect = [_mock_result(first=target)]
+
+        app = _build_app()
+        _override_deps(app, session, boss, super_admin=True)
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+            resp = await ac.post(f"/api/admin/users/{target.id}/restore")
+
+        assert resp.status_code == 200
+        assert target.deleted_at is None
+        assert target.is_active is True
+        rows = _audit_rows(session)
+        assert len(rows) == 1
+        assert rows[0].action == "user.restore"
+        assert rows[0].entity_id == target.id
+
+    @pytest.mark.asyncio
+    async def test_restore_idempotent_on_active_user(self):
+        boss = _make_user(role=UserRole.SUPER_ADMIN, email="boss@x.com")
+        target = _make_user(email="ok@x.com", is_active=True, deleted_at=None)
+        session = AsyncMock()
+        session.refresh = AsyncMock()
+        session.add = MagicMock()
+        session.execute.side_effect = [_mock_result(first=target)]
+
+        app = _build_app()
+        _override_deps(app, session, boss, super_admin=True)
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+            resp = await ac.post(f"/api/admin/users/{target.id}/restore")
+
+        assert resp.status_code == 200
+        # No audit row written for a no-op restore.
+        assert _audit_rows(session) == []

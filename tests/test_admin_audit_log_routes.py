@@ -188,3 +188,69 @@ async def test_audit_log_invalid_actor_id_returns_422():
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         resp = await ac.get("/api/super/audit-log?actor_id=not-a-uuid")
     assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_audit_log_actions_returns_distinct_sorted():
+    from swarm.api.routes import admin as admin_module
+
+    admin_module._analytics_cache.clear()
+
+    session = AsyncMock()
+    actor = _make_user()
+
+    rows_result = MagicMock()
+    rows_result.all.return_value = [
+        ("flag.toggle",),
+        ("user.deactivate",),
+        ("user.role_change",),
+    ]
+    session.execute.side_effect = [rows_result]
+
+    app = _build_app()
+    _override_super(app, session, actor)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        resp = await ac.get("/api/super/audit-log/actions")
+
+    assert resp.status_code == 200
+    assert resp.json() == {"actions": ["flag.toggle", "user.deactivate", "user.role_change"]}
+
+
+@pytest.mark.asyncio
+async def test_audit_log_actions_is_cached():
+    from swarm.api.routes import admin as admin_module
+
+    admin_module._analytics_cache.clear()
+
+    session = AsyncMock()
+    actor = _make_user()
+
+    rows_result = MagicMock()
+    rows_result.all.return_value = [("user.role_change",)]
+    session.execute.side_effect = [rows_result]
+
+    app = _build_app()
+    _override_super(app, session, actor)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        first = await ac.get("/api/super/audit-log/actions")
+        second = await ac.get("/api/super/audit-log/actions")
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json() == second.json()
+    # Only one DB execute call thanks to the 60s cache.
+    assert session.execute.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_audit_log_actions_forbidden_for_admin():
+    session = AsyncMock()
+    user = _make_user(role=UserRole.ADMIN, email="admin@example.com")
+    app = _build_app()
+    _override_admin_only(app, session, user)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        resp = await ac.get("/api/super/audit-log/actions")
+    assert resp.status_code == 403
