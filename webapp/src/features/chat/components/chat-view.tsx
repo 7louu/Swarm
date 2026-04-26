@@ -17,6 +17,7 @@ import {
   useCreateSessionMutation,
   useHistoryQuery,
   useSendMessageMutation,
+  useSessionsQuery,
   useStreamPhase,
 } from "@/features/chat/queries";
 import type { AgentName, ChatHistoryResponse } from "@/types";
@@ -34,6 +35,14 @@ export function ChatView({ sessionId }: ChatViewProps) {
   const sendMessage = useSendMessageMutation();
   const streamPhaseQuery = useStreamPhase(sessionId);
   const streamPhase = streamPhaseQuery.data ?? { status: "idle" as const };
+  const sessionsQuery = useSessionsQuery();
+  const sessionTitle = useMemo(() => {
+    if (!sessionId) return null;
+    const match = sessionsQuery.data?.find(
+      (s) => s.session_id === sessionId,
+    );
+    return match?.title ?? null;
+  }, [sessionId, sessionsQuery.data]);
 
   const composerRef = useRef<MessageComposerHandle>(null);
 
@@ -102,7 +111,11 @@ export function ChatView({ sessionId }: ChatViewProps) {
   return (
     <div className="flex h-full flex-col">
       {sessionId && viewMessages.length > 0 ? (
-        <AgentContextBar agent={currentAgent} />
+        <AgentContextBar
+          agent={currentAgent}
+          title={sessionTitle}
+          phase={streamPhase}
+        />
       ) : null}
 
       <ScrollArea className="min-h-0 flex-1">

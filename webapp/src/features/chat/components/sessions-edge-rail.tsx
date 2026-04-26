@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import {
   useCreateSessionMutation,
@@ -253,15 +254,38 @@ export function SessionsEdgeRail() {
               <ScrollArea className="min-h-0 flex-1">
                 <div className="flex flex-col gap-3 px-2 py-3">
                   {isLoading ? (
-                    <p className="px-3 py-6 text-xs text-muted-foreground">
-                      Loading…
-                    </p>
+                    <div className="flex flex-col gap-2 px-2">
+                      <Skeleton className="mx-1 h-3 w-16 rounded" />
+                      {Array.from({ length: 4 }).map((_, i) => (
+                        <div
+                          key={i}
+                          className="flex items-center gap-3 rounded-lg px-2 py-2"
+                        >
+                          <Skeleton className="h-7 w-7 shrink-0 rounded-md" />
+                          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                            <Skeleton className="h-3 w-3/4 rounded" />
+                            <Skeleton className="h-2.5 w-1/3 rounded" />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   ) : groups.length === 0 ? (
-                    <p className="px-3 py-6 text-xs text-muted-foreground">
-                      {query
-                        ? "No conversations match."
-                        : "No conversations yet."}
-                    </p>
+                    <div className="flex flex-col items-center gap-2 px-3 py-10 text-center">
+                      <MessagesSquare
+                        className="h-6 w-6 text-muted-foreground/60"
+                        aria-hidden="true"
+                      />
+                      <p className="text-xs font-medium text-foreground">
+                        {query
+                          ? "No conversations match"
+                          : "No conversations yet"}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {query
+                          ? "Try a different search term."
+                          : "Start a new chat to see it appear here."}
+                      </p>
+                    </div>
                   ) : (
                     groups.map((g) => (
                       <div key={g.label} className="flex flex-col gap-1">

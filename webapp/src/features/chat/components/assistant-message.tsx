@@ -1,4 +1,9 @@
+"use client";
+
+import { useState } from "react";
+import { Check, Copy } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { AgentDisabledBadge } from "@/features/studio/agents/components/agent-disabled-badge";
 import { getAgentMeta } from "../lib/agent-meta";
 import { normalizeAgentName } from "../lib/message-utils";
@@ -23,6 +28,20 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
   const meta = getAgentMeta(persona);
   const isDisabled = Boolean(disabledAgent);
 
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard write can fail when the document isn't focused or the
+      // browser blocks it; silently ignore so we don't crash the bubble.
+    }
+  };
+
   return (
     <div className="group flex gap-3">
       <AgentAvatar
@@ -45,18 +64,44 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
         </div>
         <div
           className={cn(
-            "rounded-2xl rounded-tl-sm px-4 py-3 shadow-sm",
+            "relative rounded-2xl rounded-tl-sm px-4 py-3 shadow-sm",
+            // Left accent strip in the agent's color when not disabled.
+            !isDisabled &&
+              "border-l-2 border-l-current",
             isDisabled
               ? "border border-dashed border-amber-300/70 bg-amber-50/70 text-amber-950 dark:border-amber-400/40 dark:bg-amber-500/10 dark:text-amber-100"
-              : "border border-border bg-card",
+              : cn("border border-border bg-card", meta.tokenClass.text),
           )}
         >
-          <MarkdownContent>{message.content}</MarkdownContent>
+          <div className={cn(!isDisabled && "text-foreground")}>
+            <MarkdownContent>{message.content}</MarkdownContent>
+          </div>
           {isDisabled ? (
             <p className="mt-2 text-xs text-amber-900/80 dark:text-amber-200/80">
               An administrator has paused this agent. Try a different topic or
               wait until it&rsquo;s re-enabled.
             </p>
+          ) : null}
+          {/* Copy button — visible on hover/focus only, top-right corner. */}
+          {!isDisabled ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={handleCopy}
+              aria-label={copied ? "Copied" : "Copy message"}
+              className={cn(
+                "absolute right-1.5 top-1.5 h-7 w-7 rounded-md text-muted-foreground",
+                "opacity-0 transition-opacity",
+                "group-hover:opacity-100 focus-visible:opacity-100",
+              )}
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </Button>
           ) : null}
         </div>
         <MessageTimestamp timestamp={message.timestamp} showOnHover className="px-1" />
