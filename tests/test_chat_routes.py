@@ -1134,3 +1134,170 @@ class TestRenameSession:
             )
 
         assert resp.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# Stream Message
+# ---------------------------------------------------------------------------
+
+
+class TestStreamMessage:
+    @pytest.fixture(autouse=True)
+    def _mock_config(self, monkeypatch):
+        monkeypatch.setenv("SWARM_JWT_SECRET_KEY", TEST_SECRET)
+        from swarm.api.auth.config import get_auth_config
+
+        get_auth_config.cache_clear()
+
+    @staticmethod
+    async def _gen_events(events: list[dict]):
+        for ev in events:
+            yield ev
+
+    def _conv_service_with_events(self, events: list[dict]) -> AsyncMock:
+        conv = AsyncMock()
+        conv.stream_web_message = MagicMock(return_value=TestStreamMessage._gen_events(events))
+        return conv
+
+    @staticmethod
+    def _parse_sse(text: str) -> list[tuple[str, dict]]:
+        out: list[tuple[str, dict]] = []
+        for block in text.split("\n\n"):
+            block = block.strip()
+            if not block:
+                continue
+            event_name = ""
+            data_str = ""
+            for line in block.splitlines():
+                if line.startswith("event:"):
+                    event_name = line.split(":", 1)[1].strip()
+                elif line.startswith("data:"):
+                    data_str = line.split(":", 1)[1].strip()
+            if event_name:
+                import json as _json
+
+                out.append((event_name, _json.loads(data_str) if data_str else {}))
+        return out
+
+    @pytest.mark.asyncio
+    async def test_stream_emits_ack_router_agent_done(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        redis_store.get_session.return_value = {
+            "user_id": str(user.id),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "title": "Existing",
+        }
+        conv_service = self._conv_service_with_events(
+            [
+                {"event": "ack", "data": {"session_id": "web:s1"}},
+                {
+                    "event": "router",
+                    "data": {"classification": "tech_support", "target_agent": "tech_support"},
+                },
+                {
+                    "event": "agent_message",
+                    "data": {"agent_name": "tech_support", "content": "Hi"},
+                },
+                {"event": "done", "data": {"final_agent": "tech_support"}},
+            ]
+        )
+        app = _build_app(redis_store=redis_store, conversation_service=conv_service)
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.post(
+                "/api/chat/stream",
+                json={"session_id": "web:s1", "message": "hello"},
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 200
+        assert resp.headers["content-type"].startswith("text/event-stream")
+        events = self._parse_sse(resp.text)
+        names = [e[0] for e in events]
+        assert names == ["ack", "router", "agent_message", "done"]
+        assert events[1][1]["classification"] == "tech_support"
+        assert events[2][1]["content"] == "Hi"
+
+    @pytest.mark.asyncio
+    async def test_stream_emits_session_title_when_untitled(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        redis_store.get_session.return_value = {
+            "user_id": str(user.id),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "title": None,
+        }
+        conv_service = self._conv_service_with_events([{"event": "done", "data": {"final_agent": "router"}}])
+        app = _build_app(redis_store=redis_store, conversation_service=conv_service)
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.post(
+                "/api/chat/stream",
+                json={"session_id": "web:s2", "message": "First message ever"},
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        events = self._parse_sse(resp.text)
+        assert events[0][0] == "session_title"
+        assert events[0][1]["title"] == "First message ever"
+        redis_store.update_session_title.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_stream_passes_through_error_event(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        redis_store.get_session.return_value = {
+            "user_id": str(user.id),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "title": "x",
+        }
+        conv_service = self._conv_service_with_events(
+            [
+                {"event": "ack", "data": {"session_id": "web:s3"}},
+                {
+                    "event": "error",
+                    "data": {"code": "llm_unavailable", "message": "boom", "retriable": True},
+                },
+            ]
+        )
+        app = _build_app(redis_store=redis_store, conversation_service=conv_service)
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.post(
+                "/api/chat/stream",
+                json={"session_id": "web:s3", "message": "hi"},
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 200
+        events = self._parse_sse(resp.text)
+        assert any(name == "error" and data["code"] == "llm_unavailable" for name, data in events)
+
+    @pytest.mark.asyncio
+    async def test_stream_401_without_token(self):
+        app = _build_app()
+
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: _mock_db_session(None)
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.post(
+                "/api/chat/stream",
+                json={"session_id": "web:s4", "message": "hi"},
+            )
+
+        assert resp.status_code == 401

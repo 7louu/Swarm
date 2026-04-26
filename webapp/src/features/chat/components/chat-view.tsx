@@ -9,6 +9,7 @@ import { EmptyState } from "@/features/chat/components/empty-state";
 import { MessageComposer } from "@/features/chat/components/message-composer";
 import type { MessageComposerHandle } from "@/features/chat/components/message-composer";
 import { MessageList } from "@/features/chat/components/message-list";
+import { ThinkingStrip } from "@/features/chat/components/thinking-strip";
 import { normalizeAgentName } from "@/features/chat/lib/message-utils";
 import {
   chatKeys,
@@ -16,6 +17,7 @@ import {
   useCreateSessionMutation,
   useHistoryQuery,
   useSendMessageMutation,
+  useStreamPhase,
 } from "@/features/chat/queries";
 import type { AgentName, ChatHistoryResponse } from "@/types";
 import type { ChatViewMessage } from "@/features/chat/types";
@@ -30,6 +32,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
   const historyQuery = useHistoryQuery(sessionId);
   const createSession = useCreateSessionMutation();
   const sendMessage = useSendMessageMutation();
+  const streamPhaseQuery = useStreamPhase(sessionId);
+  const streamPhase = streamPhaseQuery.data ?? { status: "idle" as const };
 
   const composerRef = useRef<MessageComposerHandle>(null);
 
@@ -120,19 +124,12 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
       <div className="border-t border-border bg-background/80 backdrop-blur-sm">
         <div className="mx-auto w-full max-w-3xl px-4 py-3 md:px-6 md:py-4">
+          <ThinkingStrip phase={streamPhase} className="mb-2" />
           <MessageComposer
             ref={composerRef}
             isSending={isSending}
             onSubmit={handleSubmit}
           />
-          <p className="mt-2 text-center text-xs text-muted-foreground">
-            Press <kbd className="rounded border border-border px-1 font-mono">Enter</kbd>{" "}
-            to send &middot;{" "}
-            <kbd className="rounded border border-border px-1 font-mono">
-              Shift + Enter
-            </kbd>{" "}
-            for newline
-          </p>
         </div>
       </div>
     </div>
