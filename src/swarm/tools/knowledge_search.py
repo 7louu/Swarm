@@ -9,7 +9,9 @@ from swarm.tools.response import ToolResponse
 
 class KnowledgeSearchInput(BaseModel):
     query: str = Field(description="The search query to find relevant knowledge documents.")
-    domain: str = Field(description="The knowledge domain to search in (e.g. 'support', 'sales', 'projects').")
+    domain: str = Field(
+        description="The knowledge domain to search in (e.g. 'support', 'sales', 'projects', 'marketing')"
+    )
     top_k: int = Field(default=5, description="Maximum number of results to return.", ge=1, le=20)
 
 
@@ -18,7 +20,7 @@ class KnowledgeSearchTool(SwarmBaseTool):
     description: str = (
         "Search the knowledge base for relevant documents using semantic similarity. "
         "Use this when the cached context doesn't cover the question. "
-        "Available domains: support, sales, projects."
+        "Available domains: support, sales, projects, marketing."
     )
     args_schema: Type[BaseModel] = KnowledgeSearchInput
     qdrant_service: Optional[QdrantService] = None
