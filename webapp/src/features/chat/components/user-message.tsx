@@ -4,9 +4,10 @@ import { MessageTimestamp } from "./message-timestamp";
 
 interface UserMessageProps {
   message: ChatViewMessage;
+  onRetry?: () => void;
 }
 
-export function UserMessage({ message }: UserMessageProps) {
+export function UserMessage({ message, onRetry }: UserMessageProps) {
   const isFailed = message.status === "failed";
   const isSending = message.status === "sending";
 
@@ -22,12 +23,28 @@ export function UserMessage({ message }: UserMessageProps) {
         >
           <p className="whitespace-pre-wrap break-words">{message.content}</p>
         </div>
+        {isFailed && message.errorMessage ? (
+          <p className="px-1 text-xs text-destructive">
+            {message.errorMessage}
+          </p>
+        ) : null}
         <div className="flex items-center gap-2 px-1">
           {isSending && (
-            <span className="text-xs text-muted-foreground">Sending…</span>
+            <span className="text-xs text-muted-foreground">Sending...</span>
           )}
           {isFailed && (
-            <span className="text-xs text-destructive">Failed to send</span>
+            <>
+              <span className="text-xs text-destructive">Failed to send</span>
+              {onRetry ? (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+                >
+                  Retry
+                </button>
+              ) : null}
+            </>
           )}
           <MessageTimestamp timestamp={message.timestamp} showOnHover />
         </div>

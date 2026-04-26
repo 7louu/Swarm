@@ -6,6 +6,7 @@ from uuid import UUID
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 
+from swarm.agents.errors import AgentExecutionError, AgentTimeoutError
 from swarm.agents.state import AgentState
 from swarm.agents.tool_registry import ToolRegistry
 from swarm.api.services.feature_flags import FeatureFlagService
@@ -109,7 +110,13 @@ class ConversationService:
         messages_dicts = await self.redis_store.get_messages(session_id)
         history_count = len(messages_dicts)
         messages: list[BaseMessage] = [self._dict_to_base_message(msg_dict) for msg_dict in messages_dicts]
-        messages.append(HumanMessage(content=message))
+        user_message = HumanMessage(content=message)
+        messages.append(user_message)
+
+        # Persist the user message FIRST. Previously this happened after the
+        # graph ran, which meant a graph crash silently lost the user's turn
+        # from the conversation history.
+        await self.redis_store.add_message(session_id, self._base_message_to_dict(user_message))
 
         current_agent = await self.redis_store.get_current_agent(session_id)
 
@@ -138,10 +145,46 @@ class ConversationService:
             }
         }
 
-        result = await self.agent_graph.ainvoke(state, config=config)
+        try:
+            result = await self.agent_graph.ainvoke(state, config=config)
+        except AgentExecutionError as exc:
+            await self._persist_system_error(session_id, exc.code, str(exc))
+            elapsed = time.time() - start_time
+            logging.error(
+                "ConversationService: agent execution failed: %s: %s",
+                exc.code,
+                exc,
+                extra={"session_id": session_id, "duration_seconds": elapsed},
+            )
+            raise
+        except TimeoutError as exc:
+            await self._persist_system_error(session_id, "timeout", str(exc) or "Agent timed out")
+            raise AgentTimeoutError(str(exc) or "Agent timed out") from exc
+        except KeyError as exc:
+            # Missing configurable -> wiring bug, surface as agent_misconfigured.
+            await self._persist_system_error(
+                session_id,
+                "agent_misconfigured",
+                f"Missing configuration: {exc}",
+            )
+            raise AgentExecutionError(f"Missing configuration: {exc}", code="agent_misconfigured") from exc
+        except Exception as exc:
+            await self._persist_system_error(
+                session_id,
+                "agent_failed",
+                f"{type(exc).__name__}: {exc}",
+            )
+            elapsed = time.time() - start_time
+            logging.exception(
+                "ConversationService: unexpected agent error",
+                extra={"session_id": session_id, "duration_seconds": elapsed},
+            )
+            raise AgentExecutionError(str(exc) or "Agent execution failed") from exc
 
         final_messages: list[BaseMessage] = result.get("messages", [])
-        new_messages = final_messages[history_count:]
+        # `history_count + 1` accounts for the user message we already
+        # persisted above; only persist messages produced by the graph.
+        new_messages = final_messages[history_count + 1 :]
         for msg in new_messages:
             msg_dict = self._base_message_to_dict(msg)
             await self.redis_store.add_message(session_id, msg_dict)
@@ -189,6 +232,29 @@ class ConversationService:
             "transfer_occurred": transfer_count > 0,
             "disabled_agent": disabled_agent,
         }
+
+    async def _persist_system_error(self, session_id: str, code: str, detail: str) -> None:
+        """Persist a system error marker to Redis history.
+
+        Failure here is logged but never re-raised — losing the marker is
+        acceptable; what matters is that the original exception bubbles up.
+        """
+        try:
+            await self.redis_store.add_message(
+                session_id,
+                {
+                    "type": "system",
+                    "content": f"[error] {detail}",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "additional_kwargs": {"error_code": code},
+                },
+            )
+        except Exception as exc:
+            logging.warning(
+                "ConversationService: failed to persist system error marker: %s",
+                exc,
+                extra={"session_id": session_id},
+            )
 
     async def _write_message_logs(
         self,
@@ -280,6 +346,30 @@ class ConversationService:
             if result["content"]:
                 await self.chatwoot_client.send_message(conversation_id, result["content"])
 
+        except AgentExecutionError as e:
+            if e.code == "agent_misconfigured":
+                logging.error(
+                    "ConversationService: config error: %s",
+                    str(e),
+                    extra={"session_id": session_id},
+                )
+                fallback_text = "[Configuration error. Please contact support.]"
+            else:
+                logging.error(
+                    "ConversationService: graph execution error: %s: %s",
+                    e.code,
+                    str(e),
+                    extra={"session_id": session_id},
+                )
+                fallback_text = "[An error occurred. Please try again.]"
+            try:
+                await self.chatwoot_client.send_message(conversation_id, fallback_text)
+            except Exception as send_err:
+                logging.error(
+                    "ConversationService: failed to send error message: %s",
+                    type(send_err).__name__,
+                    extra={"session_id": session_id},
+                )
         except KeyError as e:
             logging.error(
                 "ConversationService: config key error: %s",

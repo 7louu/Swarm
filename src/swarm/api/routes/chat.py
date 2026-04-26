@@ -4,9 +4,13 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 
+from swarm.agents.errors import AgentExecutionError
 from swarm.api.auth.dependencies import get_current_user
 from swarm.api.models.chat_models import (
+    ChatErrorPayload,
+    ChatErrorResponse,
     ChatHistoryMessage,
     ChatHistoryResponse,
     ChatMessageRequest,
@@ -136,7 +140,15 @@ async def get_history(
     )
 
 
-@router.post("/message", response_model=ChatMessageResponse)
+@router.post(
+    "/message",
+    response_model=ChatMessageResponse,
+    responses={
+        500: {"model": ChatErrorResponse},
+        502: {"model": ChatErrorResponse},
+        504: {"model": ChatErrorResponse},
+    },
+)
 async def send_message(
     body: ChatMessageRequest,
     request: Request,
@@ -151,7 +163,25 @@ async def send_message(
         session_title = _derive_title(body.message)
         await redis_store.update_session_title(body.session_id, session_title)
 
-    result = await conversation_service.handle_web_message(body.session_id, body.message, user_id=current_user.id)
+    try:
+        result = await conversation_service.handle_web_message(body.session_id, body.message, user_id=current_user.id)
+    except AgentExecutionError as exc:
+        logging.warning(
+            "Chat send_message: agent error code=%s session_id=%s",
+            exc.code,
+            body.session_id,
+        )
+        envelope = ChatErrorResponse(
+            error=ChatErrorPayload(
+                code=exc.code,
+                message=str(exc),
+                retriable=exc.retriable,
+            )
+        )
+        return JSONResponse(
+            status_code=exc.http_status,
+            content=envelope.model_dump(),
+        )
 
     return ChatMessageResponse(
         agent_name=result["agent_name"],

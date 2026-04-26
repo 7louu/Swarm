@@ -9,9 +9,17 @@ class AuthConfig(BaseSettings):
     jwt_algorithm: str = Field(validation_alias="SWARM_JWT_ALGORITHM", default="HS256")
     access_token_expire_minutes: int = Field(
         validation_alias="SWARM_JWT_ACCESS_TOKEN_EXPIRE_MINUTES",
-        default=30,
+        default=15,
+    )
+    refresh_token_expire_days: int = Field(
+        validation_alias="SWARM_JWT_REFRESH_TOKEN_EXPIRE_DAYS",
+        default=14,
     )
     cookie_name: str = Field(validation_alias="SWARM_AUTH_COOKIE_NAME")
+    refresh_cookie_name: str = Field(
+        validation_alias="SWARM_AUTH_REFRESH_COOKIE_NAME",
+        default="swarm_refresh",
+    )
     cookie_secure: bool = Field(validation_alias="SWARM_AUTH_COOKIE_SECURE")
     cookie_samesite: str = Field(validation_alias="SWARM_AUTH_COOKIE_SAMESITE")
     cookie_domain: str | None = Field(validation_alias="SWARM_AUTH_COOKIE_DOMAIN")
@@ -40,6 +48,13 @@ class AuthConfig(BaseSettings):
     def validate_access_token_expire_minutes(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("Access token expiration must be a positive integer.")
+        return value
+
+    @field_validator("refresh_token_expire_days")
+    @classmethod
+    def validate_refresh_token_expire_days(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("Refresh token expiration must be a positive integer.")
         return value
 
 

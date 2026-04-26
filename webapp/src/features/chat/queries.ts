@@ -11,6 +11,7 @@ import type {
   ChatSession,
   ChatSessionListResponse,
 } from "@/types";
+import { ApiResponseError } from "@/lib/api";
 import { chatApi } from "./api";
 import type { ChatViewMessage } from "./types";
 import { toViewMessage } from "./types";
@@ -85,6 +86,10 @@ interface SendMessageContext {
   previousHistory?: ChatHistoryResponse;
 }
 
+// Hard ceiling on agent processing. Matches backend expectations and prevents
+// indefinite "sending" spinners when something upstream is wedged.
+const SEND_TIMEOUT_MS = 90_000;
+
 export function useSendMessageMutation() {
   const qc = useQueryClient();
   return useMutation<
@@ -93,8 +98,16 @@ export function useSendMessageMutation() {
     { sessionId: string; message: string },
     SendMessageContext
   >({
-    mutationFn: ({ sessionId, message }) =>
-      chatApi.sendMessage({ session_id: sessionId, message }),
+    mutationFn: ({ sessionId, message }) => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
+      return chatApi
+        .sendMessage(
+          { session_id: sessionId, message },
+          { signal: controller.signal }
+        )
+        .finally(() => clearTimeout(timeoutId));
+    },
 
     onMutate: async ({ sessionId, message }) => {
       await qc.cancelQueries({ queryKey: chatKeys.history(sessionId) });
@@ -125,6 +138,8 @@ export function useSendMessageMutation() {
               content: message,
               timestamp: optimisticMsg.timestamp,
               agent_name: null,
+              _client_id: optimisticId,
+              _status: "sending",
             },
           ],
         })
@@ -133,32 +148,82 @@ export function useSendMessageMutation() {
       return { optimisticId, sessionId, previousHistory };
     },
 
-    onError: (_err, { sessionId }, context) => {
-      if (context?.previousHistory) {
-        qc.setQueryData(
-          chatKeys.history(sessionId),
-          context.previousHistory
-        );
-      }
-    },
+    onError: (err, { sessionId }, context) => {
+      // Keep the optimistic message in place but flip it to "failed" so the
+      // user can see what they typed, retry it, or copy it out. Reverting on
+      // error (the previous behavior) caused silent data loss whenever the
+      // agent took too long or the LLM was unavailable.
+      let code = "unknown";
+      let detail = err?.message ?? "Unable to send message";
+      let retriable = true;
 
-    onSuccess: (response, { sessionId }) => {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        code = "timeout";
+        detail = "The agent took too long to respond. Try again.";
+      } else if (err instanceof ApiResponseError) {
+        const data = err.data as unknown as
+          | { error?: { code?: string; message?: string; retriable?: boolean } }
+          | undefined;
+        if (data?.error) {
+          code = data.error.code ?? code;
+          detail = data.error.message ?? detail;
+          retriable = data.error.retriable ?? true;
+        } else {
+          code = `http_${err.status}`;
+          detail = err.message;
+          retriable = err.status >= 500;
+        }
+      }
+
       qc.setQueryData<ChatHistoryResponse>(
         chatKeys.history(sessionId),
-        (prev) => ({
-          session_id: sessionId,
-          current_agent: response.agent_name,
-          messages: [
-            ...(prev?.messages ?? []),
-            {
-              type: "assistant",
-              content: response.content,
-              timestamp: response.timestamp,
-              agent_name: response.agent_name,
-              disabled_agent: response.disabled_agent ?? null,
-            },
-          ],
-        })
+        (prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            messages: prev.messages.map((m) =>
+              m._client_id === context?.optimisticId
+                ? {
+                    ...m,
+                    _status: "failed",
+                    _error_code: code,
+                    _error_message: detail,
+                  }
+                : m
+            ),
+          };
+        }
+      );
+
+      // Surface retriability to the dev console for now; UI affordance comes
+      // from the message bubble.
+      void retriable;
+    },
+
+    onSuccess: (response, { sessionId }, context) => {
+      qc.setQueryData<ChatHistoryResponse>(
+        chatKeys.history(sessionId),
+        (prev) => {
+          const cleaned = (prev?.messages ?? []).map((m) =>
+            m._client_id === context?.optimisticId
+              ? { ...m, _status: "sent" as const }
+              : m
+          );
+          return {
+            session_id: sessionId,
+            current_agent: response.agent_name,
+            messages: [
+              ...cleaned,
+              {
+                type: "assistant",
+                content: response.content,
+                timestamp: response.timestamp,
+                agent_name: response.agent_name,
+                disabled_agent: response.disabled_agent ?? null,
+              },
+            ],
+          };
+        }
       );
 
       if (response.session_title != null) {

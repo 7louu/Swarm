@@ -143,7 +143,10 @@ class TestGoogleCallback:
         assert "swarm_session=" in set_cookie
 
         session.add.assert_called()
-        created = session.add.call_args_list[-1].args[0]
+        # Login flow now also adds a RefreshToken row; pick out the User.
+        added_users = [call.args[0] for call in session.add.call_args_list if isinstance(call.args[0], User)]
+        assert len(added_users) == 1
+        created = added_users[0]
         assert isinstance(created, User)
         assert created.email == "new@example.com"
         assert created.auth_provider == AuthProvider.GOOGLE

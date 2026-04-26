@@ -17,6 +17,9 @@ export interface ChatViewMessage {
   // agent. The canonical agent name (e.g. "tech_support") drives a special
   // "unavailable" bubble treatment in AssistantMessage.
   disabled_agent?: AgentName | null;
+  // Populated when `status === "failed"` to drive the failed-state bubble.
+  errorCode?: string;
+  errorMessage?: string;
 }
 
 /**
@@ -39,14 +42,16 @@ export function toViewMessage(
   index: number
 ): ChatViewMessage {
   return {
-    id: `srv-${msg.timestamp ?? ""}-${index}`,
+    id: msg._client_id ?? `srv-${msg.timestamp ?? ""}-${index}`,
     type: (msg.type as MessageType) ?? "assistant",
     content: msg.content,
     timestamp: msg.timestamp,
     agent_name: (msg.agent_name as AgentName | null) ?? null,
-    status: "sent",
+    status: msg._status ?? "sent",
     disabled_agent: msg.disabled_agent
       ? normalizeAgentName(msg.disabled_agent)
       : null,
+    errorCode: msg._error_code,
+    errorMessage: msg._error_message,
   };
 }

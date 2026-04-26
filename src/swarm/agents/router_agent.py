@@ -3,9 +3,10 @@ import logging
 import time
 from typing import Any
 
-from langchain_core.messages import AIMessage, BaseMessage, SystemMessage
+from langchain_core.messages import BaseMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
+from swarm.agents.errors import AgentExecutionError, AgentLLMError
 from swarm.agents.state import AgentState
 from swarm.api.services.feature_flags import CLASSIFICATION_TO_FLAG, FeatureFlagService
 from swarm.prompts.context_builder import ContextBuilder
@@ -201,14 +202,10 @@ async def router_agent_node(state: AgentState, config: RunnableConfig) -> dict:
             extra={"session_id": session_id, "duration_seconds": elapsed},
         )
 
-        return {
-            "messages": [AIMessage(content="[Router configuration error. Please contact support.]")],
-            "classification": "unknown",
-            "classification_confidence": 0.0,
-            "current_agent": "router",
-            "transfer_requested": False,
-            "transfer_count": state.get("transfer_count", 0),
-        }
+        raise AgentExecutionError(f"Router configuration error: missing {e}", code="agent_misconfigured") from e
+
+    except AgentExecutionError:
+        raise
 
     except Exception as e:
         elapsed = time.time() - start_time
@@ -218,12 +215,4 @@ async def router_agent_node(state: AgentState, config: RunnableConfig) -> dict:
             str(e),
             extra={"session_id": session_id, "duration_seconds": elapsed},
         )
-
-        return {
-            "messages": [AIMessage(content="[An error occurred. Please try again.]")],
-            "classification": "unknown",
-            "classification_confidence": 0.0,
-            "current_agent": "router",
-            "transfer_requested": False,
-            "transfer_count": state.get("transfer_count", 0),
-        }
+        raise AgentLLMError(f"Router LLM call failed: {type(e).__name__}: {e}") from e

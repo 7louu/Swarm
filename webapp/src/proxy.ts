@@ -10,6 +10,7 @@ const PUBLIC_PATHS = [
 ];
 
 const SESSION_COOKIE = "swarm_session";
+const REFRESH_COOKIE = "swarm_refresh";
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some(
@@ -39,23 +40,27 @@ function isSuperPath(pathname: string) {
 export default function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const sessionToken = request.cookies.get(SESSION_COOKIE)?.value;
+  const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
   const hasSession = !!sessionToken;
+  // Treat presence of either cookie as "authenticated enough to render".
+  // The client will silently refresh the access cookie on the first 401.
+  const hasAnyAuth = hasSession || !!refreshToken;
 
   // Unauthenticated access to any protected path -> /login?from=<path>
-  if (!hasSession && !isPublic(pathname)) {
+  if (!hasAnyAuth && !isPublic(pathname)) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("from", pathname);
     return NextResponse.redirect(loginUrl);
   }
 
   // Authenticated user hitting a public auth page -> /home
-  if (hasSession && isPublic(pathname)) {
+  if (hasAnyAuth && isPublic(pathname)) {
     return NextResponse.redirect(new URL("/home", request.url));
   }
 
-  // Role gates for (admin) and (super) groups. JWT is decoded without
-  // signature verification — backend remains the authoritative validator;
-  // this only prevents wasted server-render work for clearly wrong roles.
+  // Role gates for (admin) and (super) groups. We can only decode the access
+  // JWT; if it's missing (refresh-only state) we fall through and let the
+  // server-rendered page enforce after the silent refresh on the client.
   if (hasSession && (isAdminPath(pathname) || isSuperPath(pathname))) {
     const claims = sessionToken ? decodeSessionClaims(sessionToken) : null;
     const role = claims?.role;

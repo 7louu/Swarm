@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useEffect } from "react";
+import { useMemo, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AgentContextBar } from "@/features/chat/components/agent-context-bar";
 import { EmptyState } from "@/features/chat/components/empty-state";
@@ -10,12 +11,14 @@ import type { MessageComposerHandle } from "@/features/chat/components/message-c
 import { MessageList } from "@/features/chat/components/message-list";
 import { normalizeAgentName } from "@/features/chat/lib/message-utils";
 import {
+  chatKeys,
   historyToViewMessages,
   useCreateSessionMutation,
   useHistoryQuery,
   useSendMessageMutation,
 } from "@/features/chat/queries";
-import type { AgentName } from "@/types";
+import type { AgentName, ChatHistoryResponse } from "@/types";
+import type { ChatViewMessage } from "@/features/chat/types";
 
 interface ChatViewProps {
   sessionId: string | null;
@@ -23,6 +26,7 @@ interface ChatViewProps {
 
 export function ChatView({ sessionId }: ChatViewProps) {
   const router = useRouter();
+  const qc = useQueryClient();
   const historyQuery = useHistoryQuery(sessionId);
   const createSession = useCreateSessionMutation();
   const sendMessage = useSendMessageMutation();
@@ -66,6 +70,28 @@ export function ChatView({ sessionId }: ChatViewProps) {
     composerRef.current?.focus();
   };
 
+  const handleRetryMessage = useCallback(
+    (failed: ChatViewMessage) => {
+      if (!sessionId || failed.status !== "failed") return;
+      // Drop the failed bubble from the cache; the mutation will re-insert a
+      // fresh optimistic entry.
+      qc.setQueryData<ChatHistoryResponse>(
+        chatKeys.history(sessionId),
+        (prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            messages: prev.messages.filter(
+              (m) => m._client_id !== failed.id
+            ),
+          };
+        }
+      );
+      sendMessage.mutate({ sessionId, message: failed.content });
+    },
+    [qc, sendMessage, sessionId]
+  );
+
   const showEmpty = !sessionId || viewMessages.length === 0;
   const isSending = sendMessage.isPending || createSession.isPending;
 
@@ -86,6 +112,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
               messages={viewMessages}
               isAgentTyping={isSending}
               typingAgent={currentAgent}
+              onRetryMessage={handleRetryMessage}
             />
           </div>
         )}

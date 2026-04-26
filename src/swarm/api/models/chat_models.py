@@ -17,6 +17,17 @@ class ChatMessageRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
 
 
+class ChatErrorPayload(BaseModel):
+    code: str
+    message: str
+    retriable: bool = True
+
+
+class ChatErrorResponse(BaseModel):
+    ok: bool = False
+    error: ChatErrorPayload
+
+
 class ChatMessageResponse(BaseModel):
     agent_name: str
     content: str

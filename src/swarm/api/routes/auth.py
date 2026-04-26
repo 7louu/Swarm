@@ -2,12 +2,17 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from swarm.api.auth.config import get_auth_config
-from swarm.api.auth.cookies import clear_session_cookie, set_session_cookie
+from swarm.api.auth.cookies import (
+    clear_refresh_cookie,
+    clear_session_cookie,
+    set_refresh_cookie,
+    set_session_cookie,
+)
 from swarm.api.auth.dependencies import (
     get_current_user,
     rate_limit_login,
@@ -28,6 +33,12 @@ from swarm.api.auth.google_oauth import (
     get_google_oauth_config,
     is_google_oauth_configured,
     verify_oauth_state_token,
+)
+from swarm.api.auth.refresh_tokens import (
+    find_refresh_token,
+    issue_refresh_token,
+    revoke_all_for_user,
+    revoke_refresh_token,
 )
 from swarm.api.auth.security import create_access_token, hash_password, verify_password
 from swarm.api.models.auth import (
@@ -59,6 +70,7 @@ async def get_auth_providers() -> AuthProvidersResponse:
 @router.post("/auth/login", response_model=LoginResponse)
 async def login(
     body: LoginRequest,
+    request: Request,
     response: Response,
     session: AsyncSession = Depends(get_session),
     _rate_limit: None = Depends(rate_limit_login),
@@ -88,6 +100,16 @@ async def login(
 
     token = create_access_token(str(user.id), user.role.value)
     set_session_cookie(response, token, auth_config)
+
+    raw_refresh, _row = await issue_refresh_token(
+        session,
+        user.id,
+        user_agent=request.headers.get("user-agent"),
+        ip_address=request.client.host if request.client else None,
+    )
+    await session.commit()
+    set_refresh_cookie(response, raw_refresh, auth_config)
+
     return LoginResponse(access_token=token)
 
 
@@ -137,12 +159,80 @@ async def signup(
 
 @router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
+    request: Request,
     response: Response,
+    session: AsyncSession = Depends(get_session),
     _user: User = Depends(get_current_user),
 ) -> Response:
-    clear_session_cookie(response, get_auth_config())
+    auth_config = get_auth_config()
+    refresh_cookie = request.cookies.get(auth_config.refresh_cookie_name)
+    if refresh_cookie:
+        await revoke_refresh_token(session, refresh_cookie)
+        await session.commit()
+    clear_session_cookie(response, auth_config)
+    clear_refresh_cookie(response, auth_config)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
+
+
+@router.post("/auth/refresh", response_model=LoginResponse)
+async def refresh(
+    request: Request,
+    response: Response,
+    session: AsyncSession = Depends(get_session),
+) -> LoginResponse:
+    auth_config = get_auth_config()
+    raw = request.cookies.get(auth_config.refresh_cookie_name)
+    if not raw:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing refresh token",
+        )
+
+    def _unauth_with_cleared_cookies(detail: str) -> JSONResponse:
+        resp = JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content={"detail": detail},
+        )
+        clear_session_cookie(resp, auth_config)
+        clear_refresh_cookie(resp, auth_config)
+        return resp
+
+    row = await find_refresh_token(session, raw)
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid refresh token",
+        )
+
+    if row.revoked_at is not None:
+        # Revoked-token reuse: someone replayed an old cookie. Revoke the
+        # whole family and force re-login.
+        await revoke_all_for_user(session, row.user_id)
+        await session.commit()
+        return _unauth_with_cleared_cookies("Refresh token reuse detected")
+
+    if not row.is_active:
+        return _unauth_with_cleared_cookies("Refresh token expired")
+
+    user_result = await session.execute(select(User).where(User.id == row.user_id))
+    user = user_result.scalars().first()
+    if user is None or not user.is_active:
+        return _unauth_with_cleared_cookies("User unavailable")
+
+    new_raw, _new_row = await issue_refresh_token(
+        session,
+        user.id,
+        user_agent=request.headers.get("user-agent"),
+        ip_address=request.client.host if request.client else None,
+        replaces=row,
+    )
+    await session.commit()
+
+    access_token = create_access_token(str(user.id), user.role.value)
+    set_session_cookie(response, access_token, auth_config)
+    set_refresh_cookie(response, new_raw, auth_config)
+    return LoginResponse(access_token=access_token)
 
 
 @router.post("/auth/register", response_model=UserResponse, status_code=201)
@@ -308,6 +398,16 @@ async def google_callback(
     token = create_access_token(str(user.id), user.role.value)
     redirect = RedirectResponse(url=google_config.frontend_url)
     set_session_cookie(redirect, token, auth_config)
+
+    raw_refresh, _row = await issue_refresh_token(
+        session,
+        user.id,
+        user_agent=request.headers.get("user-agent"),
+        ip_address=request.client.host if request.client else None,
+    )
+    await session.commit()
+    set_refresh_cookie(redirect, raw_refresh, auth_config)
+
     redirect.delete_cookie(
         key=OAUTH_STATE_COOKIE,
         path="/",
