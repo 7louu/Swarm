@@ -698,3 +698,169 @@ class TestCookieAuth:
             response = await ac.get("/api/auth/me")
 
         assert response.status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# Refresh-token rotation (M1)
+# ---------------------------------------------------------------------------
+class TestRefreshTokens:
+    @pytest.fixture(autouse=True)
+    def _mock_config(self, monkeypatch):
+        monkeypatch.setenv("SWARM_JWT_SECRET_KEY", TEST_SECRET)
+        monkeypatch.setenv("SWARM_AUTH_COOKIE_SECURE", "false")
+        from swarm.api.auth.config import get_auth_config
+
+        get_auth_config.cache_clear()
+
+    @pytest.mark.asyncio
+    async def test_login_sets_refresh_cookie(self):
+        user = _make_user(password="correctpassword")
+        session = _mock_session_with_user(user)
+
+        app = _build_app()
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.post(
+                "/api/auth/login",
+                json={"email": "test@example.com", "password": "correctpassword"},
+            )
+
+        assert response.status_code == 200
+        cookies = response.headers.get_list("set-cookie")
+        joined = "\n".join(cookies)
+        assert "swarm_session=" in joined
+        assert "swarm_refresh=" in joined
+        assert "Path=/api/auth" in joined  # refresh cookie scoped
+
+    @pytest.mark.asyncio
+    async def test_refresh_without_cookie_returns_401(self):
+        session = _mock_session_with_user(None)
+        app = _build_app()
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.post("/api/auth/refresh")
+
+        assert response.status_code == 401
+        assert "missing" in response.json()["detail"].lower()
+
+    @pytest.mark.asyncio
+    async def test_refresh_with_invalid_cookie_returns_401(self):
+        # session.execute returns no row -> find_refresh_token returns None.
+        session = _mock_session_with_user(None)
+        app = _build_app()
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.post(
+                "/api/auth/refresh",
+                cookies={"swarm_refresh": "totally-bogus-token"},
+            )
+
+        assert response.status_code == 401
+
+    @pytest.mark.asyncio
+    async def test_refresh_rotates_and_returns_new_access_token(self):
+        from datetime import timedelta as _td
+
+        from swarm.api.auth.security import hash_refresh_token
+        from swarm.database.models.refresh_token import RefreshToken
+
+        user = _make_user()
+        raw = "valid-refresh-token-cookie-value"
+        token_row = RefreshToken(
+            id=uuid.uuid4(),
+            user_id=user.id,
+            token_hash=hash_refresh_token(raw),
+            expires_at=_NOW + _td(days=7),
+        )
+
+        # First execute() call (find_refresh_token) returns the row;
+        # second (load user) returns the user.
+        result_token = MagicMock()
+        result_token.scalars.return_value.first.return_value = token_row
+        result_user = MagicMock()
+        result_user.scalars.return_value.first.return_value = user
+
+        session = AsyncMock()
+        session.execute.side_effect = [result_token, result_user]
+        session.add = MagicMock()
+
+        async def _refresh(_obj):
+            return None
+
+        session.refresh = _refresh
+
+        app = _build_app()
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.post(
+                "/api/auth/refresh",
+                cookies={"swarm_refresh": raw},
+            )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert "access_token" in body
+        # Old row was revoked
+        assert token_row.revoked_at is not None
+        # Both cookies re-issued
+        joined = "\n".join(response.headers.get_list("set-cookie"))
+        assert "swarm_session=" in joined
+        assert "swarm_refresh=" in joined
+
+    @pytest.mark.asyncio
+    async def test_refresh_with_revoked_token_clears_cookies(self):
+        from datetime import timedelta as _td
+
+        from swarm.api.auth.security import hash_refresh_token
+        from swarm.database.models.refresh_token import RefreshToken
+
+        user = _make_user()
+        raw = "already-revoked-token"
+        token_row = RefreshToken(
+            id=uuid.uuid4(),
+            user_id=user.id,
+            token_hash=hash_refresh_token(raw),
+            expires_at=_NOW + _td(days=7),
+            revoked_at=_NOW,
+        )
+
+        result_token = MagicMock()
+        result_token.scalars.return_value.first.return_value = token_row
+        # revoke_all_for_user runs an additional execute() that returns []
+        result_active = MagicMock()
+        result_active.scalars.return_value.all.return_value = []
+
+        session = AsyncMock()
+        session.execute.side_effect = [result_token, result_active]
+        session.add = MagicMock()
+
+        app = _build_app()
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            response = await ac.post(
+                "/api/auth/refresh",
+                cookies={"swarm_refresh": raw},
+            )
+
+        assert response.status_code == 401
+        assert "reuse" in response.json()["detail"].lower()
+        joined = "\n".join(response.headers.get_list("set-cookie"))
+        # Both cookies cleared
+        assert "swarm_session=" in joined
+        assert "swarm_refresh=" in joined
+        assert "Max-Age=0" in joined or "max-age=0" in joined or "1970" in joined

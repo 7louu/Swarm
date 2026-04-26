@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
+from swarm.agents.errors import AgentExecutionError
 from swarm.api.services.conversation import ConversationService
 
 
@@ -197,7 +198,9 @@ class TestProcessMessage:
     async def test_error_propagates(self, service, mock_agent_graph):
         mock_agent_graph.ainvoke.side_effect = RuntimeError("Graph crashed")
 
-        with pytest.raises(RuntimeError, match="Graph crashed"):
+        # Raw exceptions are wrapped in AgentExecutionError so the chat route
+        # can translate them into a typed error envelope.
+        with pytest.raises(AgentExecutionError, match="Graph crashed"):
             await service._process_message("web:abc", "Hello")
 
     @pytest.mark.asyncio
@@ -234,8 +237,9 @@ class TestHandleWebMessage:
     async def test_error_propagates_to_caller(self, service, mock_agent_graph):
         mock_agent_graph.ainvoke.side_effect = KeyError("missing_key")
 
-        with pytest.raises(KeyError, match="missing_key"):
+        with pytest.raises(AgentExecutionError) as excinfo:
             await service.handle_web_message("web:abc", "Hello")
+        assert excinfo.value.code == "agent_misconfigured"
 
     @pytest.mark.asyncio
     async def test_works_without_chatwoot_client(self, service_no_chatwoot):

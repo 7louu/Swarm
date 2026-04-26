@@ -1,3 +1,5 @@
+import hashlib
+import secrets
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -23,6 +25,7 @@ def create_access_token(user_id: str, role: str) -> str:
         "role": role,
         "exp": expire,
         "iat": datetime.now(timezone.utc),
+        "type": "access",
     }
     return jwt.encode(payload, config.jwt_secret_key, algorithm=config.jwt_algorithm)
 
@@ -43,3 +46,16 @@ def decode_access_token(token: str) -> dict:
             detail="Invalid token",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+
+def generate_refresh_token() -> str:
+    return secrets.token_urlsafe(48)
+
+
+def hash_refresh_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def refresh_token_expiry() -> datetime:
+    config = get_auth_config()
+    return datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=config.refresh_token_expire_days)

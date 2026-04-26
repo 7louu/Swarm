@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/use-auth";
 import { AGENT_META } from "../lib/agent-meta";
-import type { AgentName } from "@/types";
+import type { AgentName, PrimaryUseCase } from "@/types";
 import { SuggestionChip } from "./suggestion-chip";
 
 interface Suggestion {
@@ -36,6 +37,83 @@ const DEFAULT_SUGGESTIONS: readonly Suggestion[] = [
   },
 ];
 
+const SUGGESTIONS_BY_USE_CASE: Record<PrimaryUseCase, readonly Suggestion[]> = {
+  support: [
+    {
+      label: "Triage an incident",
+      description: "Walk through a customer issue",
+      prompt: "A customer reports their dashboard won't load. Help me triage.",
+    },
+    {
+      label: "Draft a status update",
+      description: "Customer-facing",
+      prompt: "Draft a status update for an ongoing incident in plain English.",
+    },
+    {
+      label: "Explain an error",
+      description: "Make it user-friendly",
+      prompt: "Translate this error trace into something I can send a customer.",
+    },
+  ],
+  sales: [
+    {
+      label: "Qualify a lead",
+      description: "Discovery questions",
+      prompt: "Help me qualify a lead I just received from a webinar.",
+    },
+    {
+      label: "Draft a follow-up email",
+      description: "After a demo",
+      prompt: "Draft a follow-up email after a product demo with a mid-market prospect.",
+    },
+    {
+      label: "Handle an objection",
+      description: '"It is too expensive"',
+      prompt: 'Customer says "your pricing is too high". How should I respond?',
+    },
+  ],
+  project_management: [
+    {
+      label: "Brief me on a project",
+      description: "Status, risks, next steps",
+      prompt: "Give me a status briefing on our active projects.",
+    },
+    {
+      label: "Plan a sprint",
+      description: "Two-week cycle",
+      prompt: "Help me plan a two-week sprint with these tickets in mind.",
+    },
+    {
+      label: "Spot risks",
+      description: "On a deliverable",
+      prompt: "What risks should I be watching on the upcoming launch?",
+    },
+  ],
+  marketing: [
+    {
+      label: "Draft marketing copy",
+      description: "A short social post",
+      prompt: "Draft a short social post announcing a new feature.",
+    },
+    {
+      label: "Brainstorm campaigns",
+      description: "Quarterly themes",
+      prompt: "Brainstorm three campaign themes for next quarter.",
+    },
+    {
+      label: "Refresh a landing page",
+      description: "Improve hero copy",
+      prompt: "Help me refresh the hero copy on a SaaS landing page.",
+    },
+  ],
+  all: DEFAULT_SUGGESTIONS,
+};
+
+function getSuggestions(useCase: PrimaryUseCase | null): readonly Suggestion[] {
+  if (!useCase) return DEFAULT_SUGGESTIONS;
+  return SUGGESTIONS_BY_USE_CASE[useCase] ?? DEFAULT_SUGGESTIONS;
+}
+
 const AGENT_ORDER: AgentName[] = [
   "router",
   "tech_support",
@@ -51,14 +129,28 @@ interface EmptyStateProps {
 
 export function EmptyState({ onSelectPrompt, className }: EmptyStateProps) {
   const [hoveredAgent, setHoveredAgent] = useState<AgentName | null>(null);
+  const { user } = useAuth();
+  const suggestions = getSuggestions(user?.primary_use_case ?? null);
 
   return (
     <div
       className={cn(
-        "mx-auto flex w-full max-w-2xl flex-col items-center gap-10 px-4 py-12 text-center",
+        "relative mx-auto flex w-full max-w-2xl flex-col items-center gap-10 px-4 py-12 text-center",
         className
       )}
     >
+      {/*
+        Ambient gradient blobs. `motion-safe:` ensures they only animate when
+        the user has not requested reduced motion.
+      */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+      >
+        <div className="motion-safe:animate-pulse absolute -top-10 left-1/4 h-48 w-48 rounded-full bg-primary/10 blur-3xl" />
+        <div className="motion-safe:animate-pulse absolute bottom-0 right-1/4 h-56 w-56 rounded-full bg-purple-500/10 blur-3xl [animation-delay:1.5s]" />
+      </div>
+
       {/* Wordmark + tagline */}
       <motion.div
         className="flex flex-col items-center gap-2"
@@ -151,7 +243,7 @@ export function EmptyState({ onSelectPrompt, className }: EmptyStateProps) {
         animate={{ opacity: 1 }}
         transition={{ delay: 0.55, duration: 0.3 }}
       >
-        {DEFAULT_SUGGESTIONS.map((s) => (
+        {suggestions.map((s) => (
           <SuggestionChip
             key={s.label}
             label={s.label}

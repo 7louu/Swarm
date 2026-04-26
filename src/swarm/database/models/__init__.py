@@ -7,6 +7,7 @@ from swarm.database.models.linkedin_credential import LinkedinCredential as Link
 from swarm.database.models.message_log import MessageLog as MessageLog
 from swarm.database.models.posting_schedule import PostingSchedule as PostingSchedule
 from swarm.database.models.project import Project as Project
+from swarm.database.models.refresh_token import RefreshToken as RefreshToken
 from swarm.database.models.task import Task as Task
 from swarm.database.models.ticket import Ticket as Ticket
 from swarm.database.models.tool_call_log import ToolCallLog as ToolCallLog

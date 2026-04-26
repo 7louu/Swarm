@@ -1,12 +1,17 @@
+import json
 import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse, StreamingResponse
 
+from swarm.agents.errors import AgentExecutionError
 from swarm.api.auth.dependencies import get_current_user
 from swarm.api.models.chat_models import (
+    ChatErrorPayload,
+    ChatErrorResponse,
     ChatHistoryMessage,
     ChatHistoryResponse,
     ChatMessageRequest,
@@ -136,7 +141,15 @@ async def get_history(
     )
 
 
-@router.post("/message", response_model=ChatMessageResponse)
+@router.post(
+    "/message",
+    response_model=ChatMessageResponse,
+    responses={
+        500: {"model": ChatErrorResponse},
+        502: {"model": ChatErrorResponse},
+        504: {"model": ChatErrorResponse},
+    },
+)
 async def send_message(
     body: ChatMessageRequest,
     request: Request,
@@ -151,7 +164,25 @@ async def send_message(
         session_title = _derive_title(body.message)
         await redis_store.update_session_title(body.session_id, session_title)
 
-    result = await conversation_service.handle_web_message(body.session_id, body.message, user_id=current_user.id)
+    try:
+        result = await conversation_service.handle_web_message(body.session_id, body.message, user_id=current_user.id)
+    except AgentExecutionError as exc:
+        logging.warning(
+            "Chat send_message: agent error code=%s session_id=%s",
+            exc.code,
+            body.session_id,
+        )
+        envelope = ChatErrorResponse(
+            error=ChatErrorPayload(
+                code=exc.code,
+                message=str(exc),
+                retriable=exc.retriable,
+            )
+        )
+        return JSONResponse(
+            status_code=exc.http_status,
+            content=envelope.model_dump(),
+        )
 
     return ChatMessageResponse(
         agent_name=result["agent_name"],
@@ -206,4 +237,68 @@ async def rename_session(
         session_id=session_id,
         created_at=datetime.fromisoformat(session_data["created_at"]),
         title=body.title,
+    )
+
+
+def _format_sse(event_name: str, data: dict) -> bytes:
+    # Server-Sent Events frame: "event: <name>\ndata: <json>\n\n".
+    payload = json.dumps(data, separators=(",", ":"), default=str)
+    return f"event: {event_name}\ndata: {payload}\n\n".encode("utf-8")
+
+
+@router.post("/stream")
+async def stream_message(
+    body: ChatMessageRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    """Streaming counterpart of :func:`send_message`.
+
+    Emits ordered SSE events (`ack`, `router`, `agent_message`, `done`,
+    `error`) so the UI can show live progress. Persistence is identical to
+    the non-streaming endpoint and is handled by
+    ``ConversationService.stream_web_message``.
+    """
+    session_data = await _validate_session_ownership(request, body.session_id, current_user)
+    redis_store = request.app.state.redis_store
+    conversation_service = request.app.state.conversation_service
+
+    session_title: Optional[str] = None
+    if session_data.get("title") is None:
+        session_title = _derive_title(body.message)
+        await redis_store.update_session_title(body.session_id, session_title)
+
+    async def _event_source():
+        if session_title is not None:
+            yield _format_sse(
+                "session_title",
+                {"session_id": body.session_id, "title": session_title},
+            )
+        try:
+            async for event in conversation_service.stream_web_message(
+                body.session_id, body.message, user_id=current_user.id
+            ):
+                yield _format_sse(event["event"], event["data"])
+        except Exception as exc:  # safety net; service emits its own error event
+            logging.exception(
+                "Chat stream_message: unexpected exception leaked from service",
+                extra={"session_id": body.session_id},
+            )
+            yield _format_sse(
+                "error",
+                {
+                    "code": "agent_failed",
+                    "message": str(exc) or "Streaming failed",
+                    "retriable": True,
+                },
+            )
+
+    return StreamingResponse(
+        _event_source(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
     )

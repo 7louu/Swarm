@@ -18,8 +18,8 @@ export const chatApi = {
       `/api/chat/history/${encodeURIComponent(sessionId)}`
     ),
 
-  sendMessage: (body: ChatMessageRequest) =>
-    api.post<ChatMessageResponse>("/api/chat/message", body),
+  sendMessage: (body: ChatMessageRequest, init?: { signal?: AbortSignal }) =>
+    api.post<ChatMessageResponse>("/api/chat/message", body, init),
 
   deleteSession: (sessionId: string) =>
     api.delete<void>(`/api/chat/session/${encodeURIComponent(sessionId)}`),

@@ -6,12 +6,15 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type {
+  AgentName,
   ChatHistoryResponse,
   ChatMessageResponse,
   ChatSession,
   ChatSessionListResponse,
 } from "@/types";
+import { ApiResponseError, apiUrl } from "@/lib/api";
 import { chatApi } from "./api";
+import { openSseStream } from "./lib/sse";
 import type { ChatViewMessage } from "./types";
 import { toViewMessage } from "./types";
 
@@ -20,7 +23,33 @@ export const chatKeys = {
   sessions: () => [...chatKeys.all, "sessions"] as const,
   history: (sessionId: string) =>
     [...chatKeys.all, "history", sessionId] as const,
+  streamPhase: (sessionId: string) =>
+    [...chatKeys.all, "stream-phase", sessionId] as const,
 };
+
+export type ChatStreamPhase =
+  | { status: "idle" }
+  | { status: "sending" }
+  | { status: "routing" }
+  | {
+      status: "thinking";
+      agent: AgentName | null;
+      classification?: string;
+    }
+  | { status: "done" }
+  | { status: "error"; code: string; message: string };
+
+export function useStreamPhase(sessionId: string | null) {
+  return useQuery<ChatStreamPhase>({
+    queryKey: sessionId
+      ? chatKeys.streamPhase(sessionId)
+      : [...chatKeys.all, "stream-phase", "none"],
+    queryFn: () => ({ status: "idle" }),
+    enabled: Boolean(sessionId),
+    staleTime: Infinity,
+    initialData: { status: "idle" },
+  });
+}
 
 export function useSessionsQuery() {
   return useQuery({
@@ -82,7 +111,20 @@ export function useDeleteSessionMutation() {
 interface SendMessageContext {
   optimisticId: string;
   sessionId: string;
-  previousHistory?: ChatHistoryResponse;
+}
+
+// Hard ceiling on agent processing. Matches backend expectations and prevents
+// indefinite "sending" spinners when something upstream is wedged.
+const SEND_TIMEOUT_MS = 90_000;
+
+interface SseStreamError extends Error {
+  code: string;
+  retriable: boolean;
+  status?: number;
+}
+
+function isStreamError(err: unknown): err is SseStreamError {
+  return err instanceof Error && "code" in err;
 }
 
 export function useSendMessageMutation() {
@@ -93,15 +135,137 @@ export function useSendMessageMutation() {
     { sessionId: string; message: string },
     SendMessageContext
   >({
-    mutationFn: ({ sessionId, message }) =>
-      chatApi.sendMessage({ session_id: sessionId, message }),
+    mutationFn: async ({ sessionId, message }) => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
+
+      let finalAgent = "router";
+      let finalContent = "";
+      let finalClassification = "";
+      let finalDisabledAgent: string | null = null;
+      let transferOccurred = false;
+      let lastTimestamp: string | null = null;
+
+      try {
+        const stream = openSseStream({
+          url: apiUrl("/api/chat/stream"),
+          body: { session_id: sessionId, message },
+          signal: controller.signal,
+        });
+
+        for await (const ev of stream) {
+          const data = (ev.data ?? {}) as Record<string, unknown>;
+          switch (ev.event) {
+            case "session_title": {
+              const title = data.title as string | undefined;
+              if (title) {
+                qc.setQueryData<ChatSessionListResponse>(
+                  chatKeys.sessions(),
+                  (prev) =>
+                    prev
+                      ? {
+                          sessions: prev.sessions.map((s) =>
+                            s.session_id === sessionId
+                              ? { ...s, title }
+                              : s
+                          ),
+                        }
+                      : prev
+                );
+              }
+              break;
+            }
+            case "ack": {
+              qc.setQueryData<ChatStreamPhase>(
+                chatKeys.streamPhase(sessionId),
+                { status: "routing" }
+              );
+              break;
+            }
+            case "router": {
+              const target = (data.target_agent as AgentName | null) ?? null;
+              finalClassification = (data.classification as string) ?? "";
+              qc.setQueryData<ChatStreamPhase>(
+                chatKeys.streamPhase(sessionId),
+                {
+                  status: "thinking",
+                  agent: target,
+                  classification: finalClassification,
+                }
+              );
+              break;
+            }
+            case "agent_message": {
+              finalAgent = (data.agent_name as string) ?? finalAgent;
+              finalContent = (data.content as string) ?? "";
+              finalDisabledAgent = (data.disabled_agent as string | null) ?? null;
+              lastTimestamp = new Date().toISOString();
+              qc.setQueryData<ChatHistoryResponse>(
+                chatKeys.history(sessionId),
+                (prev) => ({
+                  session_id: sessionId,
+                  current_agent: finalAgent,
+                  messages: [
+                    ...(prev?.messages ?? []),
+                    {
+                      type: "assistant",
+                      content: finalContent,
+                      timestamp: lastTimestamp,
+                      agent_name: finalAgent,
+                      disabled_agent: finalDisabledAgent,
+                    },
+                  ],
+                })
+              );
+              qc.setQueryData<ChatStreamPhase>(
+                chatKeys.streamPhase(sessionId),
+                {
+                  status: "thinking",
+                  agent: finalAgent as AgentName,
+                  classification: finalClassification,
+                }
+              );
+              break;
+            }
+            case "done": {
+              transferOccurred = Boolean(data.transfer_occurred);
+              finalAgent = (data.final_agent as string) ?? finalAgent;
+              qc.setQueryData<ChatStreamPhase>(
+                chatKeys.streamPhase(sessionId),
+                { status: "done" }
+              );
+              break;
+            }
+            case "error": {
+              const err = new Error(
+                (data.message as string) ?? "Agent stream failed"
+              ) as SseStreamError;
+              err.code = (data.code as string) ?? "agent_failed";
+              err.retriable = (data.retriable as boolean) ?? true;
+              throw err;
+            }
+            default:
+              break;
+          }
+        }
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      return {
+        agent_name: finalAgent,
+        content: finalContent,
+        classification: finalClassification,
+        session_id: sessionId,
+        timestamp: lastTimestamp ?? new Date().toISOString(),
+        transfer_occurred: transferOccurred,
+        session_title: null,
+        disabled_agent: finalDisabledAgent,
+      };
+    },
 
     onMutate: async ({ sessionId, message }) => {
       await qc.cancelQueries({ queryKey: chatKeys.history(sessionId) });
-
-      const previousHistory = qc.getQueryData<ChatHistoryResponse>(
-        chatKeys.history(sessionId)
-      );
 
       const optimisticId = `opt-${crypto.randomUUID()}`;
       const optimisticMsg: ChatViewMessage = {
@@ -125,57 +289,87 @@ export function useSendMessageMutation() {
               content: message,
               timestamp: optimisticMsg.timestamp,
               agent_name: null,
+              _client_id: optimisticId,
+              _status: "sending",
             },
           ],
         })
       );
+      qc.setQueryData<ChatStreamPhase>(chatKeys.streamPhase(sessionId), {
+        status: "sending",
+      });
 
-      return { optimisticId, sessionId, previousHistory };
+      return { optimisticId, sessionId };
     },
 
-    onError: (_err, { sessionId }, context) => {
-      if (context?.previousHistory) {
-        qc.setQueryData(
-          chatKeys.history(sessionId),
-          context.previousHistory
-        );
+    onError: (err, { sessionId }, context) => {
+      // Keep the optimistic message in place but flip it to "failed" so the
+      // user can see what they typed, retry it, or copy it out.
+      let code = "unknown";
+      let detail = err?.message ?? "Unable to send message";
+
+      if (err instanceof DOMException && err.name === "AbortError") {
+        code = "timeout";
+        detail = "The agent took too long to respond. Try again.";
+      } else if (isStreamError(err)) {
+        code = err.code;
+        detail = err.message;
+      } else if (err instanceof ApiResponseError) {
+        const data = err.data as unknown as
+          | { error?: { code?: string; message?: string; retriable?: boolean } }
+          | undefined;
+        if (data?.error) {
+          code = data.error.code ?? code;
+          detail = data.error.message ?? detail;
+        } else {
+          code = `http_${err.status}`;
+          detail = err.message;
+        }
       }
-    },
 
-    onSuccess: (response, { sessionId }) => {
       qc.setQueryData<ChatHistoryResponse>(
         chatKeys.history(sessionId),
-        (prev) => ({
-          session_id: sessionId,
-          current_agent: response.agent_name,
-          messages: [
-            ...(prev?.messages ?? []),
-            {
-              type: "assistant",
-              content: response.content,
-              timestamp: response.timestamp,
-              agent_name: response.agent_name,
-              disabled_agent: response.disabled_agent ?? null,
-            },
-          ],
-        })
+        (prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            messages: prev.messages.map((m) =>
+              m._client_id === context?.optimisticId
+                ? {
+                    ...m,
+                    _status: "failed",
+                    _error_code: code,
+                    _error_message: detail,
+                  }
+                : m
+            ),
+          };
+        }
       );
+      qc.setQueryData<ChatStreamPhase>(chatKeys.streamPhase(sessionId), {
+        status: "error",
+        code,
+        message: detail,
+      });
+    },
 
-      if (response.session_title != null) {
-        qc.setQueryData<ChatSessionListResponse>(
-          chatKeys.sessions(),
-          (prev) =>
-            prev
-              ? {
-                  sessions: prev.sessions.map((s) =>
-                    s.session_id === sessionId
-                      ? { ...s, title: response.session_title! }
-                      : s
-                  ),
-                }
-              : prev
-        );
-      }
+    onSuccess: (_response, { sessionId }, context) => {
+      // Mark the optimistic user bubble as sent. Assistant message and
+      // session title were already written by the SSE event handlers.
+      qc.setQueryData<ChatHistoryResponse>(
+        chatKeys.history(sessionId),
+        (prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            messages: prev.messages.map((m) =>
+              m._client_id === context?.optimisticId
+                ? { ...m, _status: "sent" as const }
+                : m
+            ),
+          };
+        }
+      );
     },
   });
 }

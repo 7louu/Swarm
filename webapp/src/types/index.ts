@@ -91,6 +91,20 @@ export interface ChatHistoryMessage {
   timestamp: string | null;
   agent_name: string | null;
   disabled_agent?: string | null;
+  // Client-only fields for optimistic messages. The backend never sends these.
+  _client_id?: string;
+  _status?: "sending" | "sent" | "failed";
+  _error_code?: string;
+  _error_message?: string;
+}
+
+export interface ChatErrorEnvelope {
+  ok: false;
+  error: {
+    code: string;
+    message: string;
+    retriable: boolean;
+  };
 }
 
 export interface ChatHistoryResponse {
