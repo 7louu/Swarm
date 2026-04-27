@@ -141,27 +141,47 @@ export function TuneAgentDrawer({
   const displayName = AGENT_DISPLAY_NAMES[agentName] ?? agentName;
   const remaining = MAX_INSTRUCTIONS - instructions.length;
   const overLimit = remaining < 0;
+  const initial = displayName.charAt(0).toUpperCase();
+  const isTuned = Boolean(pref?.tone_preset || pref?.custom_instructions);
 
   async function handleSave() {
     if (overLimit || mutation.isPending) return;
     const body: Parameters<typeof mutation.mutateAsync>[0] = {};
     body.tone_preset = tone ?? null;
     body.custom_instructions = instructions.trim() || null;
-    await mutation.mutateAsync(body);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    try {
+      await mutation.mutateAsync(body);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch {
+      // Error surfaces via mutation.isError in footer; catch prevents
+      // unhandled rejection propagation.
+    }
   }
 
   const defaultTrigger = (
-    <Button
-      variant="ghost"
-      size="sm"
+    <button
+      type="button"
       onClick={() => setOpen(true)}
-      className="h-7 gap-1.5 px-2.5 text-xs"
+      className={cn(
+        "group/tune relative inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-full px-3 text-xs font-medium",
+        "border transition-all duration-200",
+        "hover:-translate-y-0.5 hover:shadow-md",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+      )}
+      style={{
+        borderColor: `${accentHex}55`,
+        color: accentHex,
+        backgroundColor: `${accentHex}12`,
+      }}
     >
-      <SlidersHorizontal className="h-3 w-3" aria-hidden />
-      Tune
-    </Button>
+      <span
+        className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover/tune:translate-x-full"
+        aria-hidden
+      />
+      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+      <span>{isTuned ? "Adjust tuning" : "Tune persona"}</span>
+    </button>
   );
 
   return (
@@ -181,113 +201,173 @@ export function TuneAgentDrawer({
         defaultTrigger
       )}
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="flex w-full flex-col sm:max-w-md">
-        <SheetHeader className="pb-2">
-          <SheetTitle>Tune {displayName}</SheetTitle>
-          <SheetDescription>
-            Adjust tone and instructions injected into every response from this
-            agent.
-          </SheetDescription>
-        </SheetHeader>
-
-        <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4">
-          {/* Tone section */}
-          <section className="flex flex-col gap-3">
-            <div className="flex flex-col gap-0.5">
-              <Label className="text-sm font-medium">Tone preset</Label>
-              <p className="text-xs text-muted-foreground">
-                Sets the default tone for all replies. Leave unset to use the
-                agent default.
-              </p>
-            </div>
-            <div
-              role="radiogroup"
-              aria-label="Tone preset"
-              className="grid grid-cols-2 gap-2"
-            >
-              {TONE_OPTIONS.map((opt) => (
-                <ToneCard
-                  key={opt.value}
-                  option={opt}
-                  selected={tone === opt.value}
-                  accentHex={accentHex}
-                  onSelect={() =>
-                    setTone((prev) => (prev === opt.value ? null : opt.value))
-                  }
-                />
-              ))}
-            </div>
-          </section>
-
-          {/* Custom instructions section */}
-          <section className="flex flex-col gap-3">
-            <div className="flex flex-col gap-0.5">
-              <Label htmlFor="custom-instructions" className="text-sm font-medium">
-                Custom instructions
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                Added verbatim into the agent system prompt before every
-                conversation.
-              </p>
-            </div>
-            <div className="relative">
-              <Textarea
-                id="custom-instructions"
-                value={instructions}
-                onChange={(e) => setInstructions(e.target.value)}
-                placeholder={`Tell ${displayName} something specific — e.g. "Always respond in French" or "Reference our SLA policy"`}
-                rows={5}
-                className={cn(
-                  "resize-none text-sm",
-                  overLimit && "border-destructive focus-visible:ring-destructive/30",
-                )}
-              />
-              <span
-                className={cn(
-                  "absolute bottom-2 right-3 text-[10px] tabular-nums transition-colors",
-                  overLimit
-                    ? "text-destructive"
-                    : remaining <= 50
-                      ? "text-amber-500"
-                      : "text-muted-foreground/60",
-                )}
-              >
-                {remaining}
-              </span>
-            </div>
-          </section>
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-between border-t px-4 py-3">
-          {mutation.isError ? (
-            <p className="text-xs text-destructive">
-              Failed to save. Please try again.
-            </p>
-          ) : saved ? (
-            <span className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
-              <Check className="h-3.5 w-3.5" />
-              Saved
-            </span>
-          ) : (
-            <span />
-          )}
-          <Button
-            onClick={handleSave}
-            disabled={overLimit || mutation.isPending}
-            size="sm"
-            style={
-              !overLimit && !mutation.isPending
-                ? { backgroundColor: accentHex, color: "#fff" }
-                : undefined
-            }
+        <SheetContent
+          side="right"
+          className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md"
+        >
+          {/* Animated gradient header with avatar */}
+          <div
+            className="relative isolate overflow-hidden border-b px-6 pb-6 pt-7"
+            style={{
+              background: `linear-gradient(135deg, ${accentHex}22 0%, ${accentHex}08 50%, transparent 100%)`,
+            }}
           >
-            {mutation.isPending ? (
-              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />
-            ) : null}
-            Save changes
-          </Button>
-        </div>
+            <div
+              className="pointer-events-none absolute -top-20 -right-12 h-48 w-48 rounded-full blur-3xl"
+              style={{ backgroundColor: `${accentHex}40` }}
+              aria-hidden
+            />
+            <div
+              className="pointer-events-none absolute -bottom-24 -left-16 h-44 w-44 rounded-full blur-3xl"
+              style={{ backgroundColor: `${accentHex}20` }}
+              aria-hidden
+            />
+
+            <SheetHeader className="relative gap-3">
+              <div className="flex items-center gap-3">
+                <div
+                  className="flex h-12 w-12 items-center justify-center rounded-full text-base font-semibold text-white shadow-lg ring-2 ring-white/40"
+                  style={{
+                    background: `linear-gradient(135deg, ${accentHex} 0%, ${accentHex}99 100%)`,
+                  }}
+                  aria-hidden
+                >
+                  {initial}
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <SheetTitle className="text-base font-semibold leading-tight">
+                    Tune {displayName}
+                  </SheetTitle>
+                  <span
+                    className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider"
+                    style={{ color: accentHex }}
+                  >
+                    {isTuned ? (
+                      <>
+                        <span
+                          className="inline-block h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: accentHex }}
+                          aria-hidden
+                        />
+                        Currently tuned
+                      </>
+                    ) : (
+                      "Default persona"
+                    )}
+                  </span>
+                </div>
+              </div>
+              <SheetDescription className="text-xs leading-relaxed">
+                Shape how {displayName} responds. Tone presets and instructions
+                are injected into every reply for your account.
+              </SheetDescription>
+            </SheetHeader>
+          </div>
+
+          <div className="flex flex-1 flex-col gap-7 overflow-y-auto px-6 py-6">
+            {/* Tone section */}
+            <section className="flex flex-col gap-3">
+              <div className="flex flex-col gap-0.5">
+                <Label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Tone preset
+                </Label>
+                <p className="text-xs text-muted-foreground/80">
+                  Sets the default tone. Click again to clear.
+                </p>
+              </div>
+              <div
+                role="radiogroup"
+                aria-label="Tone preset"
+                className="grid grid-cols-2 gap-2"
+              >
+                {TONE_OPTIONS.map((opt) => (
+                  <ToneCard
+                    key={opt.value}
+                    option={opt}
+                    selected={tone === opt.value}
+                    accentHex={accentHex}
+                    onSelect={() =>
+                      setTone((prev) => (prev === opt.value ? null : opt.value))
+                    }
+                  />
+                ))}
+              </div>
+            </section>
+
+            {/* Custom instructions section */}
+            <section className="flex flex-col gap-3">
+              <div className="flex flex-col gap-0.5">
+                <Label
+                  htmlFor="custom-instructions"
+                  className="text-xs font-medium uppercase tracking-wide text-muted-foreground"
+                >
+                  Custom instructions
+                </Label>
+                <p className="text-xs text-muted-foreground/80">
+                  Added verbatim into the system prompt before every conversation.
+                </p>
+              </div>
+              <div className="relative">
+                <Textarea
+                  id="custom-instructions"
+                  value={instructions}
+                  onChange={(e) => setInstructions(e.target.value)}
+                  placeholder={`Tell ${displayName} something specific — e.g. "Always respond in French" or "Reference our SLA policy"`}
+                  rows={5}
+                  className={cn(
+                    "resize-none pr-14 text-sm leading-relaxed",
+                    overLimit && "border-destructive focus-visible:ring-destructive/30",
+                  )}
+                />
+                <span
+                  className={cn(
+                    "absolute bottom-2 right-3 rounded-full bg-background/80 px-1.5 py-0.5 text-[10px] tabular-nums backdrop-blur-sm transition-colors",
+                    overLimit
+                      ? "text-destructive"
+                      : remaining <= 50
+                        ? "text-amber-500"
+                        : "text-muted-foreground/60",
+                  )}
+                >
+                  {remaining}
+                </span>
+              </div>
+            </section>
+          </div>
+
+          {/* Footer */}
+          <div className="flex items-center justify-between border-t bg-muted/30 px-6 py-3">
+            {mutation.isError ? (
+              <p className="text-xs text-destructive">
+                Failed to save. Please try again.
+              </p>
+            ) : saved ? (
+              <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                <Check className="h-3.5 w-3.5" />
+                Saved
+              </span>
+            ) : (
+              <span />
+            )}
+            <Button
+              onClick={handleSave}
+              disabled={overLimit || mutation.isPending}
+              size="sm"
+              className="gap-1.5"
+              style={
+                !overLimit && !mutation.isPending
+                  ? { backgroundColor: accentHex, color: "#fff" }
+                  : undefined
+              }
+            >
+              {mutation.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+              ) : (
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+              )}
+              Save changes
+            </Button>
+          </div>
       </SheetContent>
       </Sheet>
     </>

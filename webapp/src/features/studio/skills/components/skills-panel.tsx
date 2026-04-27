@@ -32,7 +32,7 @@ export function SkillsPanel() {
   const [deleteTarget, setDeleteTarget] = useState<UserSkill | undefined>();
 
   const skills = data?.skills ?? [];
-  const total = data?.total ?? 0;
+  const total = skills.length;
   const atLimit = total >= MAX_SKILLS;
 
   function openCreate() {
@@ -47,8 +47,13 @@ export function SkillsPanel() {
 
   async function confirmDelete() {
     if (!deleteTarget) return;
-    await deleteSkill.mutateAsync(deleteTarget.id);
-    setDeleteTarget(undefined);
+    try {
+      await deleteSkill.mutateAsync(deleteTarget.id);
+      setDeleteTarget(undefined);
+    } catch {
+      // Mutation error state surfaces inline below; rejection is handled here
+      // to prevent unhandled promise rejection from bubbling out of the click.
+    }
   }
 
   if (isLoading) {
@@ -127,6 +132,11 @@ export function SkillsPanel() {
               ? This cannot be undone.
             </DialogDescription>
           </DialogHeader>
+          {deleteSkill.isError ? (
+            <p className="text-xs text-destructive">
+              Failed to delete. Please try again.
+            </p>
+          ) : null}
           <DialogFooter>
             <Button
               variant="ghost"

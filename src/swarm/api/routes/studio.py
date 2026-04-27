@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from swarm.api.auth.dependencies import get_current_user
@@ -111,6 +111,12 @@ async def create_skill(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> UserSkillResponse:
+    # Prevents concurrent requests on Database that could exceed the skill cap
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+        {"key": f"user_skill_create:{current_user.id}"},
+    )
+
     # Enforce per-user cap
     count_result = await session.execute(
         select(func.count()).select_from(UserSkill).where(UserSkill.user_id == current_user.id)

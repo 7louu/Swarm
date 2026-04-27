@@ -281,10 +281,11 @@ class TestCreateSkill:
         user = _make_user()
         session = AsyncMock()
 
-        # First execute: count -> 0; second execute: duplicate check -> None
+        # First execute: advisory lock; second: count -> 0; third: duplicate check -> None
+        lock_result = _mock_result()
         count_result = _mock_result(scalar_one=0)
         dup_result = _mock_result(scalar_one_or_none=None)
-        session.execute.side_effect = [count_result, dup_result]
+        session.execute.side_effect = [lock_result, count_result, dup_result]
 
         new_skill = _make_skill(user.id, "intro")
 
@@ -351,9 +352,10 @@ class TestCreateSkill:
         session = AsyncMock()
         existing_skill = _make_skill(user.id, "pitch")
 
+        lock_result = _mock_result()
         count_result = _mock_result(scalar_one=1)
         dup_result = _mock_result(scalar_one_or_none=existing_skill)
-        session.execute.side_effect = [count_result, dup_result]
+        session.execute.side_effect = [lock_result, count_result, dup_result]
 
         app = _build_app()
         _override_deps(app, session, user)

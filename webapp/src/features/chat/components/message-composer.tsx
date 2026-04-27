@@ -114,11 +114,19 @@ export const MessageComposer = forwardRef<
       const after = value.slice(
         slashState.slashIndex + 1 + slashState.query.length,
       );
-      const newValue = before + skill.content + after;
+      // Keep the visible token as `/trigger` (with trailing space). The
+      // expansion to skill.content happens on submit.
+      const insertion = `/${skill.trigger} `;
+      const newValue = before + insertion + after;
+      const newCursor = before.length + insertion.length;
       setValue(newValue);
       setSlashState(null);
-      // Re-focus after state flush
-      setTimeout(() => textareaRef.current?.focus(), 0);
+      setTimeout(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(newCursor, newCursor);
+      }, 0);
     },
     [slashState, value],
   );
@@ -135,10 +143,21 @@ export const MessageComposer = forwardRef<
   const handleSubmit = useCallback(() => {
     const trimmed = value.trim();
     if (!trimmed || disabled || isSending) return;
-    onSubmit(trimmed);
+    // Expand /trigger tokens to their content. A token is `/word` preceded
+    // by whitespace or string start, with the word matching a known skill
+    // trigger exactly.
+    const triggerMap = new Map(skills.map((s) => [s.trigger, s.content]));
+    const expanded = trimmed.replace(
+      /(^|\s)\/([a-z0-9][a-z0-9-]*)/g,
+      (match, lead: string, trigger: string) => {
+        const content = triggerMap.get(trigger);
+        return content !== undefined ? `${lead}${content}` : match;
+      },
+    );
+    onSubmit(expanded);
     setValue("");
     setSlashState(null);
-  }, [value, disabled, isSending, onSubmit]);
+  }, [value, disabled, isSending, onSubmit, skills]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (slashState && filteredSkills.length > 0) {
