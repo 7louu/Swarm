@@ -29,6 +29,7 @@ class PromptContext:
         None  # let's keep it Optional for now until agents need awareness of the current date
     )
     knowledge_base: str = ""
+    custom_instructions: str = ""
 
 
 @dataclass

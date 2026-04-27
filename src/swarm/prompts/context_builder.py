@@ -1,6 +1,7 @@
 import logging
 from typing import Optional
 
+from swarm.database.models.user_agent_preference import UserAgentPreference
 from swarm.knowledge.loader import KnowledgeLoader
 from swarm.prompts.context import (
     MarketingContext,
@@ -16,8 +17,38 @@ class ContextBuilder:
         self.knowledge_loader = knowledge_loader
         self.config = config or {}
 
+    @staticmethod
+    def _format_custom_instructions(pref: Optional[UserAgentPreference]) -> str:
+        if pref is None:
+            return ""
+
+        _TONE_MAP = {
+            "formal": "Adopt a formal, structured tone throughout this conversation.",
+            "casual": "Adopt a relaxed, conversational tone. Keep it friendly.",
+            "concise": "Be very concise. Prefer short responses and bullet points over prose.",
+            "detailed": "Be thorough and detailed in your responses. Explain your reasoning step by step.",
+        }
+
+        parts: list[str] = []
+        if pref.tone_preset:
+            tone_value = pref.tone_preset.value if hasattr(pref.tone_preset, "value") else str(pref.tone_preset)
+            directive = _TONE_MAP.get(tone_value)
+            if directive:
+                parts.append(f"## Tone Preference\n{directive}")
+
+        if pref.custom_instructions and pref.custom_instructions.strip():
+            parts.append(f"## User Instructions\n{pref.custom_instructions.strip()}")
+
+        if not parts:
+            return ""
+
+        return "\n\n".join(parts) + "\n\n"
+
     def build_router_context(
-        self, user_message: str, messages: list, knowledge_override: Optional[str] = None
+        self,
+        user_message: str,
+        messages: list,
+        knowledge_override: Optional[str] = None,
     ) -> RouterContext:
         summary_parts = []
         for msg in messages[-3:]:
@@ -34,7 +65,11 @@ class ContextBuilder:
             user_message=user_message, conversation_summary=summary, knowledge_base=knowledge_override or ""
         )
 
-    def build_tech_support_context(self, knowledge_override: Optional[str] = None) -> TechSupportContext:
+    def build_tech_support_context(
+        self,
+        knowledge_override: Optional[str] = None,
+        user_pref: Optional[UserAgentPreference] = None,
+    ) -> TechSupportContext:
         try:
             knowledge = knowledge_override or self.knowledge_loader.load_domain("support")
         except FileNotFoundError:
@@ -43,9 +78,17 @@ class ContextBuilder:
 
         logging.debug(f"TechSupportContext: knowledge_size={len(knowledge)} chars")
 
-        return TechSupportContext(agent_name="Clement SAMSON", knowledge_base=knowledge)
+        return TechSupportContext(
+            agent_name="Clement SAMSON",
+            knowledge_base=knowledge,
+            custom_instructions=self._format_custom_instructions(user_pref),
+        )
 
-    def build_sales_context(self, knowledge_override: Optional[str] = None) -> SalesContext:
+    def build_sales_context(
+        self,
+        knowledge_override: Optional[str] = None,
+        user_pref: Optional[UserAgentPreference] = None,
+    ) -> SalesContext:
         context = SalesContext.from_defaults()
         try:
             context.knowledge_base = knowledge_override or self.knowledge_loader.load_domain("sales")
@@ -54,10 +97,14 @@ class ContextBuilder:
             context.knowledge_base = ""
 
         logging.debug(f"SalesContext: knowledge_size={len(context.knowledge_base)} chars")
-
+        context.custom_instructions = self._format_custom_instructions(user_pref)
         return context
 
-    def build_project_manager_context(self, knowledge_override: Optional[str] = None) -> ProjectManagerContext:
+    def build_project_manager_context(
+        self,
+        knowledge_override: Optional[str] = None,
+        user_pref: Optional[UserAgentPreference] = None,
+    ) -> ProjectManagerContext:
         try:
             knowledge = knowledge_override or self.knowledge_loader.load_domain("projects")
         except FileNotFoundError:
@@ -66,9 +113,17 @@ class ContextBuilder:
 
         logging.debug(f"ProjectManagerContext: knowledge_size={len(knowledge)} chars")
 
-        return ProjectManagerContext(agent_name="Eva MARCHAL", knowledge_base=knowledge)
+        return ProjectManagerContext(
+            agent_name="Eva MARCHAL",
+            knowledge_base=knowledge,
+            custom_instructions=self._format_custom_instructions(user_pref),
+        )
 
-    def build_marketing_context(self, knowledge_override: Optional[str] = None) -> MarketingContext:
+    def build_marketing_context(
+        self,
+        knowledge_override: Optional[str] = None,
+        user_pref: Optional[UserAgentPreference] = None,
+    ) -> MarketingContext:
         context = MarketingContext.from_defaults()
         try:
             context.knowledge_base = knowledge_override or self.knowledge_loader.load_domain("marketing")
@@ -77,5 +132,5 @@ class ContextBuilder:
             context.knowledge_base = ""
 
         logging.debug("MarketingContext: knowledge_size=%d chars", len(context.knowledge_base))
-
+        context.custom_instructions = self._format_custom_instructions(user_pref)
         return context

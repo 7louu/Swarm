@@ -22,6 +22,7 @@ import {
 } from "@/features/chat/queries";
 import type { AgentName, ChatHistoryResponse } from "@/types";
 import type { ChatViewMessage } from "@/features/chat/types";
+import { useSkillsQuery } from "@/features/studio/queries";
 
 interface ChatViewProps {
   sessionId: string | null;
@@ -36,6 +37,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
   const streamPhaseQuery = useStreamPhase(sessionId);
   const streamPhase = streamPhaseQuery.data ?? { status: "idle" as const };
   const sessionsQuery = useSessionsQuery();
+  const skillsQuery = useSkillsQuery();
+  const skills = skillsQuery.data?.skills ?? [];
   const sessionTitle = useMemo(() => {
     if (!sessionId) return null;
     const match = sessionsQuery.data?.find(
@@ -142,6 +145,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
             ref={composerRef}
             isSending={isSending}
             onSubmit={handleSubmit}
+            skills={skills}
           />
         </div>
       </div>

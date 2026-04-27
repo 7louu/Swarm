@@ -9,6 +9,8 @@ import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 import type { AgentProfile } from "../api";
+import { usePreferencesQuery } from "../../queries";
+import { TuneAgentDrawer } from "../../tuning/components/tune-agent-drawer";
 import { AgentDisabledBadge } from "./agent-disabled-badge";
 
 interface AgentPersonaCardProps {
@@ -23,6 +25,9 @@ function chatDeepLink(agent: string, prompt: string): string {
 export function AgentPersonaCard({ profile }: AgentPersonaCardProps) {
   const initial = profile.first_name.charAt(0).toUpperCase();
   const disabled = !profile.enabled;
+  const { data: prefsData } = usePreferencesQuery();
+  const pref = prefsData?.preferences.find((p) => p.agent_name === profile.name);
+  const isTuned = Boolean(pref?.tone_preset || pref?.custom_instructions);
 
   return (
     <Card
@@ -147,9 +152,34 @@ export function AgentPersonaCard({ profile }: AgentPersonaCardProps) {
         </div>
       ) : null}
 
+      {/* Footer actions */}
+      <div className="mt-auto flex items-center justify-between gap-2">
+        {isTuned ? (
+          <span
+            className="flex items-center gap-1 text-xs font-medium"
+            style={{ color: profile.accent_hex }}
+          >
+            <span
+              className="inline-block h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: profile.accent_hex }}
+              aria-hidden
+            />
+            Tuned
+          </span>
+        ) : (
+          <span />
+        )}
+        {!disabled ? (
+          <TuneAgentDrawer
+            agentName={profile.name}
+            accentHex={profile.accent_hex}
+          />
+        ) : null}
+      </div>
+
       {/* Sample prompts: "Try in chat" deep-links */}
       {profile.sample_prompts.length > 0 ? (
-        <div className="mt-auto flex flex-col gap-2">
+        <div className="flex flex-col gap-2">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Try in chat
           </h3>

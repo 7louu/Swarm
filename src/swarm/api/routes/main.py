@@ -25,6 +25,7 @@ from swarm.api.routes import (
     linkedin,
     projects,
     publish,
+    studio,
     tasks,
     telegram,
     tickets,
@@ -210,3 +211,4 @@ app.include_router(leads.router, prefix="/api", tags=["Leads"])
 app.include_router(projects.router, prefix="/api", tags=["Projects"])
 app.include_router(tasks.router, prefix="/api", tags=["Tasks"])
 app.include_router(admin_routes.router, prefix="/api", tags=["Admin Users"])
+app.include_router(studio.router, prefix="/api", tags=["Studio"])

@@ -6,9 +6,11 @@ from uuid import UUID
 
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
+from sqlalchemy import select
 
 from swarm.agents.state import AgentState
 from swarm.agents.tool_registry import ToolRegistry
+from swarm.database.models.user_agent_preference import UserAgentPreference
 from swarm.integrations.llm.local_qwen_chat_model import LocalQwenChatModel
 from swarm.integrations.llm.service import LLMService
 from swarm.memory import RedisStore
@@ -146,28 +148,39 @@ async def execute_agent_node(
                 extra={"session_id": session_id},
             )
 
-        # 2. Build context with knowledge override
-        build_context = getattr(context_builder, context_builder_method)
-        context = build_context(knowledge_override=knowledge)
-
-        # 3. Build system prompt
-        system_prompt = prompt_manager.get_system_prompt(prompt_template_name, context)
-
-        # 4. Create LLM instance
-        llm = LocalQwenChatModel(llm_service=llm_service, adapter_name=adapter_name)
-
-        # 5. Get tools within a session scope
         async with tool_registry.session_factory() as session:
+            # 2. Fetch per-user agent preference
+            user_pref: Optional[UserAgentPreference] = None
+            if user_id is not None:
+                result = await session.execute(
+                    select(UserAgentPreference).where(
+                        UserAgentPreference.user_id == user_id,
+                        UserAgentPreference.agent_name == agent_name,
+                    )
+                )
+                user_pref = result.scalar_one_or_none()
+
+            # 3. Build context with knowledge override + user preferences
+            build_context = getattr(context_builder, context_builder_method)
+            context = build_context(knowledge_override=knowledge, user_pref=user_pref)
+
+            # 4. Build system prompt
+            system_prompt = prompt_manager.get_system_prompt(prompt_template_name, context)
+
+            # 5. Create LLM instance
+            llm = LocalQwenChatModel(llm_service=llm_service, adapter_name=adapter_name)
+
+            # 6. Get tools
             get_tools = getattr(tool_registry, tool_getter_method)
             tools = get_tools(session, user_id=user_id)
             tool_defs = _convert_tools_to_openai_format(tools)
             tool_map = {t.name: t for t in tools}
 
-            # 6. Build initial messages
+            # 7. Build initial messages
             messages = [SystemMessage(content=system_prompt)] + list(state["messages"])
             new_messages: list = []
 
-            # 7. Tool execution loop
+            # 8. Tool execution loop
             for iteration in range(MAX_TOOL_ITERATIONS):
                 response = await llm.ainvoke(messages, tools=tool_defs)
                 messages.append(response)
