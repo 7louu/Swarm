@@ -59,6 +59,27 @@ function getSlashQuery(
   return { query, slashIndex };
 }
 
+/** Split text into plain and /trigger segments for the highlight overlay. */
+function getHighlightSegments(
+  text: string,
+): Array<{ text: string; highlight: boolean }> {
+  const result: Array<{ text: string; highlight: boolean }> = [];
+  const re = /((?:^|\s)\/[a-z0-9][a-z0-9-]*)/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const full = m[0];
+    const start = m.index;
+    const leadLen = full.match(/^(\s+)/)?.[1].length ?? 0;
+    if (start > last) result.push({ text: text.slice(last, start), highlight: false });
+    if (leadLen > 0) result.push({ text: full.slice(0, leadLen), highlight: false });
+    result.push({ text: full.slice(leadLen), highlight: true });
+    last = start + full.length;
+  }
+  if (last < text.length) result.push({ text: text.slice(last), highlight: false });
+  return result;
+}
+
 export const MessageComposer = forwardRef<
   MessageComposerHandle,
   MessageComposerProps
@@ -81,6 +102,7 @@ export const MessageComposer = forwardRef<
   } | null>(null);
   const [pickerIndex, setPickerIndex] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const highlightRef = useRef<HTMLDivElement>(null);
 
   useImperativeHandle(ref, () => ({
     focus: () => textareaRef.current?.focus(),
@@ -94,6 +116,16 @@ export const MessageComposer = forwardRef<
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT_PX)}px`;
   }, [value]);
+
+  // Keep highlight overlay scroll in sync with textarea scroll
+  useEffect(() => {
+    const el = textareaRef.current;
+    const hl = highlightRef.current;
+    if (!el || !hl) return;
+    const sync = () => { hl.scrollTop = el.scrollTop; };
+    el.addEventListener("scroll", sync);
+    return () => el.removeEventListener("scroll", sync);
+  }, []);
 
   // Recompute slash state on every value change
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -217,26 +249,49 @@ export const MessageComposer = forwardRef<
         />
       ) : null}
 
-      <Textarea
-        ref={textareaRef}
-        value={value}
-        onChange={handleChange}
-        onKeyDown={handleKeyDown}
-        onFocus={() => setFocused(true)}
-        onBlur={() => {
-          setFocused(false);
-          // Delay so onMouseDown on picker items fires first
-          setTimeout(() => closePicker(), 150);
-        }}
-        disabled={disabled}
-        placeholder={placeholder}
-        rows={1}
-        aria-label="Message"
-        className={cn(
-          "relative min-h-9 resize-none border-0 bg-transparent px-3 py-2 text-sm shadow-none",
-          "focus-visible:ring-0 focus-visible:ring-offset-0"
-        )}
-      />
+      <div className="relative">
+        {/* Highlight overlay — sits behind the textarea and colours /trigger tokens */}
+        <div
+          ref={highlightRef}
+          aria-hidden
+          className="pointer-events-none absolute inset-0 select-none overflow-hidden whitespace-pre-wrap break-words px-3 py-2 text-sm leading-5"
+        >
+          {getHighlightSegments(value).map((seg, i) =>
+            seg.highlight ? (
+              <span
+                key={i}
+                className="rounded-sm bg-primary/10 text-primary"
+              >
+                {seg.text}
+              </span>
+            ) : (
+              <span key={i}>{seg.text}</span>
+            ),
+          )}
+        </div>
+        <Textarea
+          ref={textareaRef}
+          value={value}
+          onChange={handleChange}
+          onKeyDown={handleKeyDown}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            // Delay so onMouseDown on picker items fires first
+            setTimeout(() => closePicker(), 150);
+          }}
+          disabled={disabled}
+          placeholder={placeholder}
+          rows={1}
+          aria-label="Message"
+          className={cn(
+            "relative min-h-9 resize-none border-0 bg-transparent px-3 py-2 text-sm shadow-none",
+            "focus-visible:ring-0 focus-visible:ring-offset-0",
+            value && "text-transparent",
+          )}
+          style={value ? { caretColor: "hsl(var(--foreground))" } : undefined}
+        />
+      </div>
       <div className="relative flex items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-1">
           {/* Slash skills button */}
