@@ -41,8 +41,8 @@ from swarm.integrations.email.service import EmailService
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.linkedin.config import get_linkedin_config
 from swarm.integrations.llm.config import LLMIntegrationConfig
+from swarm.integrations.llm.factory import make_llm_service
 from swarm.integrations.llm.local_qwen_chat_model import LocalQwenChatModel
-from swarm.integrations.llm.service import LLMService
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.integrations.qdrant.config import get_qdrant_config
 from swarm.integrations.telegram.client import TelegramClient
@@ -87,7 +87,7 @@ async def lifespan(app: FastAPI):
         api_key=chatwoot_config.api_key,
         account_id=chatwoot_config.account_id,
     )
-    app.state.llm_service = LLMService(config=LLMIntegrationConfig())
+    app.state.llm_service = make_llm_service(LLMIntegrationConfig())
     app.state.email_service = EmailService(get_email_config())
     knowledge_loader = KnowledgeLoader(knowledge_dir=str(_package_root / "knowledge"))
     app.state.knowledge_loader = knowledge_loader
@@ -185,6 +185,12 @@ async def health(request: Request):
         checks["qdrant"] = True
     except Exception:
         checks["qdrant"] = False
+
+    # LLM backend (transformers or Ollama)
+    try:
+        checks["llm"] = await asyncio.wait_for(request.app.state.llm_service.ping(), timeout=5.0)
+    except Exception:
+        checks["llm"] = False
 
     healthy = all(checks.values())
     status_code = 200 if healthy else 503

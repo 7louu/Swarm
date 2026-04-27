@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -14,6 +16,13 @@ class LLMIntegrationConfig(BaseSettings):
     top_p: float = 0.95
     do_sample: bool = True
     device: str = "cuda:0"
+
+    local_llm_backend: Literal["transformers", "ollama"] = Field(validation_alias="SWARM_LOCAL_LLM_BACKEND")
+    ollama_base_url: str = Field(validation_alias="SWARM_OLLAMA_BASE_URL")
+    ollama_model: str = Field(validation_alias="SWARM_OLLAMA_MODEL")
+    ollama_timeout: int = Field(validation_alias="SWARM_OLLAMA_TIMEOUT")
+
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 
 
 class OpenRouterConfig(BaseSettings):

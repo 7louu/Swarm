@@ -20,6 +20,7 @@ os.environ.setdefault("SWARM_GOOGLE_CLIENT_ID", "test-client-id")
 os.environ.setdefault("SWARM_GOOGLE_CLIENT_SECRET", "test-client-secret")
 os.environ.setdefault("SWARM_GOOGLE_REDIRECT_URI", "http://localhost:8000/api/auth/google/callback")
 os.environ.setdefault("SWARM_FRONTEND_URL", "http://localhost:3000")
+os.environ.setdefault("SWARM_LOCAL_LLM_BACKEND", "transformers")
 
 from unittest.mock import MagicMock
 

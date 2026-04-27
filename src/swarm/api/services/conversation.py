@@ -12,7 +12,7 @@ from swarm.agents.tool_registry import ToolRegistry
 from swarm.api.services.feature_flags import FeatureFlagService
 from swarm.database.models.user import UserRole
 from swarm.integrations.chatwoot.client import ChatwootClient
-from swarm.integrations.llm.service import LLMService
+from swarm.integrations.llm.base import BaseLLMService
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.memory import RedisStore
 from swarm.prompts.context_builder import ContextBuilder
@@ -28,7 +28,7 @@ class ConversationService:
         router_llm,
         tool_registry: "ToolRegistry",
         prompt_manager: "PromptManager",
-        llm_service: Optional[LLMService] = None,
+        llm_service: Optional[BaseLLMService] = None,
         qdrant_service: Optional["QdrantService"] = None,
         chatwoot_client: Optional[ChatwootClient] = None,
         feature_flag_service: Optional["FeatureFlagService"] = None,

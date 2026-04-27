@@ -11,6 +11,7 @@ import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from swarm.finetuning.adapter_manager import AdapterManager
+from swarm.integrations.llm.base import BaseLLMService
 from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.llm.quantization import (
     factory_quantization_config,
@@ -23,7 +24,7 @@ from swarm.utils.exceptions import (
 from swarm.utils.response import ModelResponse
 
 
-class LLMService:
+class LLMService(BaseLLMService):
     def __init__(
         self,
         config: LLMIntegrationConfig,
@@ -211,3 +212,6 @@ class LLMService:
         return await asyncio.to_thread(
             self.generate_response, message, chat_history, system_prompt, adapter_name, tools, temperature
         )
+
+    async def ping(self) -> bool:
+        return self.is_loaded

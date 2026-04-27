@@ -11,8 +11,8 @@ from sqlalchemy import select
 from swarm.agents.state import AgentState
 from swarm.agents.tool_registry import ToolRegistry
 from swarm.database.models.user_agent_preference import UserAgentPreference
+from swarm.integrations.llm.base import BaseLLMService
 from swarm.integrations.llm.local_qwen_chat_model import LocalQwenChatModel
-from swarm.integrations.llm.service import LLMService
 from swarm.memory import RedisStore
 from swarm.prompts.context_builder import ContextBuilder
 from swarm.prompts.prompt_manager import PromptManager
@@ -122,7 +122,7 @@ async def execute_agent_node(
     try:
         configurable = config["configurable"]
         redis_store: RedisStore = configurable["redis_store"]
-        llm_service: LLMService = configurable["llm_service"]
+        llm_service: BaseLLMService = configurable["llm_service"]
         prompt_manager: PromptManager = configurable["prompt_manager"]
         tool_registry: ToolRegistry = configurable["tool_registry"]
         context_builder: ContextBuilder = configurable["context_builder"]

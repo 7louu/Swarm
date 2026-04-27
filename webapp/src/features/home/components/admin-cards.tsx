@@ -60,6 +60,7 @@ interface HealthChecks {
   redis: boolean;
   database: boolean;
   qdrant: boolean;
+  llm: boolean;
 }
 
 interface HealthData {
@@ -71,6 +72,7 @@ const SERVICES: Array<{ label: string; key: keyof HealthChecks }> = [
   { label: "Database", key: "database" },
   { label: "Redis", key: "redis" },
   { label: "Qdrant", key: "qdrant" },
+  { label: "LLM", key: "llm" },
 ];
 
 function ServiceRow({
