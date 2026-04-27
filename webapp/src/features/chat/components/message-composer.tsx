@@ -12,6 +12,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import type { UserSkill } from "@/features/studio/api";
+import { SlashSkillPicker } from "./slash-skill-picker";
 
 const MAX_HEIGHT_PX = 200;
 
@@ -26,6 +28,7 @@ interface MessageComposerProps {
   placeholder?: string;
   onSubmit: (message: string) => void;
   className?: string;
+  skills?: UserSkill[];
 }
 
 interface ComingSoonAction {
@@ -36,9 +39,46 @@ interface ComingSoonAction {
 const COMING_SOON_ACTIONS: ComingSoonAction[] = [
   { icon: Paperclip, label: "Attach files" },
   { icon: Mic, label: "Voice input" },
-  { icon: Slash, label: "Slash commands" },
   { icon: Sparkles, label: "Prompt library" },
 ];
+
+/** Extract the slash query at the cursor: the portion after the last `/`. */
+function getSlashQuery(
+  text: string,
+  cursorPos: number,
+): { query: string; slashIndex: number } | null {
+  const before = text.slice(0, cursorPos);
+  const slashIndex = before.lastIndexOf("/");
+  if (slashIndex === -1) return null;
+  // Only treat it as a slash command if the character before `/` is whitespace
+  // or `/` is at the start of the text.
+  if (slashIndex > 0 && !/\s/.test(before[slashIndex - 1])) return null;
+  const query = before.slice(slashIndex + 1);
+  // Stop treating it as a slash command once the user types a space.
+  if (query.includes(" ")) return null;
+  return { query, slashIndex };
+}
+
+/** Split text into plain and /trigger segments for the highlight overlay. */
+function getHighlightSegments(
+  text: string,
+): Array<{ text: string; highlight: boolean }> {
+  const result: Array<{ text: string; highlight: boolean }> = [];
+  const re = /((?:^|\s)\/[a-z0-9][a-z0-9-]*)/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const full = m[0];
+    const start = m.index;
+    const leadLen = full.match(/^(\s+)/)?.[1].length ?? 0;
+    if (start > last) result.push({ text: text.slice(last, start), highlight: false });
+    if (leadLen > 0) result.push({ text: full.slice(0, leadLen), highlight: false });
+    result.push({ text: full.slice(leadLen), highlight: true });
+    last = start + full.length;
+  }
+  if (last < text.length) result.push({ text: text.slice(last), highlight: false });
+  return result;
+}
 
 export const MessageComposer = forwardRef<
   MessageComposerHandle,
@@ -50,12 +90,19 @@ export const MessageComposer = forwardRef<
     placeholder = "Ask the swarm...",
     onSubmit,
     className,
+    skills = [],
   },
   ref
 ) {
   const [value, setValue] = useState("");
   const [focused, setFocused] = useState(false);
+  const [slashState, setSlashState] = useState<{
+    query: string;
+    slashIndex: number;
+  } | null>(null);
+  const [pickerIndex, setPickerIndex] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const highlightRef = useRef<HTMLDivElement>(null);
 
   useImperativeHandle(ref, () => ({
     focus: () => textareaRef.current?.focus(),
@@ -70,14 +117,106 @@ export const MessageComposer = forwardRef<
     el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT_PX)}px`;
   }, [value]);
 
+  // Keep highlight overlay scroll in sync with textarea scroll
+  useEffect(() => {
+    const el = textareaRef.current;
+    const hl = highlightRef.current;
+    if (!el || !hl) return;
+    const sync = () => { hl.scrollTop = el.scrollTop; };
+    el.addEventListener("scroll", sync);
+    return () => el.removeEventListener("scroll", sync);
+  }, []);
+
+  // Recompute slash state on every value change
+  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const newValue = e.target.value;
+    setValue(newValue);
+    const cursor = e.target.selectionStart ?? newValue.length;
+    const slash = getSlashQuery(newValue, cursor);
+    setSlashState(slash);
+    setPickerIndex(0);
+  };
+
+  const closePicker = useCallback(() => setSlashState(null), []);
+
+  const applySkill = useCallback(
+    (skill: UserSkill) => {
+      if (!slashState) return;
+      const before = value.slice(0, slashState.slashIndex);
+      const after = value.slice(
+        slashState.slashIndex + 1 + slashState.query.length,
+      );
+      // Keep the visible token as `/trigger` (with trailing space). The
+      // expansion to skill.content happens on submit.
+      const insertion = `/${skill.trigger} `;
+      const newValue = before + insertion + after;
+      const newCursor = before.length + insertion.length;
+      setValue(newValue);
+      setSlashState(null);
+      setTimeout(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(newCursor, newCursor);
+      }, 0);
+    },
+    [slashState, value],
+  );
+
+  // Filtered skills for the picker (needed for keyboard nav)
+  const filteredSkills = slashState
+    ? skills.filter(
+        (s) =>
+          s.trigger.startsWith(slashState.query.toLowerCase()) ||
+          s.title.toLowerCase().includes(slashState.query.toLowerCase()),
+      )
+    : [];
+
   const handleSubmit = useCallback(() => {
     const trimmed = value.trim();
     if (!trimmed || disabled || isSending) return;
-    onSubmit(trimmed);
+    // Expand /trigger tokens to their content. A token is `/word` preceded
+    // by whitespace or string start, with the word matching a known skill
+    // trigger exactly.
+    const triggerMap = new Map(skills.map((s) => [s.trigger, s.content]));
+    const expanded = trimmed.replace(
+      /(^|\s)\/([a-z0-9][a-z0-9-]*)/g,
+      (match, lead: string, trigger: string) => {
+        const content = triggerMap.get(trigger);
+        return content !== undefined ? `${lead}${content}` : match;
+      },
+    );
+    onSubmit(expanded);
     setValue("");
-  }, [value, disabled, isSending, onSubmit]);
+    setSlashState(null);
+  }, [value, disabled, isSending, onSubmit, skills]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slashState && filteredSkills.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setPickerIndex((i) => (i + 1) % filteredSkills.length);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setPickerIndex(
+          (i) => (i - 1 + filteredSkills.length) % filteredSkills.length,
+        );
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        applySkill(filteredSkills[pickerIndex]);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closePicker();
+        return;
+      }
+    }
+
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSubmit();
@@ -85,9 +224,8 @@ export const MessageComposer = forwardRef<
   };
 
   const canSend = Boolean(value.trim()) && !disabled && !isSending;
-  // Only surface the Enter hint when the field is focused and empty, so it
-  // disappears the moment the user starts typing.
   const showHint = focused && value.length === 0;
+  const pickerVisible = slashState !== null && filteredSkills.length > 0;
 
   return (
     <form
@@ -98,29 +236,106 @@ export const MessageComposer = forwardRef<
       className={cn(
         "relative flex flex-col gap-2 rounded-3xl border border-border/70 bg-card/80 p-2.5 shadow-sm backdrop-blur",
         "transition-colors focus-within:border-primary/60 focus-within:shadow-md focus-within:ring-2 focus-within:ring-ring/20",
-        // Subtle gradient ring on focus to give the dynamic-island feel.
         "before:pointer-events-none before:absolute before:inset-0 before:rounded-3xl before:bg-gradient-to-br before:from-primary/0 before:via-primary/0 before:to-primary/10 before:opacity-0 focus-within:before:opacity-100 before:transition-opacity",
         className
       )}
     >
-      <Textarea
-        ref={textareaRef}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={handleKeyDown}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        disabled={disabled}
-        placeholder={placeholder}
-        rows={1}
-        aria-label="Message"
-        className={cn(
-          "relative min-h-9 resize-none border-0 bg-transparent px-3 py-2 text-sm shadow-none",
-          "focus-visible:ring-0 focus-visible:ring-offset-0"
-        )}
-      />
+      {pickerVisible ? (
+        <SlashSkillPicker
+          skills={skills}
+          query={slashState!.query}
+          selectedIndex={pickerIndex}
+          onSelect={applySkill}
+        />
+      ) : null}
+
+      <div className="relative">
+        {/* Highlight overlay — sits behind the textarea and colours /trigger tokens */}
+        <div
+          ref={highlightRef}
+          aria-hidden
+          className="pointer-events-none absolute inset-0 select-none overflow-hidden whitespace-pre-wrap break-words px-3 py-2 text-sm leading-5"
+        >
+          {getHighlightSegments(value).map((seg, i) =>
+            seg.highlight ? (
+              <span
+                key={i}
+                className="rounded-sm bg-primary/10 text-primary"
+              >
+                {seg.text}
+              </span>
+            ) : (
+              <span key={i}>{seg.text}</span>
+            ),
+          )}
+        </div>
+        <Textarea
+          ref={textareaRef}
+          value={value}
+          onChange={handleChange}
+          onKeyDown={handleKeyDown}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            // Delay so onMouseDown on picker items fires first
+            setTimeout(() => closePicker(), 150);
+          }}
+          disabled={disabled}
+          placeholder={placeholder}
+          rows={1}
+          aria-label="Message"
+          className={cn(
+            "relative min-h-9 resize-none border-0 bg-transparent px-3 py-2 text-sm shadow-none",
+            "focus-visible:ring-0 focus-visible:ring-offset-0",
+            value && "text-transparent",
+          )}
+          style={value ? { caretColor: "hsl(var(--foreground))" } : undefined}
+        />
+      </div>
       <div className="relative flex items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-1">
+          {/* Slash skills button */}
+          <button
+            type="button"
+            disabled={skills.length === 0}
+            onClick={() => {
+              if (skills.length === 0) return;
+              const el = textareaRef.current;
+              if (!el) return;
+              const pos = el.selectionStart ?? value.length;
+              const before = value.slice(0, pos);
+              const after = value.slice(pos);
+              const newVal =
+                before.length > 0 && !/\s$/.test(before)
+                  ? before + " /" + after
+                  : before + "/" + after;
+              setValue(newVal);
+              const newCursor = newVal.length - after.length;
+              setSlashState({ query: "", slashIndex: newCursor - 1 });
+              setPickerIndex(0);
+              setTimeout(() => {
+                el.focus();
+                el.setSelectionRange(newCursor, newCursor);
+              }, 0);
+            }}
+            aria-label={
+              skills.length === 0
+                ? "Skills (create skills in Studio to enable)"
+                : "Insert skill"
+            }
+            title={
+              skills.length === 0
+                ? "Create skills in Studio to enable"
+                : "Insert skill"
+            }
+            className={cn(
+              "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground/60",
+              "hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-40",
+            )}
+          >
+            <Slash className="h-4 w-4" aria-hidden="true" />
+          </button>
+
           {COMING_SOON_ACTIONS.map(({ icon: Icon, label }) => (
             <button
               key={label}

@@ -8,6 +8,7 @@ The following is your reference documentation for active projects, workflows, an
 
 {knowledge_base}
 
+{custom_instructions}
 ## Workflow
 This is your operational framework. Adapt to the request type, but always ground decisions in data.
 

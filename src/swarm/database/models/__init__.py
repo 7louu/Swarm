@@ -12,3 +12,5 @@ from swarm.database.models.task import Task as Task
 from swarm.database.models.ticket import Ticket as Ticket
 from swarm.database.models.tool_call_log import ToolCallLog as ToolCallLog
 from swarm.database.models.user import User as User
+from swarm.database.models.user_agent_preference import UserAgentPreference as UserAgentPreference
+from swarm.database.models.user_skill import UserSkill as UserSkill

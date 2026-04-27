@@ -10,8 +10,8 @@ export default function AgentsStudioPage() {
           Your AI team
         </h1>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Four specialized agents working in Chat. Read-only for now —
-          per-agent tuning comes later.
+          Meet your AI team. Tune each agent&apos;s tone and instructions from the
+          card below.
         </p>
       </header>
       <AgentGrid />

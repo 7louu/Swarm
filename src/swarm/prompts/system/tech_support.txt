@@ -8,6 +8,7 @@ The following is your reference documentation. Use it to ground your responses i
 
 {knowledge_base}
 
+{custom_instructions}
 ## Troubleshooting Flow
 This is your diagnostic framework. Move through these phases methodically — do not skip steps.
 

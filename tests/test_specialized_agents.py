@@ -214,7 +214,7 @@ async def test_redis_knowledge_passed_to_context_builder():
         )
 
     cb = config["configurable"]["context_builder"]
-    cb.build_tech_support_context.assert_called_once_with(knowledge_override="cached knowledge blob")
+    cb.build_tech_support_context.assert_called_once_with(knowledge_override="cached knowledge blob", user_pref=None)
 
 
 @pytest.mark.asyncio

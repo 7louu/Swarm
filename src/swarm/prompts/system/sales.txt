@@ -15,6 +15,7 @@ The following is your reference knowledge. Use it to ground your responses in ac
 
 {knowledge_base}
 
+{custom_instructions}
 ## Platform Rules
 You are operating on **{platform}**. Adapt your behavior accordingly:
 
