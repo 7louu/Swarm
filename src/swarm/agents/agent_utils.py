@@ -177,7 +177,15 @@ async def execute_agent_node(
             tool_map = {t.name: t for t in tools}
 
             # 7. Build initial messages
-            messages = [SystemMessage(content=system_prompt)] + list(state["messages"])
+            # Keep only the most recent turns so the conversation history never
+            # exceeds the context window on the GPU. We retain the last 10
+            # messages (5 user+assistant pairs) which is enough for coherent
+            # multi-turn dialogue while staying well within a 4096-token budget.
+            MAX_HISTORY_MESSAGES = 10
+            history = list(state["messages"])
+            if len(history) > MAX_HISTORY_MESSAGES:
+                history = history[-MAX_HISTORY_MESSAGES:]
+            messages = [SystemMessage(content=system_prompt)] + history
             new_messages: list = []
 
             # 8. Tool execution loop

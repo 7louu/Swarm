@@ -4,7 +4,6 @@ import { useMemo, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { AgentContextBar } from "@/features/chat/components/agent-context-bar";
 import { EmptyState } from "@/features/chat/components/empty-state";
 import { MessageComposer } from "@/features/chat/components/message-composer";
 import type { MessageComposerHandle } from "@/features/chat/components/message-composer";
@@ -17,7 +16,6 @@ import {
   useCreateSessionMutation,
   useHistoryQuery,
   useSendMessageMutation,
-  useSessionsQuery,
   useStreamPhase,
 } from "@/features/chat/queries";
 import type { AgentName, ChatHistoryResponse } from "@/types";
@@ -36,16 +34,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
   const sendMessage = useSendMessageMutation();
   const streamPhaseQuery = useStreamPhase(sessionId);
   const streamPhase = streamPhaseQuery.data ?? { status: "idle" as const };
-  const sessionsQuery = useSessionsQuery();
   const skillsQuery = useSkillsQuery();
   const skills = skillsQuery.data?.skills ?? [];
-  const sessionTitle = useMemo(() => {
-    if (!sessionId) return null;
-    const match = sessionsQuery.data?.find(
-      (s) => s.session_id === sessionId,
-    );
-    return match?.title ?? null;
-  }, [sessionId, sessionsQuery.data]);
 
   const composerRef = useRef<MessageComposerHandle>(null);
 
@@ -113,14 +103,6 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
   return (
     <div className="flex h-full flex-col">
-      {sessionId && viewMessages.length > 0 ? (
-        <AgentContextBar
-          agent={currentAgent}
-          title={sessionTitle}
-          phase={streamPhase}
-        />
-      ) : null}
-
       <ScrollArea className="min-h-0 flex-1">
         {showEmpty ? (
           <div className="flex min-h-full items-center justify-center px-4 md:px-6">

@@ -104,7 +104,7 @@ class TestCreateSession:
 
         assert resp.status_code == 201
         data = resp.json()
-        assert data["session_id"].startswith("web:")
+        assert data["session_id"].startswith("web-")
         assert "created_at" in data
 
     @pytest.mark.asyncio

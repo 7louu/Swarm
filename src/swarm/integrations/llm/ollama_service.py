@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 import uuid
 from typing import Any, Dict, Optional
@@ -25,7 +26,7 @@ class OllamaLLMService(BaseLLMService):
         self.model_info: Optional[Dict[str, Any]] = None
         self._semaphore = asyncio.Semaphore(1)
         self._chat_url = f"{config.ollama_base_url.rstrip('/')}/chat/completions"
-        # Tags endpoint is on the native API root, not the /v1 OpenAI shim.
+        # Tags endpoint is on the native API root
         self._tags_url = config.ollama_base_url.rstrip("/").removesuffix("/v1") + "/api/tags"
 
     def load_model(self) -> None:
@@ -79,6 +80,12 @@ class OllamaLLMService(BaseLLMService):
         try:
             with httpx.Client(timeout=self.config.ollama_timeout) as client:
                 response = client.post(self._chat_url, json=payload)
+                if not response.is_success:
+                    logger.error(
+                        "Ollama returned %s: %s",
+                        response.status_code,
+                        response.text[:500],
+                    )
                 response.raise_for_status()
         except httpx.HTTPError as exc:
             raise GenerationError(f"Ollama request failed: {exc}") from exc
@@ -110,6 +117,12 @@ class OllamaLLMService(BaseLLMService):
             try:
                 async with httpx.AsyncClient(timeout=self.config.ollama_timeout) as client:
                     response = await client.post(self._chat_url, json=payload)
+                    if not response.is_success:
+                        logger.error(
+                            "Ollama returned %s: %s",
+                            response.status_code,
+                            response.text[:500],
+                        )
                     response.raise_for_status()
             except httpx.HTTPError as exc:
                 raise GenerationError(f"Ollama request failed: {exc}") from exc
@@ -144,6 +157,11 @@ class OllamaLLMService(BaseLLMService):
             "messages": messages,
             "temperature": temperature if temperature is not None else self.config.temperature,
             "max_tokens": self.config.max_new_tokens,
+            # Cap the context window so Ollama never allocates more KV-cache
+            # than the GPU can hold. Prevents GGML_ASSERT mem_buffer errors.
+            "num_ctx": self.config.ollama_num_ctx,
+            # Disable qwen3-style chain-of-thought output.
+            "think": False,
         }
         if tools:
             payload["tools"] = tools
@@ -157,6 +175,10 @@ class OllamaLLMService(BaseLLMService):
         choice = body["choices"][0]
         message = choice.get("message", {})
         raw_content = message.get("content") or ""
+        # Strip qwen3 / DeepSeek-R1 style chain-of-thought blocks. They are
+        # internal reasoning, never user-facing. Without this they leak into
+        # the chat UI as raw markup or eat the entire response budget.
+        raw_content = OllamaLLMService._strip_think_blocks(raw_content)
         finish_reason = choice.get("finish_reason") or "stop"
 
         tool_calls = OllamaLLMService._extract_tool_calls(message, raw_content)
@@ -182,8 +204,17 @@ class OllamaLLMService(BaseLLMService):
         )
 
     @staticmethod
+    def _strip_think_blocks(content: str) -> str:
+        if not content or "<think>" not in content:
+            return content
+
+        cleaned = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL)
+        # Drop a trailing unclosed <think> ... block.
+        cleaned = re.sub(r"<think>.*$", "", cleaned, flags=re.DOTALL)
+        return cleaned.strip()
+
+    @staticmethod
     def _extract_tool_calls(message: dict, raw_content: str) -> list[dict]:
-        """Try OpenAI-format tool_calls first; fall back to <tool_call> XML parsing."""
         openai_calls = message.get("tool_calls") or []
         parsed: list[dict] = []
         for call in openai_calls:

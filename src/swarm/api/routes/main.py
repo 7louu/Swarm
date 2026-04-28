@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -77,10 +78,15 @@ async def lifespan(app: FastAPI):
     )
     telegram_config = get_telegram_config()
     app.state.telegram_client = TelegramClient(bot_token=telegram_config.bot_token, chat_id=telegram_config.chat_id)
-    await app.state.telegram_client.set_webhook(
-        webhook_url=f"{telegram_config.webhook_url}/api/telegram/webhook",
-        secret_token=telegram_config.webhook_secret,
-    )
+    if telegram_config.auto_register_webhook:
+        await app.state.telegram_client.set_webhook(
+            webhook_url=f"{telegram_config.webhook_url}/api/telegram/webhook",
+            secret_token=telegram_config.webhook_secret,
+        )
+    else:
+        logging.info(
+            "Telegram webhook auto-registration disabled (set SWARM_TELEGRAM_AUTO_REGISTER_WEBHOOK=true to enable)."
+        )
     chatwoot_config = get_chatwoot_config()
     app.state.chatwoot_client = ChatwootClient(
         base_url=chatwoot_config.base_url,

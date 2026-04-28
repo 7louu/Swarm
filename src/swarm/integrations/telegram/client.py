@@ -37,8 +37,8 @@ class TelegramClient:
             )
             return False
         except httpx.RequestError as e:
-            logging.error(
-                "Failed to set Telegram webhook: %s: %s",
+            logging.warning(
+                "Failed to set Telegram webhook (network unreachable): %s: %s",
                 type(e).__name__,
                 e,
             )

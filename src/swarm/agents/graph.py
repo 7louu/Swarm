@@ -63,8 +63,15 @@ async def unknown_handler_node(state: AgentState, config: RunnableConfig) -> dic
     return {
         "messages": [
             AIMessage(
-                content="I'm not sure how to help with that. "
-                "Please try rephrasing your question or contact our support team."
+                content=(
+                    "I couldn't tell which assistant should handle that. "
+                    "I can help with:\n"
+                    "- Tech support (bugs, errors, deployments, infrastructure)\n"
+                    "- Sales (pricing, plans, demos, product info)\n"
+                    "- Project management (tasks, deadlines, sprints, status)\n"
+                    "- Marketing (LinkedIn posts, content, campaigns)\n\n"
+                    "Could you rephrase your question with a bit more detail about what you need?"
+                )
             )
         ],
         "current_agent": "unknown_handler",

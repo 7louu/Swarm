@@ -21,6 +21,10 @@ class LLMIntegrationConfig(BaseSettings):
     ollama_base_url: str = Field(validation_alias="SWARM_OLLAMA_BASE_URL")
     ollama_model: str = Field(validation_alias="SWARM_OLLAMA_MODEL")
     ollama_timeout: int = Field(validation_alias="SWARM_OLLAMA_TIMEOUT")
+    # Maximum context window (tokens). Caps the KV-cache allocation in Ollama.
+    # RTX 3050 4GB has ~1.5 GB free after loading qwen3:4b Q4; 4096 tokens
+    # fits comfortably. Raise to 8192 only if you have more VRAM headroom.
+    ollama_num_ctx: int = Field(default=4096, validation_alias="SWARM_OLLAMA_NUM_CTX")
 
     model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 

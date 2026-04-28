@@ -399,7 +399,16 @@ class ConversationService:
                         if isinstance(msg, AIMessage):
                             extras = getattr(msg, "additional_kwargs", None) or {}
                             disabled_agent = extras.get("disabled_agent")
-                            last_content = msg.content if isinstance(msg.content, str) else ""
+                            content = msg.content if isinstance(msg.content, str) else ""
+                            has_tool_calls = bool(getattr(msg, "tool_calls", None))
+                            if not content.strip() and not has_tool_calls:
+                                logging.warning(
+                                    "Conversation: dropping empty AIMessage from %s",
+                                    node_name,
+                                    extra={"session_id": session_id},
+                                )
+                                continue
+                            last_content = content
                             last_disabled_agent = disabled_agent
                             final_agent = node_name
                             yield {
@@ -449,6 +458,23 @@ class ConversationService:
             transfer_count = final_state.get("transfer_count", 0)
         else:
             transfer_count = 0
+
+        # If the graph finished without producing any visible content (e.g.
+        # the local model emitted only chain-of-thought that got stripped),
+        # surface a fallback so the UI never renders an empty turn.
+        if not last_content.strip():
+            fallback = "I wasn't able to produce a response for that. Could you rephrase or add a bit more detail?"
+            fallback_msg = AIMessage(content=fallback)
+            await self.redis_store.add_message(session_id, self._base_message_to_dict(fallback_msg))
+            last_content = fallback
+            yield {
+                "event": "agent_message",
+                "data": {
+                    "agent_name": final_agent,
+                    "content": fallback,
+                    "disabled_agent": last_disabled_agent,
+                },
+            }
 
         elapsed = time.time() - start_time
         latency_ms = int(elapsed * 1000)

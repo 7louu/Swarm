@@ -62,7 +62,7 @@ async def create_session(
     current_user: User = Depends(get_current_user),
 ):
     redis_store = request.app.state.redis_store
-    session_id = f"web:{uuid.uuid4()}"
+    session_id = f"web-{uuid.uuid4()}"
     now = datetime.now(timezone.utc)
 
     session_data = {

@@ -94,7 +94,7 @@ class TestUnknownHandlerNode:
 
         assert result["current_agent"] == "unknown_handler"
         assert len(result["messages"]) == 1
-        assert "not sure how to help" in result["messages"][0].content
+        assert "rephrase" in result["messages"][0].content.lower()
 
     @pytest.mark.asyncio
     async def test_does_not_request_transfer(self):
