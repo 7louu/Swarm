@@ -1,16 +1,12 @@
-import json
 import logging
 import time
-from typing import Any
 
-from langchain_core.messages import BaseMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
 from swarm.agents.errors import AgentExecutionError, AgentLLMError
+from swarm.agents.router_classifier import classify
 from swarm.agents.state import AgentState
 from swarm.api.services.feature_flags import CLASSIFICATION_TO_FLAG, FeatureFlagService
-from swarm.prompts.context_builder import ContextBuilder
-from swarm.prompts.prompt_manager import PromptManager
 
 
 async def router_agent_node(state: AgentState, config: RunnableConfig) -> dict:
@@ -18,10 +14,6 @@ async def router_agent_node(state: AgentState, config: RunnableConfig) -> dict:
     session_id = state.get("session_id", "unknown")
 
     try:
-        context_builder: ContextBuilder = config["configurable"]["context_builder"]
-        router_llm: Any = config["configurable"]["router_llm"]
-        prompt_manager: PromptManager = config["configurable"]["prompt_manager"]
-
         # D+1: Increment transfer count on re-entry from another agent
         transfer_count = state.get("transfer_count", 0)
         if state.get("current_agent", "router") != "router":
@@ -49,103 +41,17 @@ async def router_agent_node(state: AgentState, config: RunnableConfig) -> dict:
             )
             user_message = "[No user message provided]"
 
-        router_context = context_builder.build_router_context(
-            user_message=user_message,
-            messages=state["messages"],
-        )
+        keyword_result = classify(user_message)
+        classification = keyword_result.classification
+        confidence = keyword_result.confidence
 
-        logging.debug(
-            "Router: context built, summary_length=%d",
-            len(router_context.conversation_summary),
+        logging.info(
+            "Router: keyword classify -> %s (confidence=%.2f, hits=%d)",
+            classification,
+            confidence,
+            len(keyword_result.matched_keywords),
             extra={"session_id": session_id},
         )
-
-        system_prompt = prompt_manager.get_system_prompt(
-            agent_name="router",
-            context=router_context,
-        )
-
-        logging.debug(
-            "Router: system prompt rendered, length=%d",
-            len(system_prompt),
-            extra={"session_id": session_id},
-        )
-
-        messages: list[BaseMessage] = [SystemMessage(content=system_prompt)] + list(state["messages"])
-
-        logging.debug(
-            "Router: invoking LLM, message_count=%d",
-            len(messages),
-            extra={"session_id": session_id},
-        )
-
-        llm_start = time.time()
-        response = await router_llm.ainvoke(messages, tool_choice="none")
-        llm_elapsed = time.time() - llm_start
-
-        logging.debug(
-            "Router: LLM response received, content_length=%d, duration=%.2fs",
-            len(response.content),
-            llm_elapsed,
-            extra={"session_id": session_id},
-        )
-
-        classification = "unknown"
-        confidence = 0.0
-        reasoning = ""
-
-        try:
-            response_text = response.content.strip()
-
-            # Extract the JSON object regardless of surrounding text or markdown fences.
-            start = response_text.find("{")
-            end = response_text.rfind("}")
-            if start != -1 and end != -1 and end > start:
-                response_text = response_text[start : end + 1]
-
-            classification_data = json.loads(response_text)
-
-            valid_classifications = ["tech_support", "sales", "project_management", "marketing"]
-            extracted_classification = classification_data.get("classification", "").strip()
-
-            if extracted_classification in valid_classifications:
-                classification = extracted_classification
-                confidence = 0.95
-                reasoning = classification_data.get("reasoning", "")
-
-                logging.info(
-                    "Router: classification=%s, confidence=%.2f, reasoning=%s",
-                    classification,
-                    confidence,
-                    reasoning,
-                    extra={"session_id": session_id},
-                )
-            else:
-                logging.warning(
-                    "Router: invalid classification returned: %s",
-                    extracted_classification,
-                    extra={"session_id": session_id},
-                )
-                classification = "unknown"
-                confidence = 0.0
-
-        except (json.JSONDecodeError, KeyError, AttributeError) as e:
-            logging.error(
-                "Router: JSON parse error: %s: %s",
-                type(e).__name__,
-                str(e),
-                extra={"session_id": session_id},
-            )
-            classification = "unknown"
-            confidence = 0.0
-
-        if confidence < 0.7:
-            logging.warning(
-                "Router: low confidence (%.2f), overriding to unknown",
-                confidence,
-                extra={"session_id": session_id},
-            )
-            classification = "unknown"
 
         disabled_agent: str | None = None
         feature_flag_service: FeatureFlagService | None = config["configurable"].get("feature_flag_service")

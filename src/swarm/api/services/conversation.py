@@ -12,7 +12,8 @@ from swarm.agents.tool_registry import ToolRegistry
 from swarm.api.services.feature_flags import FeatureFlagService
 from swarm.database.models.user import UserRole
 from swarm.integrations.chatwoot.client import ChatwootClient
-from swarm.integrations.llm.service import LLMService
+from swarm.integrations.llm.base import BaseLLMService
+from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.memory import RedisStore
 from swarm.prompts.context_builder import ContextBuilder
@@ -28,7 +29,8 @@ class ConversationService:
         router_llm,
         tool_registry: "ToolRegistry",
         prompt_manager: "PromptManager",
-        llm_service: Optional[LLMService] = None,
+        llm_service: Optional[BaseLLMService] = None,
+        llm_config: Optional[LLMIntegrationConfig] = None,
         qdrant_service: Optional["QdrantService"] = None,
         chatwoot_client: Optional[ChatwootClient] = None,
         feature_flag_service: Optional["FeatureFlagService"] = None,
@@ -40,6 +42,7 @@ class ConversationService:
         self.tool_registry = tool_registry
         self.prompt_manager = prompt_manager
         self.llm_service = llm_service
+        self.llm_config = llm_config
         self.qdrant_service = qdrant_service
         self.chatwoot_client = chatwoot_client
         self.feature_flag_service = feature_flag_service
@@ -140,6 +143,7 @@ class ConversationService:
                 "qdrant_service": self.qdrant_service,
                 "redis_store": self.redis_store,
                 "llm_service": self.llm_service,
+                "llm_config": self.llm_config,
                 "user_id": user_id,
                 "feature_flag_service": self.feature_flag_service,
             }
@@ -360,6 +364,7 @@ class ConversationService:
                 "qdrant_service": self.qdrant_service,
                 "redis_store": self.redis_store,
                 "llm_service": self.llm_service,
+                "llm_config": self.llm_config,
                 "user_id": user_id,
                 "feature_flag_service": self.feature_flag_service,
             }
@@ -399,7 +404,16 @@ class ConversationService:
                         if isinstance(msg, AIMessage):
                             extras = getattr(msg, "additional_kwargs", None) or {}
                             disabled_agent = extras.get("disabled_agent")
-                            last_content = msg.content if isinstance(msg.content, str) else ""
+                            content = msg.content if isinstance(msg.content, str) else ""
+                            has_tool_calls = bool(getattr(msg, "tool_calls", None))
+                            if not content.strip() and not has_tool_calls:
+                                logging.warning(
+                                    "Conversation: dropping empty AIMessage from %s",
+                                    node_name,
+                                    extra={"session_id": session_id},
+                                )
+                                continue
+                            last_content = content
                             last_disabled_agent = disabled_agent
                             final_agent = node_name
                             yield {
@@ -449,6 +463,23 @@ class ConversationService:
             transfer_count = final_state.get("transfer_count", 0)
         else:
             transfer_count = 0
+
+        # If the graph finished without producing any visible content (e.g.
+        # the local model emitted only chain-of-thought that got stripped),
+        # surface a fallback so the UI never renders an empty turn.
+        if not last_content.strip():
+            fallback = "I wasn't able to produce a response for that. Could you rephrase or add a bit more detail?"
+            fallback_msg = AIMessage(content=fallback)
+            await self.redis_store.add_message(session_id, self._base_message_to_dict(fallback_msg))
+            last_content = fallback
+            yield {
+                "event": "agent_message",
+                "data": {
+                    "agent_name": final_agent,
+                    "content": fallback,
+                    "disabled_agent": last_disabled_agent,
+                },
+            }
 
         elapsed = time.time() - start_time
         latency_ms = int(elapsed * 1000)

@@ -20,6 +20,13 @@ os.environ.setdefault("SWARM_GOOGLE_CLIENT_ID", "test-client-id")
 os.environ.setdefault("SWARM_GOOGLE_CLIENT_SECRET", "test-client-secret")
 os.environ.setdefault("SWARM_GOOGLE_REDIRECT_URI", "http://localhost:8000/api/auth/google/callback")
 os.environ.setdefault("SWARM_FRONTEND_URL", "http://localhost:3000")
+os.environ.setdefault("SWARM_LOCAL_LLM_BACKEND", "transformers")
+os.environ.setdefault("SWARM_GROQ_API_KEY", "test-key")
+os.environ.setdefault("SWARM_GROQ_AGENT_MODEL", "llama-3.3-70b-versatile")
+os.environ.setdefault("SWARM_GROQ_ROUTER_MODEL", "llama-3.1-8b-instant")
+os.environ.setdefault("SWARM_GROQ_TEMPERATURE", "0.7")
+os.environ.setdefault("SWARM_GROQ_MAX_TOKENS", "1024")
+os.environ.setdefault("SWARM_GROQ_REQUEST_TIMEOUT", "30.0")
 
 from unittest.mock import MagicMock
 

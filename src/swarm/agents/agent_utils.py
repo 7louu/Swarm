@@ -11,8 +11,12 @@ from sqlalchemy import select
 from swarm.agents.state import AgentState
 from swarm.agents.tool_registry import ToolRegistry
 from swarm.database.models.user_agent_preference import UserAgentPreference
-from swarm.integrations.llm.local_qwen_chat_model import LocalQwenChatModel
-from swarm.integrations.llm.service import LLMService
+from swarm.integrations.llm.base import BaseLLMService
+from swarm.integrations.llm.chat_model_factory import make_chat_model
+from swarm.integrations.llm.config import LLMIntegrationConfig
+from swarm.integrations.llm.local_qwen_chat_model import (
+    LocalQwenChatModel,
+)
 from swarm.memory import RedisStore
 from swarm.prompts.context_builder import ContextBuilder
 from swarm.prompts.prompt_manager import PromptManager
@@ -122,7 +126,8 @@ async def execute_agent_node(
     try:
         configurable = config["configurable"]
         redis_store: RedisStore = configurable["redis_store"]
-        llm_service: LLMService = configurable["llm_service"]
+        llm_service: BaseLLMService = configurable["llm_service"]
+        llm_config: Optional[LLMIntegrationConfig] = configurable.get("llm_config")
         prompt_manager: PromptManager = configurable["prompt_manager"]
         tool_registry: ToolRegistry = configurable["tool_registry"]
         context_builder: ContextBuilder = configurable["context_builder"]
@@ -167,8 +172,16 @@ async def execute_agent_node(
             # 4. Build system prompt
             system_prompt = prompt_manager.get_system_prompt(prompt_template_name, context)
 
-            # 5. Create LLM instance
-            llm = LocalQwenChatModel(llm_service=llm_service, adapter_name=adapter_name)
+            # 5. Create LLM instance.
+            # Direct LocalQwenChatModel construction is preserved for the
+            # transformers / ollama backends so existing tests that patch
+            # `swarm.agents.agent_utils.LocalQwenChatModel` keep working.
+            # Hosted backends (groq) are routed through make_chat_model.
+            backend = llm_config.local_llm_backend if llm_config is not None else "transformers"
+            if backend == "groq":
+                llm = make_chat_model("agent", llm_config, llm_service=llm_service, adapter_name=adapter_name)
+            else:
+                llm = LocalQwenChatModel(llm_service=llm_service, adapter_name=adapter_name)
 
             # 6. Get tools
             get_tools = getattr(tool_registry, tool_getter_method)
@@ -177,7 +190,15 @@ async def execute_agent_node(
             tool_map = {t.name: t for t in tools}
 
             # 7. Build initial messages
-            messages = [SystemMessage(content=system_prompt)] + list(state["messages"])
+            # Keep only the most recent turns so the conversation history never
+            # exceeds the context window on the GPU. We retain the last 10
+            # messages (5 user+assistant pairs) which is enough for coherent
+            # multi-turn dialogue while staying well within a 4096-token budget.
+            MAX_HISTORY_MESSAGES = 10
+            history = list(state["messages"])
+            if len(history) > MAX_HISTORY_MESSAGES:
+                history = history[-MAX_HISTORY_MESSAGES:]
+            messages = [SystemMessage(content=system_prompt)] + history
             new_messages: list = []
 
             # 8. Tool execution loop

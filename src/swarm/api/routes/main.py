@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -40,9 +41,10 @@ from swarm.integrations.email.config import get_email_config
 from swarm.integrations.email.service import EmailService
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.linkedin.config import get_linkedin_config
+from swarm.integrations.llm.chat_model_factory import make_chat_model
 from swarm.integrations.llm.config import LLMIntegrationConfig
-from swarm.integrations.llm.local_qwen_chat_model import LocalQwenChatModel
-from swarm.integrations.llm.service import LLMService
+from swarm.integrations.llm.factory import make_llm_service
+from swarm.integrations.llm.local_qwen_chat_model import LocalQwenChatModel  # noqa: F401  (kept for back-compat)
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.integrations.qdrant.config import get_qdrant_config
 from swarm.integrations.telegram.client import TelegramClient
@@ -77,24 +79,31 @@ async def lifespan(app: FastAPI):
     )
     telegram_config = get_telegram_config()
     app.state.telegram_client = TelegramClient(bot_token=telegram_config.bot_token, chat_id=telegram_config.chat_id)
-    await app.state.telegram_client.set_webhook(
-        webhook_url=f"{telegram_config.webhook_url}/api/telegram/webhook",
-        secret_token=telegram_config.webhook_secret,
-    )
+    if telegram_config.auto_register_webhook:
+        await app.state.telegram_client.set_webhook(
+            webhook_url=f"{telegram_config.webhook_url}/api/telegram/webhook",
+            secret_token=telegram_config.webhook_secret,
+        )
+    else:
+        logging.info(
+            "Telegram webhook auto-registration disabled (set SWARM_TELEGRAM_AUTO_REGISTER_WEBHOOK=true to enable)."
+        )
     chatwoot_config = get_chatwoot_config()
     app.state.chatwoot_client = ChatwootClient(
         base_url=chatwoot_config.base_url,
         api_key=chatwoot_config.api_key,
         account_id=chatwoot_config.account_id,
     )
-    app.state.llm_service = LLMService(config=LLMIntegrationConfig())
+    llm_config = LLMIntegrationConfig()
+    app.state.llm_service = make_llm_service(llm_config)
+    app.state.llm_config = llm_config
     app.state.email_service = EmailService(get_email_config())
     knowledge_loader = KnowledgeLoader(knowledge_dir=str(_package_root / "knowledge"))
     app.state.knowledge_loader = knowledge_loader
     qdrant_config = get_qdrant_config()
     qdrant_service = QdrantService(config=qdrant_config)
     app.state.qdrant_service = qdrant_service
-    router_llm = LocalQwenChatModel(llm_service=app.state.llm_service, temperature=0.1)
+    router_llm = make_chat_model("router", llm_config, llm_service=app.state.llm_service)
     app.state.router_llm = router_llm
     context_builder = ContextBuilder(knowledge_loader)
     app.state.context_builder = context_builder
@@ -118,6 +127,7 @@ async def lifespan(app: FastAPI):
         tool_registry=tool_registry,
         prompt_manager=prompt_manager,
         llm_service=app.state.llm_service,
+        llm_config=llm_config,
         qdrant_service=qdrant_service,
         chatwoot_client=app.state.chatwoot_client,
         feature_flag_service=feature_flag_service,
@@ -185,6 +195,12 @@ async def health(request: Request):
         checks["qdrant"] = True
     except Exception:
         checks["qdrant"] = False
+
+    # LLM backend (transformers or Ollama)
+    try:
+        checks["llm"] = await asyncio.wait_for(request.app.state.llm_service.ping(), timeout=5.0)
+    except Exception:
+        checks["llm"] = False
 
     healthy = all(checks.values())
     status_code = 200 if healthy else 503

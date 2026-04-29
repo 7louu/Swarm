@@ -9,6 +9,10 @@ class TelegramConfig(BaseSettings):
     chat_id: str = Field(validation_alias="SWARM_TELEGRAM_CHAT_ID")
     webhook_secret: str = Field(validation_alias="SWARM_TELEGRAM_WEBHOOK_SECRET")
     webhook_url: str = Field(validation_alias="SWARM_TELEGRAM_WEBHOOK_URL")
+    auto_register_webhook: bool = Field(
+        default=False,
+        validation_alias="SWARM_TELEGRAM_AUTO_REGISTER_WEBHOOK",
+    )
 
     model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 

@@ -16,11 +16,11 @@ from langchain_core.messages import (
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import ConfigDict
 
-from swarm.integrations.llm.service import LLMService
+from swarm.integrations.llm.base import BaseLLMService
 
 
 class LocalQwenChatModel(BaseChatModel):
-    llm_service: LLMService
+    llm_service: BaseLLMService
     adapter_name: Optional[str] = None
     temperature: Optional[float] = None
 

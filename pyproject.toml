@@ -13,6 +13,7 @@ dependencies = [
     "langchain",
     "langgraph",
     "langchain-core",
+    "langchain-groq",
     "langgraph-checkpoint",
     "pillow>=7.1.0",
     "protobuf>=3.20",
