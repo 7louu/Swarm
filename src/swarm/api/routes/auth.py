@@ -368,6 +368,7 @@ async def google_callback(
     user = result.scalars().first()
 
     if user is None:
+        is_new_user = True
         user = User(
             email=email,
             password_hash=None,
@@ -379,6 +380,7 @@ async def google_callback(
         )
         session.add(user)
     else:
+        is_new_user = False
         if not user.is_active:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -393,10 +395,12 @@ async def google_callback(
     await session.commit()
     await session.refresh(user)
 
-    logging.info("Google OAuth login: user=%s provider=%s", user.email, user.auth_provider.value)
+    logging.info("Google OAuth login: user=%s provider=%s new=%s", user.email, user.auth_provider.value, is_new_user)
 
+    frontend_base = google_config.frontend_url.rstrip("/")
+    redirect_url = f"{frontend_base}/welcome" if is_new_user else google_config.frontend_url
     token = create_access_token(str(user.id), user.role.value)
-    redirect = RedirectResponse(url=google_config.frontend_url)
+    redirect = RedirectResponse(url=redirect_url)
     set_session_cookie(redirect, token, auth_config)
 
     raw_refresh, _row = await issue_refresh_token(
