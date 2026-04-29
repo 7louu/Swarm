@@ -13,6 +13,7 @@ from swarm.api.services.feature_flags import FeatureFlagService
 from swarm.database.models.user import UserRole
 from swarm.integrations.chatwoot.client import ChatwootClient
 from swarm.integrations.llm.base import BaseLLMService
+from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.memory import RedisStore
 from swarm.prompts.context_builder import ContextBuilder
@@ -29,6 +30,7 @@ class ConversationService:
         tool_registry: "ToolRegistry",
         prompt_manager: "PromptManager",
         llm_service: Optional[BaseLLMService] = None,
+        llm_config: Optional[LLMIntegrationConfig] = None,
         qdrant_service: Optional["QdrantService"] = None,
         chatwoot_client: Optional[ChatwootClient] = None,
         feature_flag_service: Optional["FeatureFlagService"] = None,
@@ -40,6 +42,7 @@ class ConversationService:
         self.tool_registry = tool_registry
         self.prompt_manager = prompt_manager
         self.llm_service = llm_service
+        self.llm_config = llm_config
         self.qdrant_service = qdrant_service
         self.chatwoot_client = chatwoot_client
         self.feature_flag_service = feature_flag_service
@@ -140,6 +143,7 @@ class ConversationService:
                 "qdrant_service": self.qdrant_service,
                 "redis_store": self.redis_store,
                 "llm_service": self.llm_service,
+                "llm_config": self.llm_config,
                 "user_id": user_id,
                 "feature_flag_service": self.feature_flag_service,
             }
@@ -360,6 +364,7 @@ class ConversationService:
                 "qdrant_service": self.qdrant_service,
                 "redis_store": self.redis_store,
                 "llm_service": self.llm_service,
+                "llm_config": self.llm_config,
                 "user_id": user_id,
                 "feature_flag_service": self.feature_flag_service,
             }

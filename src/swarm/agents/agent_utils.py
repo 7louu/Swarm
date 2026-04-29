@@ -12,7 +12,11 @@ from swarm.agents.state import AgentState
 from swarm.agents.tool_registry import ToolRegistry
 from swarm.database.models.user_agent_preference import UserAgentPreference
 from swarm.integrations.llm.base import BaseLLMService
-from swarm.integrations.llm.local_qwen_chat_model import LocalQwenChatModel
+from swarm.integrations.llm.chat_model_factory import make_chat_model
+from swarm.integrations.llm.config import LLMIntegrationConfig
+from swarm.integrations.llm.local_qwen_chat_model import (
+    LocalQwenChatModel,
+)
 from swarm.memory import RedisStore
 from swarm.prompts.context_builder import ContextBuilder
 from swarm.prompts.prompt_manager import PromptManager
@@ -123,6 +127,7 @@ async def execute_agent_node(
         configurable = config["configurable"]
         redis_store: RedisStore = configurable["redis_store"]
         llm_service: BaseLLMService = configurable["llm_service"]
+        llm_config: Optional[LLMIntegrationConfig] = configurable.get("llm_config")
         prompt_manager: PromptManager = configurable["prompt_manager"]
         tool_registry: ToolRegistry = configurable["tool_registry"]
         context_builder: ContextBuilder = configurable["context_builder"]
@@ -167,8 +172,16 @@ async def execute_agent_node(
             # 4. Build system prompt
             system_prompt = prompt_manager.get_system_prompt(prompt_template_name, context)
 
-            # 5. Create LLM instance
-            llm = LocalQwenChatModel(llm_service=llm_service, adapter_name=adapter_name)
+            # 5. Create LLM instance.
+            # Direct LocalQwenChatModel construction is preserved for the
+            # transformers / ollama backends so existing tests that patch
+            # `swarm.agents.agent_utils.LocalQwenChatModel` keep working.
+            # Hosted backends (groq) are routed through make_chat_model.
+            backend = llm_config.local_llm_backend if llm_config is not None else "transformers"
+            if backend == "groq":
+                llm = make_chat_model("agent", llm_config, llm_service=llm_service, adapter_name=adapter_name)
+            else:
+                llm = LocalQwenChatModel(llm_service=llm_service, adapter_name=adapter_name)
 
             # 6. Get tools
             get_tools = getattr(tool_registry, tool_getter_method)

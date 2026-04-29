@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Literal, Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -17,14 +17,20 @@ class LLMIntegrationConfig(BaseSettings):
     do_sample: bool = True
     device: str = "cuda:0"
 
-    local_llm_backend: Literal["transformers", "ollama"] = Field(validation_alias="SWARM_LOCAL_LLM_BACKEND")
-    ollama_base_url: str = Field(validation_alias="SWARM_OLLAMA_BASE_URL")
-    ollama_model: str = Field(validation_alias="SWARM_OLLAMA_MODEL")
-    ollama_timeout: int = Field(validation_alias="SWARM_OLLAMA_TIMEOUT")
-    # Maximum context window (tokens). Caps the KV-cache allocation in Ollama.
-    # RTX 3050 4GB has ~1.5 GB free after loading qwen3:4b Q4; 4096 tokens
-    # fits comfortably. Raise to 8192 only if you have more VRAM headroom.
+    local_llm_backend: Literal["transformers", "ollama", "groq"] = Field(
+        default="groq", validation_alias="SWARM_LOCAL_LLM_BACKEND"
+    )
+    ollama_base_url: str = Field(default="http://localhost:11434/v1", validation_alias="SWARM_OLLAMA_BASE_URL")
+    ollama_model: str = Field(default="qwen3:4b", validation_alias="SWARM_OLLAMA_MODEL")
+    ollama_timeout: int = Field(default=60, validation_alias="SWARM_OLLAMA_TIMEOUT")
     ollama_num_ctx: int = Field(default=4096, validation_alias="SWARM_OLLAMA_NUM_CTX")
+
+    groq_api_key: Optional[str] = Field(default=None, validation_alias="SWARM_GROQ_API_KEY")
+    groq_agent_model: str = Field(validation_alias="SWARM_GROQ_AGENT_MODEL")
+    groq_router_model: str = Field(validation_alias="SWARM_GROQ_ROUTER_MODEL")
+    groq_temperature: float = Field(validation_alias="SWARM_GROQ_TEMPERATURE")
+    groq_max_tokens: int = Field(validation_alias="SWARM_GROQ_MAX_TOKENS")
+    groq_request_timeout: float = Field(validation_alias="SWARM_GROQ_REQUEST_TIMEOUT")
 
     model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 
@@ -33,6 +39,6 @@ class OpenRouterConfig(BaseSettings):
     openrouter_api_key: str = Field(validation_alias="SWARM_OPENROUTER_API_KEY")
     openrouter_model: str = Field(validation_alias="SWARM_OPENROUTER_MODEL")
     openrouter_base_url: str = Field(validation_alias="SWARM_OPENROUTER_BASE_URL")
-    openrouter_timeout: int = 30
+    openrouter_timeout: int = Field(default=30, validation_alias="SWARM_OPENROUTER_TIMEOUT")
 
     model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)

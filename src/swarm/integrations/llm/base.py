@@ -49,3 +49,40 @@ class BaseLLMService(abc.ABC):
         Should return True if the backend can serve a request right now,
         False otherwise. Must not raise.
         """
+
+
+class NoOpLLMService(BaseLLMService):
+    def __init__(self) -> None:
+        self.is_loaded = True
+        self.model_info = {"backend": "noop"}
+
+    def load_model(self) -> None:
+        return None
+
+    def unload_model(self) -> None:
+        return None
+
+    def generate_response(
+        self,
+        message: str,
+        chat_history: list = None,
+        system_prompt: str = None,
+        adapter_name: Optional[str] = None,
+        tools: Optional[list[dict]] = None,
+        temperature: Optional[float] = None,
+    ) -> ModelResponse:
+        raise NotImplementedError("NoOpLLMService does not generate responses; use the hosted ChatModel instead.")
+
+    async def generate_async(
+        self,
+        message: str,
+        chat_history: list = None,
+        system_prompt: str = None,
+        adapter_name: Optional[str] = None,
+        tools: Optional[list[dict]] = None,
+        temperature: Optional[float] = None,
+    ) -> ModelResponse:
+        raise NotImplementedError("NoOpLLMService does not generate responses; use the hosted ChatModel instead.")
+
+    async def ping(self) -> bool:
+        return True

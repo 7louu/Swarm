@@ -1,5 +1,6 @@
 import pytest
 
+from swarm.integrations.llm.base import NoOpLLMService
 from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.llm.factory import make_llm_service
 from swarm.integrations.llm.ollama_service import OllamaLLMService
@@ -20,6 +21,13 @@ def test_factory_returns_ollama_when_selected():
     assert isinstance(service, OllamaLLMService)
 
 
+def test_factory_returns_noop_for_groq():
+    config = LLMIntegrationConfig(local_llm_backend="groq", groq_api_key="test-key")
+    service = make_llm_service(config)
+    assert isinstance(service, NoOpLLMService)
+    assert service.is_loaded is True
+
+
 def test_factory_unknown_backend_raises():
     """LLMIntegrationConfig is strict via Literal, so the bad value is rejected at config build."""
     with pytest.raises(Exception):
@@ -31,4 +39,12 @@ def test_factory_passes_adapter_path_only_for_transformers(caplog):
     with caplog.at_level("WARNING"):
         service = make_llm_service(config, adapter_output_save_path="/some/path")
     assert isinstance(service, OllamaLLMService)
+    assert any("adapter_output_save_path" in rec.message for rec in caplog.records)
+
+
+def test_factory_warns_about_adapter_for_groq(caplog):
+    config = LLMIntegrationConfig(local_llm_backend="groq", groq_api_key="test-key")
+    with caplog.at_level("WARNING"):
+        service = make_llm_service(config, adapter_output_save_path="/some/path")
+    assert isinstance(service, NoOpLLMService)
     assert any("adapter_output_save_path" in rec.message for rec in caplog.records)

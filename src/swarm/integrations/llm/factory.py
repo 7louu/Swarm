@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from swarm.integrations.llm.base import BaseLLMService
+from swarm.integrations.llm.base import BaseLLMService, NoOpLLMService
 from swarm.integrations.llm.config import LLMIntegrationConfig
 
 
@@ -33,4 +33,18 @@ def make_llm_service(
         )
         return OllamaLLMService(config=config)
 
-    raise ValueError(f"Unknown SWARM_LOCAL_LLM_BACKEND value: {backend!r}. Expected 'transformers' or 'ollama'.")
+    if backend == "groq":
+        if adapter_output_save_path is not None:
+            logging.warning(
+                "adapter_output_save_path was provided but Groq backend does not support adapters; ignoring."
+            )
+        logging.info(
+            "LLM backend: groq (agent_model=%s, router_model=%s)",
+            config.groq_agent_model,
+            config.groq_router_model,
+        )
+        return NoOpLLMService()
+
+    raise ValueError(
+        f"Unknown SWARM_LOCAL_LLM_BACKEND value: {backend!r}. Expected 'transformers', 'ollama', or 'groq'."
+    )
