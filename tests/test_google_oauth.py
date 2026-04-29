@@ -138,7 +138,7 @@ class TestGoogleCallback:
             )
 
         assert response.status_code in (302, 307)
-        assert response.headers["location"] == "http://localhost:3000"
+        assert response.headers["location"] == "http://localhost:3000/welcome"
         set_cookie = response.headers.get("set-cookie", "")
         assert "swarm_session=" in set_cookie
 
