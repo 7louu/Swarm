@@ -17,6 +17,9 @@ def _groq_config(**overrides) -> LLMIntegrationConfig:
         groq_api_key="test-key",
         groq_agent_model="llama-3.3-70b-versatile",
         groq_router_model="llama-3.1-8b-instant",
+        groq_temperature=0.7,
+        groq_max_tokens=1024,
+        groq_request_timeout=30.0,
     )
     base.update(overrides)
     return LLMIntegrationConfig(**base)
