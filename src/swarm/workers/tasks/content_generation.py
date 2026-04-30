@@ -9,7 +9,6 @@ from swarm.database.models.content_draft import (
     ContentPlatform,
     ContentStatus,
 )
-from swarm.prompts.context import MarketingContext
 
 
 async def content_generation(ctx, event_id) -> ContentDraft:
@@ -25,7 +24,7 @@ async def content_generation(ctx, event_id) -> ContentDraft:
             return None
 
         system_prompt = context_builder.get_system_prompt(
-            agent_name="marketing", context=MarketingContext.from_defaults()
+            agent_name="marketing", context=context_builder.build_marketing_context()
         )
 
         message = (

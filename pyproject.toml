@@ -47,7 +47,8 @@ dependencies = [
     "ruff",
     "lefthook",
     "bcrypt",
-    "email-validator"
+    "email-validator",
+    "pyyaml>=6.0"
 ]
 
 [project.scripts]

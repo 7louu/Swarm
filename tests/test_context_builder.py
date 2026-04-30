@@ -5,7 +5,6 @@ import pytest
 from swarm.prompts.context import (
     ProjectManagerContext,
     RouterContext,
-    SalesContext,
     TechSupportContext,
 )
 from swarm.prompts.context_builder import ContextBuilder
@@ -55,7 +54,7 @@ class TestGetSystemPromptIntegration:
         return ContextBuilder(knowledge_loader=mock_loader, templates_dir="src/swarm/prompts")
 
     def test_sales_template_renders(self, real_cb):
-        ctx = SalesContext.from_defaults()
+        ctx = real_cb.build_sales_context(knowledge_override="")
         result = real_cb.get_system_prompt("sales", ctx)
         assert "Nathalie ROCHE" in result
         assert "Ask Innovation" in result

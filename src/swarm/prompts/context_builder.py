@@ -2,16 +2,27 @@ import logging
 from pathlib import Path
 from typing import Optional
 
+import yaml
+
 from swarm.database.models.user_agent_preference import UserAgentPreference
 from swarm.knowledge.loader import KnowledgeLoader
 from swarm.prompts.context import (
+    CommunicationStyle,
     MarketingContext,
     ProjectManagerContext,
     PromptContext,
+    ProspectInformation,
     RouterContext,
     SalesContext,
     TechSupportContext,
 )
+
+_DEFAULTS_PATH = Path(__file__).parent / "agent_defaults.yaml"
+
+
+def _load_defaults() -> dict:
+    with _DEFAULTS_PATH.open(encoding="utf-8") as fh:
+        return yaml.safe_load(fh)
 
 
 class ContextBuilder:
@@ -25,6 +36,9 @@ class ContextBuilder:
         self.config = config or {}
         self._templates_dir = Path(templates_dir) / "system" if templates_dir else None
         self._template_cache: dict[str, str] = {}
+        _defaults = _load_defaults()
+        self._agent_profiles: dict = _defaults["agents"]
+        self._tone_directives: dict[str, str] = _defaults["tone_directives"]
 
     def get_system_prompt(self, agent_name: str, context: PromptContext) -> str:
         if self._templates_dir is None:
@@ -37,21 +51,14 @@ class ContextBuilder:
         return self._template_cache[agent_name].format(**vars(context))
 
     @staticmethod
-    def _format_custom_instructions(pref: Optional[UserAgentPreference]) -> str:
+    def _format_custom_instructions(pref: Optional[UserAgentPreference], tone_directives: dict[str, str]) -> str:
         if pref is None:
             return ""
-
-        _TONE_MAP = {
-            "formal": "Adopt a formal, structured tone throughout this conversation.",
-            "casual": "Adopt a relaxed, conversational tone. Keep it friendly.",
-            "concise": "Be very concise. Prefer short responses and bullet points over prose.",
-            "detailed": "Be thorough and detailed in your responses. Explain your reasoning step by step.",
-        }
 
         parts: list[str] = []
         if pref.tone_preset:
             tone_value = pref.tone_preset.value if hasattr(pref.tone_preset, "value") else str(pref.tone_preset)
-            directive = _TONE_MAP.get(tone_value)
+            directive = tone_directives.get(tone_value)
             if directive:
                 parts.append(f"## Tone Preference\n{directive}")
 
@@ -98,9 +105,9 @@ class ContextBuilder:
         logging.debug(f"TechSupportContext: knowledge_size={len(knowledge)} chars")
 
         return TechSupportContext(
-            agent_name="Clement SAMSON",
+            agent_name=self._agent_profiles["tech_support"]["agent_name"],
             knowledge_base=knowledge,
-            custom_instructions=self._format_custom_instructions(user_pref),
+            custom_instructions=self._format_custom_instructions(user_pref, self._tone_directives),
         )
 
     def build_sales_context(
@@ -108,7 +115,33 @@ class ContextBuilder:
         knowledge_override: Optional[str] = None,
         user_pref: Optional[UserAgentPreference] = None,
     ) -> SalesContext:
-        context = SalesContext.from_defaults()
+        config = self._agent_profiles["sales"]
+        communication_style = config["communication_style"]
+        prospect = config["prospect"]
+        context = SalesContext(
+            agent_name=config["agent_name"],
+            persona=config["persona"],
+            company_name=config["company_name"],
+            communication_style=CommunicationStyle(
+                tone=communication_style["tone"],
+                rule=communication_style["rule"],
+                message_length=communication_style["message_length"],
+                validation=communication_style["validation"],
+                mirroring=communication_style["mirroring"],
+            ),
+            platform=config["platform"],
+            product_name=config["product_name"],
+            target_audience=config["target_audience"],
+            unique_selling_points=config["unique_selling_points"],
+            sector=config["sector"],
+            prospect=ProspectInformation(
+                name=prospect["name"],
+                company=prospect["company"],
+                role=prospect["role"],
+                industry=prospect["industry"],
+                signal=prospect["signal"],
+            ),
+        )
         try:
             context.knowledge_base = knowledge_override or self.knowledge_loader.load_domain("sales")
         except FileNotFoundError:
@@ -116,7 +149,7 @@ class ContextBuilder:
             context.knowledge_base = ""
 
         logging.debug(f"SalesContext: knowledge_size={len(context.knowledge_base)} chars")
-        context.custom_instructions = self._format_custom_instructions(user_pref)
+        context.custom_instructions = self._format_custom_instructions(user_pref, self._tone_directives)
         return context
 
     def build_project_manager_context(
@@ -133,9 +166,9 @@ class ContextBuilder:
         logging.debug(f"ProjectManagerContext: knowledge_size={len(knowledge)} chars")
 
         return ProjectManagerContext(
-            agent_name="Eva MARCHAL",
+            agent_name=self._agent_profiles["project_manager"]["agent_name"],
             knowledge_base=knowledge,
-            custom_instructions=self._format_custom_instructions(user_pref),
+            custom_instructions=self._format_custom_instructions(user_pref, self._tone_directives),
         )
 
     def build_marketing_context(
@@ -143,7 +176,15 @@ class ContextBuilder:
         knowledge_override: Optional[str] = None,
         user_pref: Optional[UserAgentPreference] = None,
     ) -> MarketingContext:
-        context = MarketingContext.from_defaults()
+        config = self._agent_profiles["marketing"]
+        context = MarketingContext(
+            agent_name=config["agent_name"],
+            brand_voice=config["brand_voice"],
+            content_pillars=config["content_pillars"],
+            platform=config["platform"],
+            target_audience=config["target_audience"],
+            posting_guidelines=config["posting_guidelines"],
+        )
         try:
             context.knowledge_base = knowledge_override or self.knowledge_loader.load_domain("marketing")
         except FileNotFoundError:
@@ -151,5 +192,5 @@ class ContextBuilder:
             context.knowledge_base = ""
 
         logging.debug("MarketingContext: knowledge_size=%d chars", len(context.knowledge_base))
-        context.custom_instructions = self._format_custom_instructions(user_pref)
+        context.custom_instructions = self._format_custom_instructions(user_pref, self._tone_directives)
         return context
