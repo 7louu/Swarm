@@ -311,22 +311,7 @@ class ConversationService:
         message: str,
         user_id: Optional[UUID] = None,
     ):
-        """Yield ordered events as the agent graph runs.
 
-        Event shape: ``{"event": <name>, "data": <dict>}``. Names mirror the
-        SSE schema described in PLAN.md Phase 3:
-
-        - ``ack``           — user message has been persisted
-        - ``router``        — router node finished, classification known
-        - ``agent_message`` — a downstream agent node produced its reply
-        - ``done``          — graph finished, final agent recorded
-        - ``error``         — graph failed; payload is ``{code, message}``
-
-        Persistence semantics match :meth:`_process_message`: the user turn
-        is written before invocation, agent outputs are written as they
-        arrive, system error markers are written on failure. The caller is
-        responsible for SSE framing.
-        """
         start_time = time.time()
 
         messages_dicts = await self.redis_store.get_messages(session_id)
