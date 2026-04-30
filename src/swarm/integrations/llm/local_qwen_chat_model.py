@@ -14,6 +14,8 @@ from langchain_core.messages import (
     ToolMessage,
 )
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.runnables import Runnable
+from langchain_core.utils.function_calling import convert_to_openai_tool
 from pydantic import ConfigDict
 
 from swarm.integrations.llm.base import BaseLLMService
@@ -111,3 +113,11 @@ class LocalQwenChatModel(BaseChatModel):
             raise ValueError("Messages must contain at least one HumanMessage.")
 
         return user_message, chat_history or None, system_prompt
+
+    def bind_tools(
+        self,
+        tools: List[Any],
+        **kwargs: Any,
+    ) -> Runnable[Any, BaseMessage]:
+        formatted = [convert_to_openai_tool(t) for t in tools]
+        return self.bind(tools=formatted, **kwargs)

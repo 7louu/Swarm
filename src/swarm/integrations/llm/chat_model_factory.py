@@ -10,6 +10,8 @@ from langchain_core.callbacks import (
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 from langchain_core.outputs import ChatResult
+from langchain_core.runnables import Runnable
+from langchain_core.utils.function_calling import convert_to_openai_tool
 from langchain_groq import ChatGroq
 from pydantic import ConfigDict, PrivateAttr
 
@@ -94,6 +96,14 @@ class GroqChatModel(BaseChatModel):
                 retry_after = headers.get("retry-after") or headers.get("Retry-After")
         suffix = f" (retry-after={retry_after}s)" if retry_after else ""
         raise RuntimeError(f"Groq rate limit hit (HTTP 429){suffix}: {exc}") from exc
+
+    def bind_tools(
+        self,
+        tools: List[Any],
+        **kwargs: Any,
+    ) -> Runnable[Any, BaseMessage]:
+        formatted = [convert_to_openai_tool(t) for t in tools]
+        return self.bind(tools=formatted, **kwargs)
 
 
 def make_chat_model(

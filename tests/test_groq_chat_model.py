@@ -124,3 +124,33 @@ def test_make_chat_model_requires_config_for_groq():
     # No config object -> falls back to "transformers" path which then needs llm_service.
     with pytest.raises(ValueError):
         make_chat_model("agent", config=None, llm_service=None)
+
+
+@pytest.mark.asyncio
+async def test_groq_chat_model_bind_tools_forwards_openai_schema_via_self():
+    """`bind_tools` should convert tools to OpenAI format and route through our wrapper's `_agenerate`."""
+    from langchain_core.tools import tool
+
+    @tool
+    def search_kb(query: str) -> str:
+        """Search the knowledge base."""
+        return query
+
+    config = _groq_config()
+    model = make_chat_model("agent", config)
+
+    fake_result = ChatResult(generations=[ChatGeneration(message=HumanMessage(content="ok"))])
+    captured: dict = {}
+
+    async def fake_agenerate(messages, stop=None, run_manager=None, **kwargs):
+        captured["tools"] = kwargs.get("tools")
+        return fake_result
+
+    model._client._agenerate = fake_agenerate
+
+    bound = model.bind_tools([search_kb])
+    await bound.ainvoke([HumanMessage(content="hi")])
+
+    assert captured["tools"] is not None
+    assert captured["tools"][0]["type"] == "function"
+    assert captured["tools"][0]["function"]["name"] == "search_kb"

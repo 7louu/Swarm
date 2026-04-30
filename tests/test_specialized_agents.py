@@ -145,6 +145,7 @@ async def test_tool_execution():
     with patch("swarm.agents.agent_utils.LocalQwenChatModel") as MockLLM:
         mock_llm_instance = AsyncMock()
         mock_llm_instance.ainvoke = AsyncMock(side_effect=[tool_call_response, final_response])
+        mock_llm_instance.bind_tools = MagicMock(return_value=mock_llm_instance)
         MockLLM.return_value = mock_llm_instance
 
         result = await execute_agent_node(
@@ -277,6 +278,7 @@ async def test_tool_loop_cap_reached():
     with patch("swarm.agents.agent_utils.LocalQwenChatModel") as MockLLM:
         mock_llm_instance = AsyncMock()
         mock_llm_instance.ainvoke = AsyncMock(return_value=tool_call_response)
+        mock_llm_instance.bind_tools = MagicMock(return_value=mock_llm_instance)
         MockLLM.return_value = mock_llm_instance
 
         result = await execute_agent_node(

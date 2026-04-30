@@ -150,3 +150,32 @@ class TestGenerateWithToolCalls:
         call_kwargs = mock_llm_service.generate_async.call_args[1]
         assert call_kwargs["tools"] == tools
         assert len(result.generations[0].message.tool_calls) == 1
+
+    @pytest.mark.asyncio
+    async def test_bind_tools_converts_and_routes_through_agenerate(self, chat_model, mock_llm_service):
+        from langchain_core.tools import tool
+
+        @tool
+        def search(query: str) -> str:
+            """Search the knowledge base."""
+            return query
+
+        expected_response = ModelResponse(
+            content="ok",
+            model_name="test-model",
+            generation_time_seconds=0.1,
+            input_tokens=1,
+            output_tokens=1,
+            finish_reason="stop",
+            created_at=0,
+            tool_calls=[],
+        )
+        mock_llm_service.generate_async = AsyncMock(return_value=expected_response)
+
+        bound = chat_model.bind_tools([search])
+        await bound.ainvoke([HumanMessage(content="hi")])
+
+        call_kwargs = mock_llm_service.generate_async.call_args[1]
+        assert call_kwargs["tools"] is not None
+        assert call_kwargs["tools"][0]["type"] == "function"
+        assert call_kwargs["tools"][0]["function"]["name"] == "search"

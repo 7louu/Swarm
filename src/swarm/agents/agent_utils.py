@@ -94,23 +94,6 @@ async def _log_tool_call(
         logging.warning("tool_call_log write failed: %s", exc)
 
 
-def _convert_tools_to_openai_format(tools: list) -> list[dict]:
-    tool_defs = []
-    for tool in tools:
-        schema = tool.args_schema.model_json_schema()
-        tool_defs.append(
-            {
-                "type": "function",
-                "function": {
-                    "name": tool.name,
-                    "description": tool.description,
-                    "parameters": schema,
-                },
-            }
-        )
-    return tool_defs
-
-
 async def execute_agent_node(
     state: AgentState,
     config: RunnableConfig,
@@ -183,11 +166,15 @@ async def execute_agent_node(
             else:
                 llm = LocalQwenChatModel(llm_service=llm_service, adapter_name=adapter_name)
 
-            # 6. Get tools
+            # 6. Get tools and bind them to the LLM via the standard
+            # langchain `bind_tools` path. This converts tools to the OpenAI
+            # tool-call schema (handling `$defs`/`additionalProperties` edge
+            # cases) and lets the model surface `tool_calls` reliably for
+            # both Groq and the local backend.
             get_tools = getattr(tool_registry, tool_getter_method)
             tools = get_tools(session, user_id=user_id)
-            tool_defs = _convert_tools_to_openai_format(tools)
             tool_map = {t.name: t for t in tools}
+            llm_with_tools = llm.bind_tools(tools) if tools else llm
 
             # 7. Build initial messages
             # Keep only the most recent turns so the conversation history never
@@ -203,7 +190,7 @@ async def execute_agent_node(
 
             # 8. Tool execution loop
             for iteration in range(MAX_TOOL_ITERATIONS):
-                response = await llm.ainvoke(messages, tools=tool_defs)
+                response = await llm_with_tools.ainvoke(messages)
                 messages.append(response)
                 new_messages.append(response)
 
