@@ -35,7 +35,6 @@ def _make_service() -> tuple[ConversationService, MagicMock]:
         context_builder=MagicMock(),
         router_llm=MagicMock(),
         tool_registry=tool_registry,
-        prompt_manager=MagicMock(),
     )
     return service, db_session
 

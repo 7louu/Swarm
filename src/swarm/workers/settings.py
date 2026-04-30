@@ -17,7 +17,7 @@ from swarm.integrations.telegram.config import get_telegram_config
 from swarm.knowledge import KnowledgeLoader
 from swarm.memory import RedisStore
 from swarm.memory.config import get_redis_store_config
-from swarm.prompts.prompt_manager import PromptManager
+from swarm.prompts.context_builder import ContextBuilder
 from swarm.workers.tasks.content_generation import content_generation
 from swarm.workers.tasks.linkedin_publishing import linkedin_publishing
 
@@ -26,7 +26,6 @@ async def on_startup(ctx):
     ctx["db_session"] = session_factory
     ctx["db_engine"] = engine
     ctx["llm_service"] = make_llm_service(LLMIntegrationConfig())
-    ctx["prompt_manager"] = PromptManager(templates_dir="src/swarm/prompts")
     linkedin_config = get_linkedin_config()
     ctx["linkedin_client"] = LinkedinClient(
         client_id=linkedin_config.client_id,
@@ -41,6 +40,7 @@ async def on_startup(ctx):
 
     knowledge_loader = KnowledgeLoader(knowledge_dir="src/swarm/knowledge")
     ctx["knowledge_loader"] = knowledge_loader
+    ctx["context_builder"] = ContextBuilder(knowledge_loader, templates_dir="src/swarm/prompts")
 
     for domain in knowledge_loader.list_domains():
         cached = await redis_store.get_knowledge(domain)

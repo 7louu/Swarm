@@ -32,17 +32,14 @@ def _make_config(llm_response: str | Exception):
     else:
         llm.ainvoke = AsyncMock(return_value=AIMessage(content=llm_response))
 
-    prompt_manager = MagicMock()
-    prompt_manager.get_system_prompt = MagicMock(return_value="stub prompt")
-
     context_builder = MagicMock()
     context_builder.build_router_context = MagicMock(return_value=MagicMock())
+    context_builder.get_system_prompt = MagicMock(return_value="stub prompt")
 
     return {
         "configurable": {
             "feature_flag_service": None,
             "router_llm": llm,
-            "prompt_manager": prompt_manager,
             "context_builder": context_builder,
         }
     }

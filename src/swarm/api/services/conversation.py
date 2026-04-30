@@ -17,7 +17,6 @@ from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.memory import RedisStore
 from swarm.prompts.context_builder import ContextBuilder
-from swarm.prompts.prompt_manager import PromptManager
 
 
 class ConversationService:
@@ -28,7 +27,6 @@ class ConversationService:
         context_builder: "ContextBuilder",
         router_llm,
         tool_registry: "ToolRegistry",
-        prompt_manager: "PromptManager",
         llm_service: Optional[BaseLLMService] = None,
         llm_config: Optional[LLMIntegrationConfig] = None,
         qdrant_service: Optional["QdrantService"] = None,
@@ -40,7 +38,6 @@ class ConversationService:
         self.context_builder = context_builder
         self.router_llm = router_llm
         self.tool_registry = tool_registry
-        self.prompt_manager = prompt_manager
         self.llm_service = llm_service
         self.llm_config = llm_config
         self.qdrant_service = qdrant_service
@@ -138,7 +135,6 @@ class ConversationService:
             "configurable": {
                 "context_builder": self.context_builder,
                 "router_llm": self.router_llm,
-                "prompt_manager": self.prompt_manager,
                 "tool_registry": self.tool_registry,
                 "qdrant_service": self.qdrant_service,
                 "redis_store": self.redis_store,
@@ -344,7 +340,6 @@ class ConversationService:
             "configurable": {
                 "context_builder": self.context_builder,
                 "router_llm": self.router_llm,
-                "prompt_manager": self.prompt_manager,
                 "tool_registry": self.tool_registry,
                 "qdrant_service": self.qdrant_service,
                 "redis_store": self.redis_store,

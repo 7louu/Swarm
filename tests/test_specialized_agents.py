@@ -24,7 +24,6 @@ def _make_state(**overrides) -> AgentState:
 def _make_config(
     redis_store=None,
     llm_service=None,
-    prompt_manager=None,
     tool_registry=None,
     context_builder=None,
 ):
@@ -32,7 +31,6 @@ def _make_config(
         "configurable": {
             "redis_store": redis_store or AsyncMock(),
             "llm_service": llm_service or MagicMock(),
-            "prompt_manager": prompt_manager or MagicMock(),
             "tool_registry": tool_registry or MagicMock(),
             "context_builder": context_builder or MagicMock(),
         }
@@ -43,11 +41,9 @@ def _setup_mocks(config, response_content="Here is the answer.", tool_calls=None
     redis = config["configurable"]["redis_store"]
     redis.get_knowledge = AsyncMock(return_value="cached knowledge")
 
-    pm = config["configurable"]["prompt_manager"]
-    pm.get_system_prompt.return_value = "You are tech support."
-
     cb = config["configurable"]["context_builder"]
     cb.build_tech_support_context.return_value = MagicMock()
+    cb.get_system_prompt.return_value = "You are tech support."
 
     tr = config["configurable"]["tool_registry"]
     mock_session = AsyncMock()

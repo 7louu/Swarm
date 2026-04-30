@@ -15,7 +15,7 @@ from swarm.prompts.context import MarketingContext
 async def content_generation(ctx, event_id) -> ContentDraft:
     db_session = ctx["db_session"]
     llm_service = ctx["llm_service"]
-    prompt_manager = ctx["prompt_manager"]
+    context_builder = ctx["context_builder"]
 
     async with db_session() as session:
         statement = await session.execute(select(CompanyEvent).where(CompanyEvent.id == uuid.UUID(event_id)))
@@ -24,7 +24,7 @@ async def content_generation(ctx, event_id) -> ContentDraft:
             logging.error("CompanyEvent with ID %s not found", event_id)
             return None
 
-        system_prompt = prompt_manager.get_system_prompt(
+        system_prompt = context_builder.get_system_prompt(
             agent_name="marketing", context=MarketingContext.from_defaults()
         )
 

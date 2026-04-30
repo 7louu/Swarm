@@ -82,17 +82,16 @@ async def router_agent_node(state: AgentState, config: RunnableConfig) -> dict:
 
         configurable = config["configurable"]
         router_llm = configurable.get("router_llm")
-        prompt_manager = configurable.get("prompt_manager")
         context_builder = configurable.get("context_builder")
 
-        if router_llm is None or prompt_manager is None or context_builder is None:
+        if router_llm is None or context_builder is None:
             raise AgentExecutionError(
-                "Router configuration error: router_llm, prompt_manager, and context_builder are required",
+                "Router configuration error: router_llm and context_builder are required",
                 code="agent_misconfigured",
             )
 
         router_context = context_builder.build_router_context(user_message, state["messages"])
-        system_prompt = prompt_manager.get_system_prompt("router", router_context)
+        system_prompt = context_builder.get_system_prompt("router", router_context)
 
         llm_messages = [
             SystemMessage(content=system_prompt),

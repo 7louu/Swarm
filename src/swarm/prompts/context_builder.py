@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 from typing import Optional
 
 from swarm.database.models.user_agent_preference import UserAgentPreference
@@ -6,6 +7,7 @@ from swarm.knowledge.loader import KnowledgeLoader
 from swarm.prompts.context import (
     MarketingContext,
     ProjectManagerContext,
+    PromptContext,
     RouterContext,
     SalesContext,
     TechSupportContext,
@@ -13,9 +15,26 @@ from swarm.prompts.context import (
 
 
 class ContextBuilder:
-    def __init__(self, knowledge_loader: KnowledgeLoader, config: Optional[dict] = None):
+    def __init__(
+        self,
+        knowledge_loader: KnowledgeLoader,
+        templates_dir: str = "",
+        config: Optional[dict] = None,
+    ):
         self.knowledge_loader = knowledge_loader
         self.config = config or {}
+        self._templates_dir = Path(templates_dir) / "system" if templates_dir else None
+        self._template_cache: dict[str, str] = {}
+
+    def get_system_prompt(self, agent_name: str, context: PromptContext) -> str:
+        if self._templates_dir is None:
+            raise RuntimeError("ContextBuilder was not initialised with a templates_dir")
+        if agent_name not in self._template_cache:
+            template_path = self._templates_dir / f"{agent_name}.txt"
+            if not template_path.exists():
+                raise FileNotFoundError(f"Template for agent '{agent_name}' not found at {template_path}")
+            self._template_cache[agent_name] = template_path.read_text(encoding="utf-8")
+        return self._template_cache[agent_name].format(**vars(context))
 
     @staticmethod
     def _format_custom_instructions(pref: Optional[UserAgentPreference]) -> str:

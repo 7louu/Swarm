@@ -53,7 +53,6 @@ from swarm.knowledge.loader import KnowledgeLoader
 from swarm.memory import RedisStore
 from swarm.memory.config import get_redis_store_config
 from swarm.prompts.context_builder import ContextBuilder
-from swarm.prompts.prompt_manager import PromptManager
 
 
 @asynccontextmanager
@@ -105,10 +104,8 @@ async def lifespan(app: FastAPI):
     app.state.qdrant_service = qdrant_service
     router_llm = make_chat_model("router", llm_config, llm_service=app.state.llm_service)
     app.state.router_llm = router_llm
-    context_builder = ContextBuilder(knowledge_loader)
+    context_builder = ContextBuilder(knowledge_loader, templates_dir=str(_package_root / "prompts"))
     app.state.context_builder = context_builder
-    prompt_manager = PromptManager(templates_dir=str(_package_root / "prompts"))
-    app.state.prompt_manager = prompt_manager
     tool_registry = ToolRegistry(
         session_factory=session_factory,
         qdrant_service=qdrant_service,
@@ -125,7 +122,6 @@ async def lifespan(app: FastAPI):
         context_builder=context_builder,
         router_llm=router_llm,
         tool_registry=tool_registry,
-        prompt_manager=prompt_manager,
         llm_service=app.state.llm_service,
         llm_config=llm_config,
         qdrant_service=qdrant_service,

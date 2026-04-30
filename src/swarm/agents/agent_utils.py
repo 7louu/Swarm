@@ -19,7 +19,6 @@ from swarm.integrations.llm.local_qwen_chat_model import (
 )
 from swarm.memory import RedisStore
 from swarm.prompts.context_builder import ContextBuilder
-from swarm.prompts.prompt_manager import PromptManager
 
 MAX_TOOL_ITERATIONS = 5
 
@@ -111,7 +110,6 @@ async def execute_agent_node(
         redis_store: RedisStore = configurable["redis_store"]
         llm_service: BaseLLMService = configurable["llm_service"]
         llm_config: Optional[LLMIntegrationConfig] = configurable.get("llm_config")
-        prompt_manager: PromptManager = configurable["prompt_manager"]
         tool_registry: ToolRegistry = configurable["tool_registry"]
         context_builder: ContextBuilder = configurable["context_builder"]
         user_id = configurable.get("user_id")
@@ -153,7 +151,7 @@ async def execute_agent_node(
             context = build_context(knowledge_override=knowledge, user_pref=user_pref)
 
             # 4. Build system prompt
-            system_prompt = prompt_manager.get_system_prompt(prompt_template_name, context)
+            system_prompt = context_builder.get_system_prompt(prompt_template_name, context)
 
             # 5. Create LLM instance.
             # Direct LocalQwenChatModel construction is preserved for the

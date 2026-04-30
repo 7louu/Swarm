@@ -48,7 +48,6 @@ def service(mock_redis_store, mock_agent_graph, mock_chatwoot_client):
         context_builder=MagicMock(),
         router_llm=MagicMock(),
         tool_registry=MagicMock(),
-        prompt_manager=MagicMock(),
         llm_service=MagicMock(),
         qdrant_service=MagicMock(),
         chatwoot_client=mock_chatwoot_client,
@@ -63,7 +62,6 @@ def service_no_chatwoot(mock_redis_store, mock_agent_graph):
         context_builder=MagicMock(),
         router_llm=MagicMock(),
         tool_registry=MagicMock(),
-        prompt_manager=MagicMock(),
     )
 
 
@@ -188,7 +186,6 @@ class TestProcessMessage:
         configurable = config["configurable"]
         assert "context_builder" in configurable
         assert "router_llm" in configurable
-        assert "prompt_manager" in configurable
         assert "tool_registry" in configurable
         assert "qdrant_service" in configurable
         assert "redis_store" in configurable
@@ -278,7 +275,7 @@ class TestHandleIncomingMessage:
 
     @pytest.mark.asyncio
     async def test_sends_error_on_config_key_error(self, service, mock_agent_graph, mock_chatwoot_client):
-        mock_agent_graph.ainvoke.side_effect = KeyError("prompt_manager")
+        mock_agent_graph.ainvoke.side_effect = KeyError("context_builder")
 
         await service.handle_incoming_message(42, "Hello")
 

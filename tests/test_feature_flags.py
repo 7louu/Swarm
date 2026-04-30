@@ -221,15 +221,10 @@ def _make_router_llm(classification: str):
     return llm
 
 
-def _make_prompt_manager():
-    pm = MagicMock()
-    pm.get_system_prompt = MagicMock(return_value="stub system prompt")
-    return pm
-
-
 def _make_context_builder():
     cb = MagicMock()
     cb.build_router_context = MagicMock(return_value=MagicMock())
+    cb.get_system_prompt = MagicMock(return_value="stub system prompt")
     return cb
 
 
@@ -239,7 +234,6 @@ def _make_router_config(feature_flag_service, classification: str = "tech_suppor
         "configurable": {
             "feature_flag_service": feature_flag_service,
             "router_llm": _make_router_llm(classification),
-            "prompt_manager": _make_prompt_manager(),
             "context_builder": _make_context_builder(),
         }
     }
