@@ -89,6 +89,7 @@ alembic.ini
 
 # Plan Docs
 PLAN.md
+Track.md
 
 # Node / Next.js (webapp)
 node_modules/

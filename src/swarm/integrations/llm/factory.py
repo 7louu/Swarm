@@ -3,8 +3,9 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from swarm.integrations.llm.base import BaseLLMService, NoOpLLMService
+from swarm.integrations.llm.base import BaseLLMService
 from swarm.integrations.llm.config import LLMIntegrationConfig
+from swarm.integrations.llm.groq_service import GroqLLMService
 
 
 def make_llm_service(
@@ -43,7 +44,7 @@ def make_llm_service(
             config.groq_agent_model,
             config.groq_router_model,
         )
-        return NoOpLLMService()
+        return GroqLLMService(config=config)
 
     raise ValueError(
         f"Unknown SWARM_LOCAL_LLM_BACKEND value: {backend!r}. Expected 'transformers', 'ollama', or 'groq'."

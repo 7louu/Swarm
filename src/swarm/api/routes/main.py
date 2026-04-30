@@ -196,7 +196,7 @@ async def health(request: Request):
     except Exception:
         checks["qdrant"] = False
 
-    # LLM backend (transformers or Ollama)
+    # LLM backend (transformers, Ollama or Groq)
     try:
         checks["llm"] = await asyncio.wait_for(request.app.state.llm_service.ping(), timeout=5.0)
     except Exception:

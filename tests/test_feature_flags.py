@@ -210,16 +210,42 @@ class TestUnknownHandlerDisabledMessage:
 # ---------------------------------------------------------------------------
 # router_agent_node — flag-aware routing
 # ---------------------------------------------------------------------------
-def _make_router_config(feature_flag_service):
-    """Build a minimal router config. The router is keyword-based, so no LLM mock is needed."""
+def _make_router_llm(classification: str):
+    """Return a mock LLM whose ainvoke yields a JSON response with the given classification."""
+    from langchain_core.messages import AIMessage
+
+    llm = MagicMock()
+    llm.ainvoke = AsyncMock(
+        return_value=AIMessage(content=f'{{"classification": "{classification}", "reasoning": "test stub"}}')
+    )
+    return llm
+
+
+def _make_prompt_manager():
+    pm = MagicMock()
+    pm.get_system_prompt = MagicMock(return_value="stub system prompt")
+    return pm
+
+
+def _make_context_builder():
+    cb = MagicMock()
+    cb.build_router_context = MagicMock(return_value=MagicMock())
+    return cb
+
+
+def _make_router_config(feature_flag_service, classification: str = "tech_support"):
+    """Build a minimal router config with mocked LLM/prompt/context dependencies."""
     return {
         "configurable": {
             "feature_flag_service": feature_flag_service,
+            "router_llm": _make_router_llm(classification),
+            "prompt_manager": _make_prompt_manager(),
+            "context_builder": _make_context_builder(),
         }
     }
 
 
-# Sample messages whose keyword profile maps unambiguously to each category.
+# Sample messages keyed by the expected classification each test wants the mocked LLM to emit.
 _SAMPLE_MESSAGES: dict[str, str] = {
     "sales": "What is your pricing plan and can I get a demo?",
     "tech_support": "My deployment crashed and I'm getting a 500 error",
@@ -233,7 +259,7 @@ class TestRouterFlagIntegration:
     async def test_enabled_agent_passes_through(self):
         service = MagicMock()
         service.is_enabled = AsyncMock(return_value=True)
-        config = _make_router_config(service)
+        config = _make_router_config(service, classification="sales")
         state = _make_state(messages=[HumanMessage(content=_SAMPLE_MESSAGES["sales"])])
 
         result = await router_agent_node(state, config)
@@ -246,7 +272,7 @@ class TestRouterFlagIntegration:
     async def test_disabled_agent_overridden_to_unknown(self):
         service = MagicMock()
         service.is_enabled = AsyncMock(return_value=False)
-        config = _make_router_config(service)
+        config = _make_router_config(service, classification="marketing")
         state = _make_state(messages=[HumanMessage(content=_SAMPLE_MESSAGES["marketing"])])
 
         result = await router_agent_node(state, config)
@@ -256,7 +282,7 @@ class TestRouterFlagIntegration:
 
     @pytest.mark.asyncio
     async def test_no_flag_service_passes_through(self):
-        config = _make_router_config(feature_flag_service=None)
+        config = _make_router_config(feature_flag_service=None, classification="tech_support")
         state = _make_state(messages=[HumanMessage(content=_SAMPLE_MESSAGES["tech_support"])])
 
         result = await router_agent_node(state, config)
@@ -268,7 +294,7 @@ class TestRouterFlagIntegration:
     async def test_flag_lookup_error_fails_open(self):
         service = MagicMock()
         service.is_enabled = AsyncMock(side_effect=RuntimeError("db down"))
-        config = _make_router_config(service)
+        config = _make_router_config(service, classification="sales")
         state = _make_state(messages=[HumanMessage(content=_SAMPLE_MESSAGES["sales"])])
 
         result = await router_agent_node(state, config)

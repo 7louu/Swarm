@@ -1,12 +1,52 @@
+import json
 import logging
+import re
 import time
 
+from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
 from swarm.agents.errors import AgentExecutionError, AgentLLMError
-from swarm.agents.router_classifier import classify
 from swarm.agents.state import AgentState
 from swarm.api.services.feature_flags import CLASSIFICATION_TO_FLAG, FeatureFlagService
+
+VALID_CATEGORIES: tuple[str, ...] = ("tech_support", "sales", "project_management", "marketing")
+
+_CONFIDENCE_VALID = 0.95
+_CONFIDENCE_FALLBACK = 0.0
+
+_JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
+
+
+def _extract_classification(raw: str) -> str | None:
+    if not raw:
+        return None
+
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        # Drop a leading language tag like "json\n".
+        if "\n" in text:
+            text = text.split("\n", 1)[1]
+
+    match = _JSON_OBJECT_RE.search(text)
+    if match is None:
+        return None
+
+    try:
+        payload = json.loads(match.group(0))
+    except json.JSONDecodeError:
+        return None
+
+    classification = payload.get("classification") if isinstance(payload, dict) else None
+    if not isinstance(classification, str):
+        return None
+
+    classification = classification.strip().lower()
+    if classification not in VALID_CATEGORIES:
+        return None
+
+    return classification
 
 
 async def router_agent_node(state: AgentState, config: RunnableConfig) -> dict:
@@ -14,7 +54,6 @@ async def router_agent_node(state: AgentState, config: RunnableConfig) -> dict:
     session_id = state.get("session_id", "unknown")
 
     try:
-        # D+1: Increment transfer count on re-entry from another agent
         transfer_count = state.get("transfer_count", 0)
         if state.get("current_agent", "router") != "router":
             transfer_count += 1
@@ -41,15 +80,54 @@ async def router_agent_node(state: AgentState, config: RunnableConfig) -> dict:
             )
             user_message = "[No user message provided]"
 
-        keyword_result = classify(user_message)
-        classification = keyword_result.classification
-        confidence = keyword_result.confidence
+        configurable = config["configurable"]
+        router_llm = configurable.get("router_llm")
+        prompt_manager = configurable.get("prompt_manager")
+        context_builder = configurable.get("context_builder")
+
+        if router_llm is None or prompt_manager is None or context_builder is None:
+            raise AgentExecutionError(
+                "Router configuration error: router_llm, prompt_manager, and context_builder are required",
+                code="agent_misconfigured",
+            )
+
+        router_context = context_builder.build_router_context(user_message, state["messages"])
+        system_prompt = prompt_manager.get_system_prompt("router", router_context)
+
+        llm_messages = [
+            SystemMessage(content=system_prompt),
+            HumanMessage(content="Classify the message above."),
+        ]
+
+        try:
+            response = await router_llm.ainvoke(llm_messages)
+        except Exception as llm_exc:
+            logging.exception(
+                "Router: LLM invocation failed: %s: %s",
+                type(llm_exc).__name__,
+                str(llm_exc),
+                extra={"session_id": session_id},
+            )
+            raise AgentLLMError(f"Router LLM call failed: {type(llm_exc).__name__}: {llm_exc}") from llm_exc
+
+        raw_content = getattr(response, "content", "") or ""
+        parsed = _extract_classification(raw_content)
+
+        if parsed is None:
+            logging.warning(
+                "Router: failed to parse classification from LLM response, defaulting to unknown",
+                extra={"session_id": session_id, "raw_response": raw_content[:500]},
+            )
+            classification = "unknown"
+            confidence = _CONFIDENCE_FALLBACK
+        else:
+            classification = parsed
+            confidence = _CONFIDENCE_VALID
 
         logging.info(
-            "Router: keyword classify -> %s (confidence=%.2f, hits=%d)",
+            "Router: LLM classify -> %s (confidence=%.2f)",
             classification,
             confidence,
-            len(keyword_result.matched_keywords),
             extra={"session_id": session_id},
         )
 
