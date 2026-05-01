@@ -1,10 +1,11 @@
+import hashlib
 import logging
 import re
 import time
 from typing import Optional
 from uuid import UUID
 
-from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from sqlalchemy import select
 
@@ -17,10 +18,12 @@ from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.llm.local_qwen_chat_model import (
     LocalQwenChatModel,
 )
+from swarm.integrations.qdrant.client import QdrantService, SearchResult
 from swarm.memory import RedisStore
 from swarm.prompts.context_builder import ContextBuilder
 
 MAX_TOOL_ITERATIONS = 5
+RAG_TOP_K = 5
 
 TRANSFER_PATTERN = re.compile(r"\[TRANSFER\]")
 
@@ -56,6 +59,98 @@ def detect_transfer(content: str) -> bool:
 def strip_transfer_signal(content: str) -> str:
     cleaned = TRANSFER_PATTERN.sub("", content)
     return cleaned.strip()
+
+
+def _extract_last_user_message(messages: list) -> Optional[str]:
+    for msg in reversed(messages):
+        if isinstance(msg, HumanMessage):
+            content = getattr(msg, "content", "")
+            if isinstance(content, str) and content.strip():
+                return content
+    return None
+
+
+def _format_rag_results(results: list[SearchResult]) -> str:
+    if not results:
+        return ""
+    sections: list[str] = []
+    for idx, hit in enumerate(results, start=1):
+        title = hit.metadata.get("section_title") or "section"
+        source = hit.metadata.get("filename") or "unknown"
+        sections.append(f"[{idx}] {title} (source: {source})\n{hit.document}")
+    return "\n\n---\n\n".join(sections)
+
+
+async def _retrieve_knowledge(
+    domain: str,
+    user_message: Optional[str],
+    qdrant_service: Optional[QdrantService],
+    redis_store: RedisStore,
+    session_id: str,
+) -> Optional[str]:
+    if qdrant_service is not None and user_message:
+        query_hash = hashlib.sha256(user_message.encode("utf-8")).hexdigest()[:16]
+        try:
+            cached = await redis_store.get_rag_cache(domain, query_hash)
+        except Exception as exc:
+            logging.warning(
+                "RAG cache read failed for domain '%s': %s",
+                domain,
+                exc,
+                extra={"session_id": session_id},
+            )
+            cached = None
+        if cached is not None:
+            logging.debug(
+                "%s: RAG cache hit (size=%d)",
+                domain,
+                len(cached),
+                extra={"session_id": session_id},
+            )
+            return cached
+        try:
+            results = await qdrant_service.search_async(
+                domain=domain,
+                query_text=user_message,
+                limit=RAG_TOP_K,
+            )
+            formatted = _format_rag_results(results)
+            if formatted:
+                try:
+                    await redis_store.set_rag_cache(domain, query_hash, formatted)
+                except Exception as exc:
+                    logging.warning(
+                        "RAG cache write failed for domain '%s': %s",
+                        domain,
+                        exc,
+                        extra={"session_id": session_id},
+                    )
+                logging.debug(
+                    "%s: RAG retrieved %d chunks (size=%d)",
+                    domain,
+                    len(results),
+                    len(formatted),
+                    extra={"session_id": session_id},
+                )
+                return formatted
+        except Exception as exc:
+            logging.warning(
+                "Qdrant search failed for domain '%s': %s; falling back to full-text cache",
+                domain,
+                exc,
+                extra={"session_id": session_id},
+            )
+
+    full_text = await redis_store.get_knowledge(domain)
+    if full_text:
+        logging.debug(
+            "%s: full-text knowledge fallback (size=%d)",
+            domain,
+            len(full_text),
+            extra={"session_id": session_id},
+        )
+        return full_text
+    return None
 
 
 async def _log_tool_call(
@@ -112,6 +207,7 @@ async def execute_agent_node(
         llm_config: Optional[LLMIntegrationConfig] = configurable.get("llm_config")
         tool_registry: ToolRegistry = configurable["tool_registry"]
         context_builder: ContextBuilder = configurable["context_builder"]
+        qdrant_service: Optional[QdrantService] = configurable.get("qdrant_service")
         user_id = configurable.get("user_id")
 
         logging.info(
@@ -124,15 +220,17 @@ async def execute_agent_node(
             },
         )
 
-        # 1. Load cached knowledge from Redis (CAG layer)
-        knowledge = await redis_store.get_knowledge(domain)
-        if knowledge:
-            logging.debug(
-                "%s: loaded knowledge from Redis, size=%d chars",
-                agent_name,
-                len(knowledge),
-                extra={"session_id": session_id},
-            )
+        # 1. Retrieve domain knowledge: Qdrant semantic search (RAG) with
+        # a Redis L1 cache, falling back to the full-text Redis cache, then
+        # to the file-system loader inside the context builder.
+        user_message_text = _extract_last_user_message(state["messages"])
+        knowledge = await _retrieve_knowledge(
+            domain=domain,
+            user_message=user_message_text,
+            qdrant_service=qdrant_service,
+            redis_store=redis_store,
+            session_id=session_id,
+        )
 
         async with tool_registry.session_factory() as session:
             # 2. Fetch per-user agent preference

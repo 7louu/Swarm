@@ -3,6 +3,7 @@ import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.knowledge.loader import KnowledgeLoader
@@ -28,6 +29,15 @@ class DocumentIngester:
     def __init__(self, qdrant_service: QdrantService, knowledge_loader: KnowledgeLoader):
         self._qdrant = qdrant_service
         self._loader = knowledge_loader
+
+    def compute_domain_checksum(self, domain: str) -> str:
+        hasher = hashlib.sha256()
+        for doc_file in self._loader.get_document_paths(domain):
+            hasher.update(doc_file.name.encode("utf-8"))
+            hasher.update(b"\0")
+            hasher.update(doc_file.read_bytes())
+            hasher.update(b"\0")
+        return hasher.hexdigest()
 
     def chunk_document(self, filepath: Path, domain: str) -> list[DocumentChunk]:
         content = filepath.read_text(encoding="utf-8").strip()
@@ -94,6 +104,14 @@ class DocumentIngester:
             domain,
         )
         return len(all_chunks)
+
+    def ingest_domain_if_changed(self, domain: str, stored_checksum: Optional[str]) -> tuple[int, str]:
+        fresh_checksum = self.compute_domain_checksum(domain)
+        if stored_checksum is not None and fresh_checksum == stored_checksum:
+            logging.info("Domain '%s' checksum unchanged; skipping Qdrant ingest", domain)
+            return (0, fresh_checksum)
+        n_chunks = self.ingest_domain(domain)
+        return (n_chunks, fresh_checksum)
 
     def ingest_all(self) -> dict[str, int]:
         results: dict[str, int] = {}
