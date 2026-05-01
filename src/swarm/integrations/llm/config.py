@@ -32,6 +32,13 @@ class LLMIntegrationConfig(BaseSettings):
     groq_max_tokens: int = Field(validation_alias="SWARM_GROQ_MAX_TOKENS")
     groq_request_timeout: float = Field(validation_alias="SWARM_GROQ_REQUEST_TIMEOUT")
 
+    # PR 3 (M10c/M10d): outer asyncio.wait_for guards around in-graph LLM
+    # and tool calls. These are independent of the per-backend HTTP timeout
+    # (e.g. groq_request_timeout) and exist so a hung specialist or supervisor
+    # always surrenders control to the orchestrator.
+    agent_llm_timeout_seconds: float = Field(default=60.0, validation_alias="SWARM_LLM_TIMEOUT_SECONDS")
+    agent_tool_timeout_seconds: float = Field(default=30.0, validation_alias="SWARM_TOOL_TIMEOUT_SECONDS")
+
     model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
 
 

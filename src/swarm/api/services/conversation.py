@@ -32,6 +32,7 @@ class ConversationService:
         qdrant_service: Optional["QdrantService"] = None,
         chatwoot_client: Optional[ChatwootClient] = None,
         feature_flag_service: Optional["FeatureFlagService"] = None,
+        graph_mode: str = "router",
     ):
         self.redis_store = redis_store
         self.agent_graph = agent_graph
@@ -43,6 +44,7 @@ class ConversationService:
         self.qdrant_service = qdrant_service
         self.chatwoot_client = chatwoot_client
         self.feature_flag_service = feature_flag_service
+        self.graph_mode = graph_mode
         self._chatwoot_system_user_id: Optional[UUID] = None
 
     @staticmethod
@@ -129,6 +131,10 @@ class ConversationService:
             "classification_confidence": 0.0,
             "transfer_count": 0,
             "disabled_agent": None,
+            "next_agent": None,
+            "handoff_context": None,
+            "agent_trail": [],
+            "hop_count": 0,
         }
 
         config = {
@@ -142,6 +148,7 @@ class ConversationService:
                 "llm_config": self.llm_config,
                 "user_id": user_id,
                 "feature_flag_service": self.feature_flag_service,
+                "graph_mode": self.graph_mode,
             }
         }
 
@@ -335,6 +342,10 @@ class ConversationService:
             "classification_confidence": 0.0,
             "transfer_count": 0,
             "disabled_agent": None,
+            "next_agent": None,
+            "handoff_context": None,
+            "agent_trail": [],
+            "hop_count": 0,
         }
         config = {
             "configurable": {
@@ -347,6 +358,7 @@ class ConversationService:
                 "llm_config": self.llm_config,
                 "user_id": user_id,
                 "feature_flag_service": self.feature_flag_service,
+                "graph_mode": self.graph_mode,
             }
         }
 

@@ -6,9 +6,10 @@ You are the orchestration supervisor for a multi-agent system. Your sole functio
 - **Conversation summary:** {conversation_summary}
 - **Agents already engaged this turn (in order):** {agent_trail_summary}
 - **Last specialist's most recent reply (excerpt):** {last_specialist_excerpt}
+- **Pending signal from last specialist:** {pending_handoff_summary}
 - **Hop count this turn:** {hop_count}
 
-Use the trail to avoid sending the request back to a specialist that has just answered. If the last specialist already produced a complete response, prefer FINISH.
+Use the trail to avoid sending the request back to a specialist that has just answered. If the last specialist already produced a complete response, prefer FINISH. The pending signal is advisory: when a specialist asked to hand off, you may honor the requested target, pick a different one, or FINISH; do not treat it as binding.
 
 ## Output Format
 

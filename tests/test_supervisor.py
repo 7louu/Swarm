@@ -285,3 +285,94 @@ class TestSupervisorNode:
         assert result["agent_trail"][0]["from_agent"] == "sales"
         assert result["handoff_context"]["from_agent"] == "sales"
         assert result["handoff_context"]["reason"] == "supervisor_route"
+
+    async def test_pending_handoff_threaded_into_context(self):
+        """Incoming handoff_context with reason=handoff_request must be
+        forwarded as `pending_handoff` to build_supervisor_context."""
+        config = _make_config('{"next_agent": "sales", "reasoning": "honoring handoff"}')
+        state = _make_state(
+            "I want pricing",
+            current_agent="tech_support",
+            hop_count=1,
+            agent_trail=[
+                {
+                    "hop": 1,
+                    "from_agent": None,
+                    "to_agent": "tech_support",
+                    "reason": "initial_route",
+                    "ts": "2024-01-01T00:00:00+00:00",
+                }
+            ],
+            handoff_context={
+                "reason": "handoff_request",
+                "from_agent": "tech_support",
+                "target_agent": "sales",
+                "handoff_reason": "out_of_scope",
+                "summary": "user wants pricing",
+            },
+        )
+
+        await supervisor_node(state, config)
+
+        cb = config["configurable"]["context_builder"]
+        kwargs = cb.build_supervisor_context.call_args.kwargs
+        assert kwargs["pending_handoff"] is not None
+        assert kwargs["pending_handoff"]["reason"] == "handoff_request"
+        assert kwargs["pending_handoff"]["target_agent"] == "sales"
+
+    async def test_pending_handoff_ignored_for_specialist_done(self):
+        """Default handback signals (specialist_done) are not forwarded as a
+        pending_handoff hint \u2014 the trail already covers them."""
+        config = _make_config('{"next_agent": "FINISH", "reasoning": "complete"}')
+        state = _make_state(
+            "thanks",
+            current_agent="tech_support",
+            hop_count=1,
+            handoff_context={
+                "reason": "specialist_done",
+                "from_agent": "tech_support",
+                "summary": "answered",
+            },
+        )
+
+        await supervisor_node(state, config)
+
+        cb = config["configurable"]["context_builder"]
+        kwargs = cb.build_supervisor_context.call_args.kwargs
+        assert kwargs["pending_handoff"] is None
+
+    async def test_supervisor_llm_timeout_finishes_with_apology(self):
+        """If the supervisor LLM call exceeds the configured timeout, the
+        supervisor must FINISH with reason='supervisor_timeout' and surface
+        the hop-budget apology to the user."""
+        import asyncio as _asyncio
+
+        async def slow_invoke(_messages):
+            await _asyncio.sleep(10)
+            return AIMessage(content="never reached")
+
+        llm = MagicMock()
+        llm.ainvoke = slow_invoke
+
+        cb = MagicMock()
+        cb.build_supervisor_context = MagicMock(return_value=MagicMock())
+        cb.get_system_prompt = MagicMock(return_value="stub")
+
+        llm_config = MagicMock()
+        llm_config.agent_llm_timeout_seconds = 0.05
+
+        config = {
+            "configurable": {
+                "router_llm": llm,
+                "context_builder": cb,
+                "feature_flag_service": None,
+                "llm_config": llm_config,
+            }
+        }
+        state = _make_state("hi")
+
+        result = await supervisor_node(state, config)
+
+        assert result["next_agent"] == FINISH
+        assert result["handoff_context"]["reason"] == "supervisor_timeout"
+        assert result["messages"], "expected an apology AIMessage"

@@ -1,10 +1,11 @@
 from langchain_core.runnables import RunnableConfig
+from langgraph.types import Command
 
 from swarm.agents.agent_utils import execute_agent_node
 from swarm.agents.state import AgentState
 
 
-async def project_manager_agent_node(state: AgentState, config: RunnableConfig) -> dict:
+async def project_manager_agent_node(state: AgentState, config: RunnableConfig) -> dict | Command:
     return await execute_agent_node(
         state=state,
         config=config,

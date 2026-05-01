@@ -199,10 +199,13 @@ def build_supervisor_graph() -> CompiledStateGraph:
     graph = StateGraph(AgentState)
 
     graph.add_node("supervisor", supervisor_node)
-    graph.add_node("tech_support", tech_support_agent_node)
-    graph.add_node("sales", sales_agent_node)
-    graph.add_node("project_manager", project_manager_agent_node)
-    graph.add_node("marketing", marketing_agent_node)
+    # Specialists may go to either the supervisor (default handback /
+    # request_handoff / error / timeout) or END (finish_turn fast-path).
+    specialist_destinations = ("supervisor", END)
+    graph.add_node("tech_support", tech_support_agent_node, destinations=specialist_destinations)
+    graph.add_node("sales", sales_agent_node, destinations=specialist_destinations)
+    graph.add_node("project_manager", project_manager_agent_node, destinations=specialist_destinations)
+    graph.add_node("marketing", marketing_agent_node, destinations=specialist_destinations)
 
     graph.set_entry_point("supervisor")
 
@@ -218,9 +221,8 @@ def build_supervisor_graph() -> CompiledStateGraph:
         },
     )
 
-    # Single-hop in PR 2; PR 3 changes these to loop back to supervisor.
-    for agent_name in ("tech_support", "sales", "project_manager", "marketing"):
-        graph.add_edge(agent_name, END)
+    # No static specialist edges: each specialist returns Command(goto=...)
+    # which LangGraph follows at runtime.
 
     compiled_graph = graph.compile()
     logging.info("Supervisor StateGraph compiled successfully")

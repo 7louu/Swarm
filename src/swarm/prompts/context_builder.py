@@ -100,6 +100,7 @@ class ContextBuilder:
         last_specialist_message: Optional[str] = None,
         hop_count: int = 0,
         knowledge_override: Optional[str] = None,
+        pending_handoff: Optional[dict] = None,
     ) -> SupervisorContext:
         summary_parts = []
         for msg in messages[-3:]:
@@ -121,11 +122,32 @@ class ContextBuilder:
         else:
             excerpt = "(none)"
 
+        if pending_handoff:
+            reason = pending_handoff.get("reason", "?")
+            from_agent = pending_handoff.get("from_agent", "?")
+            if reason == "handoff_request":
+                target = pending_handoff.get("target_agent", "?")
+                handoff_reason = pending_handoff.get("handoff_reason", "")
+                detail = pending_handoff.get("summary", "")
+                pending_summary = (
+                    f"{from_agent} requested handoff -> {target} (reason: {handoff_reason}). Context: {detail[:200]}"
+                )
+            elif reason == "specialist_error":
+                err = pending_handoff.get("error_class", "Error")
+                pending_summary = f"{from_agent} raised {err}; consider routing to a different specialist or FINISH."
+            elif reason == "timeout":
+                pending_summary = f"{from_agent} timed out; consider routing to a different specialist or FINISH."
+            else:
+                pending_summary = f"{from_agent}: {reason}"
+        else:
+            pending_summary = "(none)"
+
         logging.debug(
-            "SupervisorContext: summary_length=%d, trail_length=%d, hop_count=%d",
+            "SupervisorContext: summary_length=%d, trail_length=%d, hop_count=%d, pending_handoff=%s",
             len(summary),
             len(agent_trail) if agent_trail else 0,
             hop_count,
+            "yes" if pending_handoff else "no",
         )
 
         return SupervisorContext(
@@ -134,6 +156,7 @@ class ContextBuilder:
             agent_trail_summary=trail_summary,
             last_specialist_excerpt=excerpt,
             hop_count=hop_count,
+            pending_handoff_summary=pending_summary,
             knowledge_base=knowledge_override or "",
         )
 

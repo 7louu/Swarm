@@ -86,7 +86,13 @@ async def test_basic_response():
 
 
 @pytest.mark.asyncio
-async def test_transfer_detected():
+async def test_router_mode_is_single_shot():
+    """Router-mode specialists never request transfer in PR 3+.
+
+    The legacy [TRANSFER] sentinel was deleted; router-mode runs are
+    single-shot. Multi-agent loops are exclusively the supervisor graph's
+    responsibility.
+    """
     state = _make_state()
     config = _make_config()
     _setup_mocks(config)
@@ -108,8 +114,8 @@ async def test_transfer_detected():
             tool_getter_method="get_tech_support_tools",
         )
 
-    assert result["transfer_requested"] is True
-    assert "[TRANSFER]" not in result["messages"][-1].content
+    assert result["transfer_requested"] is False
+    # Content is preserved verbatim; we no longer strip the sentinel.
     assert "sales team" in result["messages"][-1].content
 
 
@@ -179,7 +185,8 @@ async def test_error_returns_sanitized_message():
     )
 
     assert result["current_agent"] == "tech_support"
-    assert result["transfer_requested"] is True
+    # PR 3: router-mode errors are single-shot — no transfer.
+    assert result["transfer_requested"] is False
     assert result["messages"][0].content == SANITIZED_ERROR_MESSAGE
     assert "connection lost" not in result["messages"][0].content
 

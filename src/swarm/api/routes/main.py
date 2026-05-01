@@ -147,6 +147,7 @@ async def lifespan(app: FastAPI):
         qdrant_service=qdrant_service,
         chatwoot_client=app.state.chatwoot_client,
         feature_flag_service=feature_flag_service,
+        graph_mode=graph_mode,
     )
     yield
     await app.state.chatwoot_client.close()

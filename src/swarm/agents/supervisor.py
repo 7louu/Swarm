@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -14,6 +15,8 @@ from swarm.agents.errors import AgentExecutionError, AgentLLMError
 from swarm.agents.registry import AGENT_REGISTRY, FINISH, get_display_name, resolve_agent_name
 from swarm.agents.state import AgentState, HandoffContext, TrailEntry
 from swarm.api.services.feature_flags import FeatureFlagService
+
+DEFAULT_LLM_TIMEOUT_SECONDS = 60.0
 
 # Allowed values in the LLM's "next_agent" output, before alias resolution.
 _VALID_NEXT_AGENT_LABELS: frozenset[str] = frozenset(
@@ -221,19 +224,34 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
     configurable = config["configurable"]
     router_llm = configurable.get("router_llm")
     context_builder = configurable.get("context_builder")
+    llm_config = configurable.get("llm_config")
     if router_llm is None or context_builder is None:
         raise AgentExecutionError(
             "Supervisor configuration error: router_llm and context_builder are required",
             code="agent_misconfigured",
         )
+    llm_timeout = (
+        llm_config.agent_llm_timeout_seconds
+        if llm_config is not None and hasattr(llm_config, "agent_llm_timeout_seconds")
+        else DEFAULT_LLM_TIMEOUT_SECONDS
+    )
 
     last_excerpt = _last_specialist_message(state.get("messages", []), trail)
+    incoming_handoff = state.get("handoff_context")
+    pending_handoff: Optional[dict] = None
+    if isinstance(incoming_handoff, dict) and incoming_handoff.get("reason") in (
+        "handoff_request",
+        "specialist_error",
+        "timeout",
+    ):
+        pending_handoff = incoming_handoff
     supervisor_context = context_builder.build_supervisor_context(
         user_message=user_message,
         messages=state.get("messages", []),
         agent_trail=trail,
         last_specialist_message=last_excerpt,
         hop_count=hop_count,
+        pending_handoff=pending_handoff,
     )
     system_prompt = context_builder.get_system_prompt("supervisor", supervisor_context)
     llm_messages = [
@@ -242,7 +260,21 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
     ]
 
     try:
-        response = await router_llm.ainvoke(llm_messages)
+        response = await asyncio.wait_for(router_llm.ainvoke(llm_messages), timeout=llm_timeout)
+    except asyncio.TimeoutError:
+        logging.warning(
+            "Supervisor: LLM call timed out after %.1fs; finishing turn",
+            llm_timeout,
+            extra={"session_id": session_id},
+        )
+        return _build_finish_update(
+            hop_count=hop_count,
+            previous_hop_count=previous_hop_count,
+            from_agent=from_agent,
+            reason="supervisor_timeout",
+            summary=f"supervisor LLM call exceeded {llm_timeout:.0f}s",
+            apology_message=_HOP_BUDGET_TEMPLATE,
+        )
     except Exception as llm_exc:
         logging.exception(
             "Supervisor: LLM invocation failed: %s: %s",
