@@ -26,8 +26,7 @@ def mock_agent_graph():
             AIMessage(content="Hi there, how can I help?"),
         ],
         "current_agent": "tech_support",
-        "classification": "tech_support",
-        "transfer_count": 0,
+        "agent_trail": [],
     }
     return graph
 
@@ -46,7 +45,7 @@ def service(mock_redis_store, mock_agent_graph, mock_chatwoot_client):
         redis_store=mock_redis_store,
         agent_graph=mock_agent_graph,
         context_builder=MagicMock(),
-        router_llm=MagicMock(),
+        supervisor_llm=MagicMock(),
         tool_registry=MagicMock(),
         llm_service=MagicMock(),
         qdrant_service=MagicMock(),
@@ -60,7 +59,7 @@ def service_no_chatwoot(mock_redis_store, mock_agent_graph):
         redis_store=mock_redis_store,
         agent_graph=mock_agent_graph,
         context_builder=MagicMock(),
-        router_llm=MagicMock(),
+        supervisor_llm=MagicMock(),
         tool_registry=MagicMock(),
     )
 
@@ -72,7 +71,6 @@ class TestProcessMessage:
 
         assert "agent_name" in result
         assert "content" in result
-        assert "classification" in result
         assert "session_id" in result
         assert "transfer_occurred" in result
 
@@ -82,25 +80,23 @@ class TestProcessMessage:
 
         assert result["content"] == "Hi there, how can I help?"
         assert result["agent_name"] == "tech_support"
-        assert result["classification"] == "tech_support"
         assert result["session_id"] == "web:abc123"
 
     @pytest.mark.asyncio
-    async def test_no_transfer_when_count_zero(self, service):
+    async def test_no_transfer_when_trail_short(self, service):
         result = await service._process_message("web:abc123", "Hello")
 
         assert result["transfer_occurred"] is False
 
     @pytest.mark.asyncio
-    async def test_transfer_detected_when_count_positive(self, service, mock_agent_graph):
+    async def test_transfer_detected_when_trail_grows(self, service, mock_agent_graph):
         mock_agent_graph.ainvoke.return_value = {
             "messages": [
                 HumanMessage(content="Hello"),
                 AIMessage(content="Transferring you to sales."),
             ],
             "current_agent": "sales",
-            "classification": "sales",
-            "transfer_count": 1,
+            "agent_trail": [{"hop": 1}, {"hop": 2}],
         }
 
         result = await service._process_message("web:abc123", "Hello")
@@ -149,8 +145,7 @@ class TestProcessMessage:
                 AIMessage(content="New response"),
             ],
             "current_agent": "tech_support",
-            "classification": "tech_support",
-            "transfer_count": 0,
+            "agent_trail": [],
         }
 
         await service._process_message("web:abc", "New message")
@@ -170,13 +165,13 @@ class TestProcessMessage:
         assert invoke_state["current_agent"] == "sales"
 
     @pytest.mark.asyncio
-    async def test_defaults_to_router_when_no_agent(self, service, mock_redis_store, mock_agent_graph):
+    async def test_defaults_to_supervisor_when_no_agent(self, service, mock_redis_store, mock_agent_graph):
         mock_redis_store.get_current_agent.return_value = None
 
         await service._process_message("web:abc", "Hello")
 
         invoke_state = mock_agent_graph.ainvoke.call_args[0][0]
-        assert invoke_state["current_agent"] == "router"
+        assert invoke_state["current_agent"] == "supervisor"
 
     @pytest.mark.asyncio
     async def test_passes_config_with_all_dependencies(self, service, mock_agent_graph):
@@ -185,7 +180,7 @@ class TestProcessMessage:
         config = mock_agent_graph.ainvoke.call_args[1]["config"]
         configurable = config["configurable"]
         assert "context_builder" in configurable
-        assert "router_llm" in configurable
+        assert "supervisor_llm" in configurable
         assert "tool_registry" in configurable
         assert "qdrant_service" in configurable
         assert "redis_store" in configurable
@@ -204,9 +199,8 @@ class TestProcessMessage:
     async def test_empty_content_when_last_message_not_ai(self, service, mock_agent_graph):
         mock_agent_graph.ainvoke.return_value = {
             "messages": [HumanMessage(content="Hello")],
-            "current_agent": "router",
-            "classification": "",
-            "transfer_count": 0,
+            "current_agent": "supervisor",
+            "agent_trail": [],
         }
 
         result = await service._process_message("web:abc", "Hello")
@@ -293,9 +287,8 @@ class TestHandleIncomingMessage:
     async def test_no_send_when_empty_content(self, service, mock_agent_graph, mock_chatwoot_client):
         mock_agent_graph.ainvoke.return_value = {
             "messages": [HumanMessage(content="Hello")],
-            "current_agent": "router",
-            "classification": "",
-            "transfer_count": 0,
+            "current_agent": "supervisor",
+            "agent_trail": [],
         }
 
         await service.handle_incoming_message(42, "Hello")

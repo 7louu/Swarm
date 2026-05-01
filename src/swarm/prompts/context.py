@@ -46,12 +46,6 @@ class SalesContext(PromptContext):
 
 
 @dataclass
-class RouterContext(PromptContext):
-    user_message: str = ""
-    conversation_summary: str = ""
-
-
-@dataclass
 class SupervisorContext(PromptContext):
     user_message: str = ""
     conversation_summary: str = ""

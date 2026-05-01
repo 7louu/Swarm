@@ -407,7 +407,6 @@ class TestSendMessage:
         conv_service.handle_web_message.return_value = {
             "agent_name": "tech_support",
             "content": "I can help with that.",
-            "classification": "tech_support",
             "session_id": "web:msg-test",
             "transfer_occurred": False,
         }
@@ -428,7 +427,6 @@ class TestSendMessage:
         data = resp.json()
         assert data["agent_name"] == "tech_support"
         assert data["content"] == "I can help with that."
-        assert data["classification"] == "tech_support"
         assert data["session_id"] == "web:msg-test"
         assert data["transfer_occurred"] is False
         assert "timestamp" in data
@@ -445,9 +443,8 @@ class TestSendMessage:
 
         conv_service = AsyncMock()
         conv_service.handle_web_message.return_value = {
-            "agent_name": "router",
+            "agent_name": "supervisor",
             "content": "",
-            "classification": "",
             "session_id": "web:call-test",
             "transfer_occurred": False,
         }
@@ -889,7 +886,6 @@ class TestSendMessageTitle:
         svc.handle_web_message.return_value = {
             "agent_name": "tech_support",
             "content": "Got it.",
-            "classification": "tech_support",
             "session_id": session_id,
             "transfer_occurred": False,
         }
@@ -1180,50 +1176,6 @@ class TestStreamMessage:
         return out
 
     @pytest.mark.asyncio
-    async def test_stream_emits_ack_router_agent_done(self):
-        user = _make_user()
-        db_session = _mock_db_session(user)
-        redis_store = _make_redis_store()
-        redis_store.get_session.return_value = {
-            "user_id": str(user.id),
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "title": "Existing",
-        }
-        conv_service = self._conv_service_with_events(
-            [
-                {"event": "ack", "data": {"session_id": "web:s1"}},
-                {
-                    "event": "router",
-                    "data": {"classification": "tech_support", "target_agent": "tech_support"},
-                },
-                {
-                    "event": "agent_message",
-                    "data": {"agent_name": "tech_support", "content": "Hi"},
-                },
-                {"event": "done", "data": {"final_agent": "tech_support"}},
-            ]
-        )
-        app = _build_app(redis_store=redis_store, conversation_service=conv_service)
-        from swarm.database.session import get_session as db_get_session
-
-        app.dependency_overrides[db_get_session] = lambda: db_session
-
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-            resp = await ac.post(
-                "/api/chat/stream",
-                json={"session_id": "web:s1", "message": "hello"},
-                headers={"Authorization": f"Bearer {_make_token(user)}"},
-            )
-
-        assert resp.status_code == 200
-        assert resp.headers["content-type"].startswith("text/event-stream")
-        events = self._parse_sse(resp.text)
-        names = [e[0] for e in events]
-        assert names == ["ack", "router", "agent_message", "done"]
-        assert events[1][1]["classification"] == "tech_support"
-        assert events[2][1]["content"] == "Hi"
-
-    @pytest.mark.asyncio
     async def test_stream_emits_session_title_when_untitled(self):
         user = _make_user()
         db_session = _mock_db_session(user)
@@ -1233,7 +1185,7 @@ class TestStreamMessage:
             "created_at": datetime.now(timezone.utc).isoformat(),
             "title": None,
         }
-        conv_service = self._conv_service_with_events([{"event": "done", "data": {"final_agent": "router"}}])
+        conv_service = self._conv_service_with_events([{"event": "done", "data": {"final_agent": "supervisor"}}])
         app = _build_app(redis_store=redis_store, conversation_service=conv_service)
         from swarm.database.session import get_session as db_get_session
 

@@ -25,13 +25,10 @@ _VALID_NEXT_AGENT_LABELS: frozenset[str] = frozenset(
     + [FINISH, "unknown"]
 )
 
-_CONFIDENCE_VALID = 0.95
-_CONFIDENCE_FALLBACK = 0.0
-
 _JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
 
-# Maximum hops bound; enforced by the supervisor itself. Mirrors MAX_TRANSFERS
-# in the legacy graph but is checked here so it stays a single source of truth.
+# Maximum hops bound; enforced by the supervisor itself so it stays a single
+# source of truth.
 MAX_HOPS: int = 6
 
 
@@ -77,11 +74,7 @@ def _extract_next_agent(raw: str) -> Optional[str]:
     if not isinstance(payload, dict):
         return None
 
-    # Accept "next_agent" (preferred) and "classification" (legacy router
-    # prompts) for forward-compat with reused router_llm instances.
     label = payload.get("next_agent")
-    if label is None:
-        label = payload.get("classification")
     if not isinstance(label, str):
         return None
 
@@ -152,7 +145,6 @@ def _make_trail_entry(
 
 def _build_finish_update(
     hop_count: int,
-    previous_hop_count: int,
     from_agent: Optional[str],
     reason: str,
     summary: str,
@@ -171,11 +163,6 @@ def _build_finish_update(
         "hop_count": hop_count,
         "current_agent": "supervisor",
         "disabled_agent": disabled_agent,
-        # Legacy mirrors (removed in PR 5):
-        "classification": "unknown",
-        "classification_confidence": _CONFIDENCE_FALLBACK,
-        "transfer_count": previous_hop_count,
-        "transfer_requested": False,
     }
     if apology_message:
         update["messages"] = [AIMessage(content=apology_message)]
@@ -185,8 +172,7 @@ def _build_finish_update(
 async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
     start_time = time.time()
     session_id = state.get("session_id", "unknown")
-    previous_hop_count = state.get("hop_count", 0)
-    hop_count = previous_hop_count + 1
+    hop_count = state.get("hop_count", 0) + 1
     trail = state.get("agent_trail", []) or []
     previous_agent = state.get("current_agent")
     from_agent = previous_agent if previous_agent and previous_agent != "supervisor" else None
@@ -209,7 +195,6 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
         )
         return _build_finish_update(
             hop_count=hop_count,
-            previous_hop_count=previous_hop_count,
             from_agent=from_agent,
             reason="hop_budget_exceeded",
             summary=f"hop budget {MAX_HOPS} reached",
@@ -222,12 +207,12 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
         user_message = "[No user message provided]"
 
     configurable = config["configurable"]
-    router_llm = configurable.get("router_llm")
+    supervisor_llm = configurable.get("supervisor_llm")
     context_builder = configurable.get("context_builder")
     llm_config = configurable.get("llm_config")
-    if router_llm is None or context_builder is None:
+    if supervisor_llm is None or context_builder is None:
         raise AgentExecutionError(
-            "Supervisor configuration error: router_llm and context_builder are required",
+            "Supervisor configuration error: supervisor_llm and context_builder are required",
             code="agent_misconfigured",
         )
     llm_timeout = (
@@ -260,7 +245,7 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
     ]
 
     try:
-        response = await asyncio.wait_for(router_llm.ainvoke(llm_messages), timeout=llm_timeout)
+        response = await asyncio.wait_for(supervisor_llm.ainvoke(llm_messages), timeout=llm_timeout)
     except asyncio.TimeoutError:
         logging.warning(
             "Supervisor: LLM call timed out after %.1fs; finishing turn",
@@ -269,7 +254,6 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
         )
         return _build_finish_update(
             hop_count=hop_count,
-            previous_hop_count=previous_hop_count,
             from_agent=from_agent,
             reason="supervisor_timeout",
             summary=f"supervisor LLM call exceeded {llm_timeout:.0f}s",
@@ -294,7 +278,6 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
         )
         return _build_finish_update(
             hop_count=hop_count,
-            previous_hop_count=previous_hop_count,
             from_agent=from_agent,
             reason="parse_error",
             summary="LLM did not return a valid next_agent",
@@ -305,7 +288,6 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
         logging.info("Supervisor: FINISH", extra={"session_id": session_id})
         return _build_finish_update(
             hop_count=hop_count,
-            previous_hop_count=previous_hop_count,
             from_agent=from_agent,
             reason="completed",
             summary="supervisor declared turn complete",
@@ -316,7 +298,6 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
         logging.info("Supervisor: unknown intent", extra={"session_id": session_id})
         return _build_finish_update(
             hop_count=hop_count,
-            previous_hop_count=previous_hop_count,
             from_agent=from_agent,
             reason="out_of_domain",
             summary="no specialist domain matches",
@@ -334,7 +315,6 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
         )
         return _build_finish_update(
             hop_count=hop_count,
-            previous_hop_count=previous_hop_count,
             from_agent=from_agent,
             reason="out_of_domain",
             summary=f"unresolvable label {raw_label!r}",
@@ -351,7 +331,6 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
         )
         return _build_finish_update(
             hop_count=hop_count,
-            previous_hop_count=previous_hop_count,
             from_agent=from_agent,
             reason="agent_disabled",
             summary=f"{canonical} is disabled by feature flag",
@@ -380,9 +359,4 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
         "hop_count": hop_count,
         "current_agent": "supervisor",
         "disabled_agent": None,
-        # Legacy mirrors (removed in PR 5):
-        "classification": canonical,
-        "classification_confidence": _CONFIDENCE_VALID,
-        "transfer_count": previous_hop_count,
-        "transfer_requested": False,
     }

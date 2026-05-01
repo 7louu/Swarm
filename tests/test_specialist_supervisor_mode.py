@@ -23,8 +23,8 @@ from langgraph.graph import END
 from langgraph.types import Command
 
 from swarm.agents.agent_utils import (
+    HANDOFF_INSTRUCTIONS,
     SANITIZED_ERROR_MESSAGE,
-    SUPERVISOR_ADDENDUM,
     execute_agent_node,
 )
 from swarm.agents.state import AgentState
@@ -44,7 +44,7 @@ def _make_state(**overrides) -> AgentState:
     return defaults
 
 
-def _make_config(graph_mode: str = "supervisor"):
+def _make_config():
     redis = AsyncMock()
     redis.get_knowledge = AsyncMock(return_value="cached knowledge")
 
@@ -65,7 +65,6 @@ def _make_config(graph_mode: str = "supervisor"):
             "llm_service": MagicMock(),
             "tool_registry": tr,
             "context_builder": cb,
-            "graph_mode": graph_mode,
         }
     }
 
@@ -91,17 +90,6 @@ async def _run(state, config):
         context_builder_method="build_tech_support_context",
         tool_getter_method="get_tech_support_tools",
     )
-
-
-@pytest.mark.asyncio
-async def test_router_mode_returns_dict():
-    config = _make_config(graph_mode="router")
-    response = AIMessage(content="Done.")
-    with _patch_llm(response):
-        result = await _run(_make_state(), config)
-    assert isinstance(result, dict)
-    assert result["current_agent"] == "tech_support"
-    assert result["transfer_requested"] is False
 
 
 @pytest.mark.asyncio
@@ -273,11 +261,10 @@ async def test_tool_timeout_emits_tool_message_loop_continues():
 
 
 @pytest.mark.asyncio
-async def test_supervisor_addendum_appended_only_in_supervisor_mode():
-    config = _make_config(graph_mode="supervisor")
+async def test_handoff_instructions_appended_to_system_prompt():
+    config = _make_config()
     cb = config["configurable"]["context_builder"]
     cb.get_system_prompt.return_value = "You are tech support."
-    _response = AIMessage(content="ok")
 
     captured = {}
 
@@ -290,24 +277,12 @@ async def test_supervisor_addendum_appended_only_in_supervisor_mode():
     mock_llm.bind_tools = MagicMock(return_value=mock_llm)
     with patch("swarm.agents.agent_utils.LocalQwenChatModel", return_value=mock_llm):
         await _run(_make_state(), config)
-    assert SUPERVISOR_ADDENDUM in captured["system"]
-
-    # Now router mode should NOT see the addendum.
-    config2 = _make_config(graph_mode="router")
-    captured2 = {}
-    mock_llm2 = AsyncMock()
-    mock_llm2.ainvoke = AsyncMock(
-        side_effect=lambda m: (captured2.update({"system": m[0].content}), AIMessage(content="ok"))[1]
-    )
-    mock_llm2.bind_tools = MagicMock(return_value=mock_llm2)
-    with patch("swarm.agents.agent_utils.LocalQwenChatModel", return_value=mock_llm2):
-        await _run(_make_state(), config2)
-    assert SUPERVISOR_ADDENDUM not in captured2["system"]
+    assert HANDOFF_INSTRUCTIONS in captured["system"]
 
 
 @pytest.mark.asyncio
-async def test_handoff_tools_injected_only_in_supervisor_mode():
-    config = _make_config(graph_mode="supervisor")
+async def test_handoff_tools_always_injected():
+    config = _make_config()
     captured_tools = {}
     mock_llm = AsyncMock()
     mock_llm.ainvoke = AsyncMock(return_value=AIMessage(content="ok"))
@@ -321,20 +296,3 @@ async def test_handoff_tools_injected_only_in_supervisor_mode():
         await _run(_make_state(), config)
     assert "finish_turn" in captured_tools["names"]
     assert "request_handoff" in captured_tools["names"]
-
-    # Router mode: no handoff tools.
-    config2 = _make_config(graph_mode="router")
-    captured_tools2 = {}
-    mock_llm2 = AsyncMock()
-    mock_llm2.ainvoke = AsyncMock(return_value=AIMessage(content="ok"))
-
-    def fake_bind_tools2(tools):
-        captured_tools2["names"] = [t.name for t in tools]
-        return mock_llm2
-
-    mock_llm2.bind_tools = MagicMock(side_effect=fake_bind_tools2)
-    with patch("swarm.agents.agent_utils.LocalQwenChatModel", return_value=mock_llm2):
-        await _run(_make_state(), config2)
-    # In router mode, no tools registered + no addendum means bind_tools may
-    # not even be called (empty list short-circuits in execute_agent_node).
-    assert captured_tools2.get("names", []) == []

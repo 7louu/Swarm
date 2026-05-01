@@ -1,9 +1,9 @@
 from swarm.agents.agent_utils import (
     DEFAULT_LLM_TIMEOUT_SECONDS,
     DEFAULT_TOOL_TIMEOUT_SECONDS,
+    HANDOFF_INSTRUCTIONS,
     MAX_TOOL_ITERATIONS,
     SANITIZED_ERROR_MESSAGE,
-    SUPERVISOR_ADDENDUM,
 )
 
 # Constants
@@ -21,7 +21,7 @@ class TestConstants:
         assert DEFAULT_LLM_TIMEOUT_SECONDS == 60.0
         assert DEFAULT_TOOL_TIMEOUT_SECONDS == 30.0
 
-    def test_supervisor_addendum_mentions_handoff_tools(self):
-        assert "finish_turn" in SUPERVISOR_ADDENDUM
-        assert "request_handoff" in SUPERVISOR_ADDENDUM
-        assert "tech_support" in SUPERVISOR_ADDENDUM
+    def test_handoff_instructions_mentions_handoff_tools(self):
+        assert "finish_turn" in HANDOFF_INSTRUCTIONS
+        assert "request_handoff" in HANDOFF_INSTRUCTIONS
+        assert "tech_support" in HANDOFF_INSTRUCTIONS

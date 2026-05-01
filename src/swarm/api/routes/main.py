@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -10,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from swarm.agents.graph import build_agent_graph, build_supervisor_graph
+from swarm.agents.graph import build_supervisor_graph
 from swarm.agents.tool_registry import ToolRegistry
 from swarm.api.routes import admin as admin_routes
 from swarm.api.routes import (
@@ -108,8 +107,8 @@ async def lifespan(app: FastAPI):
         logging.warning("Qdrant unavailable at API startup: %s; running without RAG", exc)
         qdrant_service = None
     app.state.qdrant_service = qdrant_service
-    router_llm = make_chat_model("router", llm_config, llm_service=app.state.llm_service)
-    app.state.router_llm = router_llm
+    supervisor_llm = make_chat_model("supervisor", llm_config, llm_service=app.state.llm_service)
+    app.state.supervisor_llm = supervisor_llm
     context_builder = ContextBuilder(knowledge_loader, templates_dir=str(_package_root / "prompts"))
     app.state.context_builder = context_builder
     tool_registry = ToolRegistry(
@@ -118,36 +117,21 @@ async def lifespan(app: FastAPI):
         linkedin_client=app.state.linkedin_client,
     )
     app.state.tool_registry = tool_registry
-    # SWARM_GRAPH_MODE selects which graph topology to compile.
-    #   "router"      = legacy router/transfer graph (default through PR 4).
-    #   "supervisor"  = supervisor-orchestrated graph (PR 2 single-hop;
-    #                   PR 3 enables multi-hop collaboration).
-    # PR 5 removes the flag and the legacy graph entirely.
-    graph_mode = os.getenv("SWARM_GRAPH_MODE", "router").strip().lower()
-    if graph_mode not in ("router", "supervisor"):
-        logging.warning("SWARM_GRAPH_MODE=%r unrecognized; falling back to 'router'", graph_mode)
-        graph_mode = "router"
-    if graph_mode == "supervisor":
-        agent_graph = build_supervisor_graph()
-    else:
-        agent_graph = build_agent_graph()
-    app.state.graph_mode = graph_mode
+    agent_graph = build_supervisor_graph()
     app.state.agent_graph = agent_graph
-    logging.info("Compiled agent graph in mode=%s", graph_mode)
     feature_flag_service = FeatureFlagService(session_factory=session_factory)
     app.state.feature_flag_service = feature_flag_service
     app.state.conversation_service = ConversationService(
         redis_store=redis_store,
         agent_graph=agent_graph,
         context_builder=context_builder,
-        router_llm=router_llm,
+        supervisor_llm=supervisor_llm,
         tool_registry=tool_registry,
         llm_service=app.state.llm_service,
         llm_config=llm_config,
         qdrant_service=qdrant_service,
         chatwoot_client=app.state.chatwoot_client,
         feature_flag_service=feature_flag_service,
-        graph_mode=graph_mode,
     )
     yield
     await app.state.chatwoot_client.close()

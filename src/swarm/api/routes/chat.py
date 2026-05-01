@@ -187,7 +187,6 @@ async def send_message(
     return ChatMessageResponse(
         agent_name=result["agent_name"],
         content=result["content"],
-        classification=result["classification"],
         session_id=result["session_id"],
         timestamp=datetime.now(timezone.utc),
         transfer_occurred=result["transfer_occurred"],

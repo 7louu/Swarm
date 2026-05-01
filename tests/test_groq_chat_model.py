@@ -16,7 +16,7 @@ def _groq_config(**overrides) -> LLMIntegrationConfig:
         local_llm_backend="groq",
         groq_api_key="test-key",
         groq_agent_model="llama-3.3-70b-versatile",
-        groq_router_model="llama-3.1-8b-instant",
+        groq_supervisor_model="llama-3.1-8b-instant",
         groq_temperature=0.7,
         groq_max_tokens=1024,
         groq_request_timeout=30.0,
@@ -32,9 +32,9 @@ def test_make_chat_model_groq_agent_role_uses_agent_model():
     assert model.model_name == "llama-3.3-70b-versatile"
 
 
-def test_make_chat_model_groq_router_role_uses_router_model():
+def test_make_chat_model_groq_supervisor_role_uses_supervisor_model():
     config = _groq_config()
-    model = make_chat_model("router", config)
+    model = make_chat_model("supervisor", config)
     assert isinstance(model, GroqChatModel)
     assert model.model_name == "llama-3.1-8b-instant"
 

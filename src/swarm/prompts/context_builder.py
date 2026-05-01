@@ -12,7 +12,6 @@ from swarm.prompts.context import (
     ProjectManagerContext,
     PromptContext,
     ProspectInformation,
-    RouterContext,
     SalesContext,
     SupervisorContext,
     TechSupportContext,
@@ -70,27 +69,6 @@ class ContextBuilder:
             return ""
 
         return "\n\n".join(parts) + "\n\n"
-
-    def build_router_context(
-        self,
-        user_message: str,
-        messages: list,
-        knowledge_override: Optional[str] = None,
-    ) -> RouterContext:
-        summary_parts = []
-        for msg in messages[-3:]:
-            role = getattr(msg, "type", "unknown")
-            content = getattr(msg, "content", "")
-            truncated = content[:50] if len(content) > 50 else content
-            summary_parts.append(f"{role}: {truncated}")
-
-        summary = " | ".join(summary_parts)
-
-        logging.debug(f"RouterContext: summary length={len(summary)}, messages_in_summary={len(summary_parts)}")
-
-        return RouterContext(
-            user_message=user_message, conversation_summary=summary, knowledge_base=knowledge_override or ""
-        )
 
     def build_supervisor_context(
         self,

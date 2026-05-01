@@ -53,9 +53,8 @@ def _make_service(redis_store, astream_items_or_exc):
         redis_store=redis_store,
         agent_graph=graph,
         context_builder=MagicMock(),
-        router_llm=MagicMock(),
+        supervisor_llm=MagicMock(),
         tool_registry=MagicMock(),
-        graph_mode="supervisor",
     )
 
 

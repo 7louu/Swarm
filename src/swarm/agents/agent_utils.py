@@ -42,10 +42,9 @@ DEFAULT_TOOL_TIMEOUT_SECONDS = 30.0
 
 SANITIZED_ERROR_MESSAGE = "I ran into an unexpected problem handling that. Please try again in a moment."
 
-# Appended to a specialist's system prompt only when the supervisor graph is
-# active. Teaches the model the two structured handoff tools without polluting
-# the legacy router-mode prompts.
-SUPERVISOR_ADDENDUM: str = """
+# Appended to every specialist's system prompt; teaches the model the two
+# structured handoff tools used by the supervisor graph.
+HANDOFF_INSTRUCTIONS: str = """
 
 ## Multi-agent collaboration tools
 
@@ -209,8 +208,6 @@ async def execute_agent_node(
 ) -> dict | Command:
     session_id = state.get("session_id", "unknown")
     configurable = config["configurable"]
-    graph_mode: str = configurable.get("graph_mode", "router")
-    supervisor_mode: bool = graph_mode == "supervisor"
 
     try:
         redis_store: RedisStore = configurable["redis_store"]
@@ -225,14 +222,12 @@ async def execute_agent_node(
         tool_timeout = llm_config.agent_tool_timeout_seconds if llm_config is not None else DEFAULT_TOOL_TIMEOUT_SECONDS
 
         logging.info(
-            "%s agent node: start (mode=%s)",
+            "%s agent node: start",
             agent_name,
-            graph_mode,
             extra={
                 "session_id": session_id,
                 "agent_name": agent_name,
                 "message_count": len(state["messages"]),
-                "graph_mode": graph_mode,
             },
         )
 
@@ -267,12 +262,10 @@ async def execute_agent_node(
             build_context = getattr(context_builder, context_builder_method)
             context = build_context(knowledge_override=knowledge, user_pref=user_pref)
 
-            # 4. Build system prompt; append the supervisor-mode addendum
-            # only when running under the supervisor graph so router-mode
-            # prompts stay byte-for-byte unchanged.
+            # 4. Build system prompt; specialists always run under the
+            # supervisor graph so the handoff instructions are always added.
             system_prompt = context_builder.get_system_prompt(prompt_template_name, context)
-            if supervisor_mode:
-                system_prompt = system_prompt + SUPERVISOR_ADDENDUM
+            system_prompt = system_prompt + HANDOFF_INSTRUCTIONS
 
             # 5. Create LLM instance.
             # Direct LocalQwenChatModel construction is preserved for the
@@ -285,15 +278,13 @@ async def execute_agent_node(
             else:
                 llm = LocalQwenChatModel(llm_service=llm_service, adapter_name=adapter_name)
 
-            # 6. Get tools and bind them to the LLM. In supervisor mode,
-            # inject the two handoff signal tools at the call site (instead
-            # of polluting ToolRegistry methods) so the registry stays a
-            # pure source of domain tools.
+            # 6. Get tools and bind them to the LLM. Inject the two handoff
+            # signal tools at the call site (instead of polluting ToolRegistry
+            # methods) so the registry stays a pure source of domain tools.
             get_tools = getattr(tool_registry, tool_getter_method)
             tools = list(get_tools(session, user_id=user_id))
-            if supervisor_mode:
-                tools.append(FinishTurnTool())
-                tools.append(RequestHandoffTool())
+            tools.append(FinishTurnTool())
+            tools.append(RequestHandoffTool())
             tool_map = {t.name: t for t in tools}
             llm_with_tools = llm.bind_tools(tools) if tools else llm
 
@@ -342,7 +333,7 @@ async def execute_agent_node(
                     # capture the args. We still need a corresponding
                     # ToolMessage so the chat history stays valid for any
                     # downstream LLM consumers.
-                    if supervisor_mode and tool_name == FINISH_TURN_TOOL_NAME:
+                    if tool_name == FINISH_TURN_TOOL_NAME:
                         finish_signal = dict(tool_args)
                         signal_seen_this_iteration = True
                         ack = ToolMessage(
@@ -354,7 +345,7 @@ async def execute_agent_node(
                         new_messages.append(ack)
                         continue
 
-                    if supervisor_mode and tool_name == REQUEST_HANDOFF_TOOL_NAME:
+                    if tool_name == REQUEST_HANDOFF_TOOL_NAME:
                         target = tool_args.get("target_agent")
                         if target in AGENT_REGISTRY:
                             handoff_signal = dict(tool_args)
@@ -483,23 +474,9 @@ async def execute_agent_node(
                     extra={"session_id": session_id},
                 )
 
-        # 9. Build the return value. Router mode keeps the legacy dict shape;
-        # supervisor mode produces a Command whose goto encodes the routing
-        # decision (specialist -> supervisor by default, -> END on finish_turn).
-        if not supervisor_mode:
-            logging.info(
-                "%s agent node: exit (router mode), new_messages=%d",
-                agent_name,
-                len(new_messages),
-                extra={"session_id": session_id},
-            )
-            return {
-                "messages": new_messages,
-                "current_agent": agent_name,
-                # Router-mode multi-hop transfer is gone in PR 3; kept as
-                # False so the legacy graph's should_transfer always picks END.
-                "transfer_requested": False,
-            }
+        # 9. Build the return value: a Command whose goto encodes the
+        # routing decision (specialist -> supervisor by default,
+        # specialist -> END on finish_turn).
 
         # Supervisor mode: extract a short summary for the trail/handoff_context.
         last_ai_excerpt = ""
@@ -582,28 +559,22 @@ async def execute_agent_node(
             "%s agent node: LLM call timed out: %s",
             agent_name,
             str(exc) or "no detail",
-            extra={"session_id": session_id, "graph_mode": graph_mode},
+            extra={"session_id": session_id},
         )
-        if supervisor_mode:
-            return Command(
-                goto="supervisor",
-                update={
-                    "messages": [AIMessage(content=SANITIZED_ERROR_MESSAGE)],
-                    "current_agent": agent_name,
-                    "handoff_context": {
-                        "reason": "timeout",
-                        "from_agent": agent_name,
-                        "error_class": "TimeoutError",
-                        "summary": f"{agent_name} LLM call exceeded the configured timeout",
-                    },
-                    "next_agent": None,
+        return Command(
+            goto="supervisor",
+            update={
+                "messages": [AIMessage(content=SANITIZED_ERROR_MESSAGE)],
+                "current_agent": agent_name,
+                "handoff_context": {
+                    "reason": "timeout",
+                    "from_agent": agent_name,
+                    "error_class": "TimeoutError",
+                    "summary": f"{agent_name} LLM call exceeded the configured timeout",
                 },
-            )
-        return {
-            "messages": [AIMessage(content=SANITIZED_ERROR_MESSAGE)],
-            "current_agent": agent_name,
-            "transfer_requested": False,
-        }
+                "next_agent": None,
+            },
+        )
 
     except Exception as e:
         logging.exception(
@@ -611,26 +582,19 @@ async def execute_agent_node(
             agent_name,
             type(e).__name__,
             str(e),
-            extra={"session_id": session_id, "graph_mode": graph_mode},
+            extra={"session_id": session_id},
         )
-        if supervisor_mode:
-            return Command(
-                goto="supervisor",
-                update={
-                    "messages": [AIMessage(content=SANITIZED_ERROR_MESSAGE)],
-                    "current_agent": agent_name,
-                    "handoff_context": {
-                        "reason": "specialist_error",
-                        "from_agent": agent_name,
-                        "error_class": type(e).__name__,
-                        "summary": f"{agent_name} raised {type(e).__name__}",
-                    },
-                    "next_agent": None,
+        return Command(
+            goto="supervisor",
+            update={
+                "messages": [AIMessage(content=SANITIZED_ERROR_MESSAGE)],
+                "current_agent": agent_name,
+                "handoff_context": {
+                    "reason": "specialist_error",
+                    "from_agent": agent_name,
+                    "error_class": type(e).__name__,
+                    "summary": f"{agent_name} raised {type(e).__name__}",
                 },
-            )
-        return {
-            "messages": [AIMessage(content=SANITIZED_ERROR_MESSAGE)],
-            "current_agent": agent_name,
-            # Router-mode no longer transfers on error \u2014 single-shot only.
-            "transfer_requested": False,
-        }
+                "next_agent": None,
+            },
+        )

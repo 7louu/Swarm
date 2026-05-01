@@ -17,7 +17,7 @@ class GroqLLMService(BaseLLMService):
         self.model_info: Optional[Dict[str, Any]] = {
             "backend": "groq",
             "agent_model": config.groq_agent_model,
-            "router_model": config.groq_router_model,
+            "supervisor_model": config.groq_supervisor_model,
         }
 
     async def ping(self) -> bool:

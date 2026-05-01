@@ -27,11 +27,6 @@ def _make_state(message: str = "Hello", **overrides) -> AgentState:
         "agent_trail": [],
         "hop_count": 0,
         "disabled_agent": None,
-        # legacy fields kept for the coexisting old graph code paths
-        "classification": "unknown",
-        "transfer_requested": False,
-        "classification_confidence": 0.0,
-        "transfer_count": 0,
     }
     defaults.update(overrides)
     return defaults
@@ -50,7 +45,7 @@ def _make_config(llm_response, feature_flag_service=None):
 
     return {
         "configurable": {
-            "router_llm": llm,
+            "supervisor_llm": llm,
             "context_builder": context_builder,
             "feature_flag_service": feature_flag_service,
         }
@@ -76,10 +71,6 @@ class TestExtractNextAgent:
     def test_finish_lowercase_normalized_to_uppercase(self):
         raw = '{"next_agent": "finish", "reasoning": "done"}'
         assert _extract_next_agent(raw) == FINISH
-
-    def test_legacy_classification_key_accepted(self):
-        raw = '{"classification": "marketing", "reasoning": "x"}'
-        assert _extract_next_agent(raw) == "marketing"
 
     def test_alias_accepted(self):
         raw = '{"next_agent": "project_management", "reasoning": "x"}'
@@ -130,10 +121,6 @@ class TestSupervisorNode:
         entry = result["agent_trail"][0]
         assert entry["to_agent"] == "sales"
         assert entry["from_agent"] is None  # first hop
-        # Legacy mirror fields populated
-        assert result["classification"] == "sales"
-        assert result["classification_confidence"] == pytest.approx(0.95)
-        assert result["transfer_requested"] is False
         # Handoff context
         assert result["handoff_context"]["from_agent"] is None
         assert result["handoff_context"]["reason"] == "initial_route"
@@ -146,7 +133,6 @@ class TestSupervisorNode:
         result = await supervisor_node(state, config)
 
         assert result["next_agent"] == "project_manager"
-        assert result["classification"] == "project_manager"
 
     @pytest.mark.asyncio
     async def test_finish_decision(self):
@@ -195,7 +181,7 @@ class TestSupervisorNode:
         assert result["handoff_context"]["reason"] == "hop_budget_exceeded"
         assert result["hop_count"] == MAX_HOPS + 1
         # LLM should not have been invoked
-        config["configurable"]["router_llm"].ainvoke.assert_not_called()
+        config["configurable"]["supervisor_llm"].ainvoke.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_disabled_agent_falls_back_to_finish(self):
@@ -281,7 +267,6 @@ class TestSupervisorNode:
 
         assert result["next_agent"] == "tech_support"
         assert result["hop_count"] == 2
-        assert result["transfer_count"] == 1
         assert result["agent_trail"][0]["from_agent"] == "sales"
         assert result["handoff_context"]["from_agent"] == "sales"
         assert result["handoff_context"]["reason"] == "supervisor_route"
@@ -363,7 +348,7 @@ class TestSupervisorNode:
 
         config = {
             "configurable": {
-                "router_llm": llm,
+                "supervisor_llm": llm,
                 "context_builder": cb,
                 "feature_flag_service": None,
                 "llm_config": llm_config,

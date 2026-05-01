@@ -10,32 +10,18 @@ from swarm.agents.state import AgentState, TrailEntry, _append_trail
 
 
 class TestAgentStateShape:
-    def test_legacy_fields_still_declared(self):
-        # Type-checker level: present in __annotations__, runtime tolerant.
-        annotations = AgentState.__annotations__
-        for legacy in (
-            "classification",
-            "transfer_requested",
-            "classification_confidence",
-            "transfer_count",
-        ):
-            assert legacy in annotations
-
     def test_new_supervisor_fields_declared(self):
         annotations = AgentState.__annotations__
         for new_field in ("next_agent", "handoff_context", "agent_trail", "hop_count"):
             assert new_field in annotations
 
     def test_state_can_be_constructed_with_only_stable_fields(self):
-        # total=False allows partial construction. Older code paths set the
-        # legacy block; new code paths set the supervisor block. Both must
-        # type-check and round-trip as plain dicts.
         state: AgentState = {
             "messages": [],
-            "current_agent": "router",
+            "current_agent": "supervisor",
             "session_id": "abc",
         }
-        assert state["current_agent"] == "router"
+        assert state["current_agent"] == "supervisor"
 
     def test_state_accepts_new_fields(self):
         state: AgentState = {

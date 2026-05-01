@@ -12,7 +12,7 @@ def _make_config(api_key: str | None = "sk-test"):
     cfg = MagicMock()
     cfg.groq_api_key = api_key
     cfg.groq_agent_model = "llama-3.3-70b-versatile"
-    cfg.groq_router_model = "llama-3.1-8b-instant"
+    cfg.groq_supervisor_model = "llama-3.1-8b-instant"
     return cfg
 
 
@@ -22,7 +22,7 @@ class TestGroqLLMServiceInit:
         assert svc.is_loaded is True
         assert svc.model_info["backend"] == "groq"
         assert svc.model_info["agent_model"] == "llama-3.3-70b-versatile"
-        assert svc.model_info["router_model"] == "llama-3.1-8b-instant"
+        assert svc.model_info["supervisor_model"] == "llama-3.1-8b-instant"
 
     def test_generate_methods_raise_not_implemented(self):
         svc = GroqLLMService(config=_make_config())

@@ -31,7 +31,6 @@ class ChatErrorResponse(BaseModel):
 class ChatMessageResponse(BaseModel):
     agent_name: str
     content: str
-    classification: str
     session_id: str
     timestamp: datetime
     transfer_occurred: bool

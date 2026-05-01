@@ -25,26 +25,24 @@ class ConversationService:
         redis_store: "RedisStore",
         agent_graph,
         context_builder: "ContextBuilder",
-        router_llm,
+        supervisor_llm,
         tool_registry: "ToolRegistry",
         llm_service: Optional[BaseLLMService] = None,
         llm_config: Optional[LLMIntegrationConfig] = None,
         qdrant_service: Optional["QdrantService"] = None,
         chatwoot_client: Optional[ChatwootClient] = None,
         feature_flag_service: Optional["FeatureFlagService"] = None,
-        graph_mode: str = "router",
     ):
         self.redis_store = redis_store
         self.agent_graph = agent_graph
         self.context_builder = context_builder
-        self.router_llm = router_llm
+        self.supervisor_llm = supervisor_llm
         self.tool_registry = tool_registry
         self.llm_service = llm_service
         self.llm_config = llm_config
         self.qdrant_service = qdrant_service
         self.chatwoot_client = chatwoot_client
         self.feature_flag_service = feature_flag_service
-        self.graph_mode = graph_mode
         self._chatwoot_system_user_id: Optional[UUID] = None
 
     @staticmethod
@@ -124,12 +122,8 @@ class ConversationService:
 
         state: AgentState = {
             "messages": messages,
-            "current_agent": current_agent or "router",
-            "classification": "",
+            "current_agent": current_agent or "supervisor",
             "session_id": session_id,
-            "transfer_requested": False,
-            "classification_confidence": 0.0,
-            "transfer_count": 0,
             "disabled_agent": None,
             "next_agent": None,
             "handoff_context": None,
@@ -140,7 +134,7 @@ class ConversationService:
         config = {
             "configurable": {
                 "context_builder": self.context_builder,
-                "router_llm": self.router_llm,
+                "supervisor_llm": self.supervisor_llm,
                 "tool_registry": self.tool_registry,
                 "qdrant_service": self.qdrant_service,
                 "redis_store": self.redis_store,
@@ -148,7 +142,6 @@ class ConversationService:
                 "llm_config": self.llm_config,
                 "user_id": user_id,
                 "feature_flag_service": self.feature_flag_service,
-                "graph_mode": self.graph_mode,
             }
         }
 
@@ -196,7 +189,7 @@ class ConversationService:
             msg_dict = self._base_message_to_dict(msg)
             await self.redis_store.add_message(session_id, msg_dict)
 
-        final_agent = result.get("current_agent", "router")
+        final_agent = result.get("current_agent", "supervisor")
         await self.redis_store.set_current_agent(session_id, final_agent)
 
         content = ""
@@ -208,7 +201,7 @@ class ConversationService:
                 extras = getattr(last_msg, "additional_kwargs", None) or {}
                 disabled_agent = extras.get("disabled_agent")
 
-        transfer_count = result.get("transfer_count", 0)
+        transfer_occurred = len(result.get("agent_trail") or []) > 1
 
         elapsed = time.time() - start_time
         latency_ms = int(elapsed * 1000)
@@ -218,7 +211,7 @@ class ConversationService:
                 "session_id": session_id,
                 "duration_seconds": elapsed,
                 "final_agent": final_agent,
-                "transfer_occurred": transfer_count > 0,
+                "transfer_occurred": transfer_occurred,
             },
         )
 
@@ -234,9 +227,8 @@ class ConversationService:
         return {
             "agent_name": final_agent,
             "content": content,
-            "classification": result.get("classification", ""),
             "session_id": session_id,
-            "transfer_occurred": transfer_count > 0,
+            "transfer_occurred": transfer_occurred,
             "disabled_agent": disabled_agent,
         }
 
@@ -372,8 +364,8 @@ class ConversationService:
         final_agent = last_specialist_agent or "supervisor"
         await self.redis_store.set_current_agent(session_id, final_agent)
 
-        # Empty-content fallback. Matches router-mode behavior so the UI
-        # never renders an empty assistant bubble.
+        # Empty-content fallback so the UI never renders an empty
+        # assistant bubble.
         if not last_content.strip():
             fallback = "I wasn't able to produce a response for that. Could you rephrase or add a bit more detail?"
             fallback_msg = AIMessage(content=fallback)
@@ -507,12 +499,8 @@ class ConversationService:
         current_agent = await self.redis_store.get_current_agent(session_id)
         state: AgentState = {
             "messages": history_messages,
-            "current_agent": current_agent or "router",
-            "classification": "",
+            "current_agent": current_agent or "supervisor",
             "session_id": session_id,
-            "transfer_requested": False,
-            "classification_confidence": 0.0,
-            "transfer_count": 0,
             "disabled_agent": None,
             "next_agent": None,
             "handoff_context": None,
@@ -522,7 +510,7 @@ class ConversationService:
         config = {
             "configurable": {
                 "context_builder": self.context_builder,
-                "router_llm": self.router_llm,
+                "supervisor_llm": self.supervisor_llm,
                 "tool_registry": self.tool_registry,
                 "qdrant_service": self.qdrant_service,
                 "redis_store": self.redis_store,
@@ -530,155 +518,18 @@ class ConversationService:
                 "llm_config": self.llm_config,
                 "user_id": user_id,
                 "feature_flag_service": self.feature_flag_service,
-                "graph_mode": self.graph_mode,
             }
         }
 
-        prev_msg_count = len(history_messages)
-        final_state: dict | None = None
-        final_agent: str = current_agent or "router"
-        last_content: str = ""
-        last_disabled_agent: Optional[str] = None
-        emitted_router = False
-
-        # Supervisor-mode streaming: brand-new event contract built around
-        # per-node updates. Router-mode streaming below is left untouched
-        # since router-mode is removed entirely in PR 5.
-        if self.graph_mode == "supervisor":
-            async for evt in self._stream_supervisor_mode(
-                session_id=session_id,
-                state=state,
-                config=config,
-                user_id=user_id,
-                user_message_length=len(message),
-                start_time=start_time,
-            ):
-                yield evt
-            return
-
-        try:
-            async for chunk in self.agent_graph.astream(state, config=config):
-                # LangGraph astream yields one entry per node: {node_name: full_state_after_node}
-                for node_name, node_state in chunk.items():
-                    final_state = node_state
-                    if node_name == "router" and not emitted_router:
-                        emitted_router = True
-                        yield {
-                            "event": "router",
-                            "data": {
-                                "classification": node_state.get("classification", ""),
-                                "target_agent": node_state.get("current_agent", ""),
-                                "confidence": node_state.get("classification_confidence", 0.0),
-                            },
-                        }
-                        continue
-
-                    # For non-router nodes, persist + emit any new AI messages.
-                    node_messages: list[BaseMessage] = node_state.get("messages", [])
-                    new_messages = node_messages[prev_msg_count:]
-                    prev_msg_count = len(node_messages)
-                    for msg in new_messages:
-                        msg_dict = self._base_message_to_dict(msg)
-                        await self.redis_store.add_message(session_id, msg_dict)
-                        if isinstance(msg, AIMessage):
-                            extras = getattr(msg, "additional_kwargs", None) or {}
-                            disabled_agent = extras.get("disabled_agent")
-                            content = msg.content if isinstance(msg.content, str) else ""
-                            has_tool_calls = bool(getattr(msg, "tool_calls", None))
-                            if not content.strip() and not has_tool_calls:
-                                logging.warning(
-                                    "Conversation: dropping empty AIMessage from %s",
-                                    node_name,
-                                    extra={"session_id": session_id},
-                                )
-                                continue
-                            last_content = content
-                            last_disabled_agent = disabled_agent
-                            final_agent = node_name
-                            yield {
-                                "event": "agent_message",
-                                "data": {
-                                    "agent_name": node_name,
-                                    "content": last_content,
-                                    "disabled_agent": disabled_agent,
-                                },
-                            }
-        except AgentExecutionError as exc:
-            await self._persist_system_error(session_id, exc.code, str(exc))
-            yield {
-                "event": "error",
-                "data": {"code": exc.code, "message": str(exc), "retriable": exc.retriable},
-            }
-            return
-        except TimeoutError as exc:
-            detail = str(exc) or "Agent timed out"
-            await self._persist_system_error(session_id, "timeout", detail)
-            yield {"event": "error", "data": {"code": "timeout", "message": detail, "retriable": True}}
-            return
-        except KeyError as exc:
-            detail = f"Missing configuration: {exc}"
-            await self._persist_system_error(session_id, "agent_misconfigured", detail)
-            yield {
-                "event": "error",
-                "data": {"code": "agent_misconfigured", "message": detail, "retriable": False},
-            }
-            return
-        except Exception as exc:
-            detail = f"{type(exc).__name__}: {exc}"
-            await self._persist_system_error(session_id, "agent_failed", detail)
-            logging.exception(
-                "ConversationService: stream_web_message unexpected error",
-                extra={"session_id": session_id},
-            )
-            yield {
-                "event": "error",
-                "data": {"code": "agent_failed", "message": str(exc) or "Agent execution failed", "retriable": True},
-            }
-            return
-
-        if final_state is not None:
-            final_agent = final_state.get("current_agent", final_agent)
-            await self.redis_store.set_current_agent(session_id, final_agent)
-            transfer_count = final_state.get("transfer_count", 0)
-        else:
-            transfer_count = 0
-
-        # If the graph finished without producing any visible content (e.g.
-        # the local model emitted only chain-of-thought that got stripped),
-        # surface a fallback so the UI never renders an empty turn.
-        if not last_content.strip():
-            fallback = "I wasn't able to produce a response for that. Could you rephrase or add a bit more detail?"
-            fallback_msg = AIMessage(content=fallback)
-            await self.redis_store.add_message(session_id, self._base_message_to_dict(fallback_msg))
-            last_content = fallback
-            yield {
-                "event": "agent_message",
-                "data": {
-                    "agent_name": final_agent,
-                    "content": fallback,
-                    "disabled_agent": last_disabled_agent,
-                },
-            }
-
-        elapsed = time.time() - start_time
-        latency_ms = int(elapsed * 1000)
-        await self._write_message_logs(
+        async for evt in self._stream_supervisor_mode(
             session_id=session_id,
+            state=state,
+            config=config,
             user_id=user_id,
-            agent=final_agent,
             user_message_length=len(message),
-            assistant_message_length=len(last_content),
-            latency_ms=latency_ms,
-        )
-
-        yield {
-            "event": "done",
-            "data": {
-                "final_agent": final_agent,
-                "transfer_occurred": transfer_count > 0,
-                "disabled_agent": last_disabled_agent,
-            },
-        }
+            start_time=start_time,
+        ):
+            yield evt
 
     async def _resolve_chatwoot_system_user(self) -> Optional[UUID]:
         """Resolve the system user that owns Chatwoot-generated artifacts.

@@ -1,4 +1,4 @@
-"""Tests for feature flag service, admin API, and router integration."""
+"""Tests for feature flag service and admin API."""
 
 import uuid
 from datetime import datetime, timezone
@@ -7,11 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from langchain_core.messages import HumanMessage
 
-from swarm.agents.graph import unknown_handler_node
-from swarm.agents.router_agent import router_agent_node
-from swarm.agents.state import AgentState
 from swarm.api.routes.feature_flags import router as feature_flags_router
 from swarm.api.services.feature_flags import (
     AGENT_FLAG_KEYS,
@@ -45,21 +41,6 @@ def _make_flag(key: str, enabled: bool = True, description: str = "") -> Feature
         created_at=_NOW,
         updated_at=_NOW,
     )
-
-
-def _make_state(**overrides) -> AgentState:
-    defaults: AgentState = {
-        "messages": [HumanMessage(content="Hello")],
-        "current_agent": "router",
-        "classification": "unknown",
-        "session_id": "test-session",
-        "transfer_requested": False,
-        "classification_confidence": 0.0,
-        "transfer_count": 0,
-        "disabled_agent": None,
-    }
-    defaults.update(overrides)
-    return defaults
 
 
 class _FakeSessionCtx:
@@ -162,139 +143,6 @@ class TestFeatureFlagService:
         await service.get_all()
 
         assert session.execute.await_count == 2
-
-
-# ---------------------------------------------------------------------------
-# unknown_handler_node — disabled agent message
-# ---------------------------------------------------------------------------
-class TestUnknownHandlerDisabledMessage:
-    @pytest.mark.asyncio
-    async def test_disabled_agent_message_for_sales(self):
-        state = _make_state(disabled_agent="sales")
-        result = await unknown_handler_node(state, config={"configurable": {}})
-
-        assert result["current_agent"] == "unknown_handler"
-        assert len(result["messages"]) == 1
-        assert "sales agent is currently unavailable" in result["messages"][0].content
-        assert result["disabled_agent"] is None
-
-    @pytest.mark.asyncio
-    async def test_disabled_agent_message_for_tech_support(self):
-        state = _make_state(disabled_agent="tech_support")
-        result = await unknown_handler_node(state, config={"configurable": {}})
-
-        assert "tech support agent is currently unavailable" in result["messages"][0].content
-
-    @pytest.mark.asyncio
-    async def test_disabled_agent_stamped_on_message_metadata(self):
-        # The chat bubble in the UI relies on additional_kwargs.disabled_agent
-        # to render the original persona's avatar/handle with an Unavailable
-        # badge. Project management classification must be normalized to the
-        # canonical agent name (project_manager).
-        state = _make_state(disabled_agent="project_management")
-        result = await unknown_handler_node(state, config={"configurable": {}})
-
-        msg = result["messages"][0]
-        assert msg.additional_kwargs.get("disabled_agent") == "project_manager"
-
-    @pytest.mark.asyncio
-    async def test_falls_back_to_generic_when_no_disabled_agent(self):
-        state = _make_state()
-        result = await unknown_handler_node(state, config={"configurable": {}})
-
-        assert "rephrase" in result["messages"][0].content.lower()
-        # No metadata stamp when nothing was actually disabled.
-        assert result["messages"][0].additional_kwargs.get("disabled_agent") is None
-
-
-# ---------------------------------------------------------------------------
-# router_agent_node — flag-aware routing
-# ---------------------------------------------------------------------------
-def _make_router_llm(classification: str):
-    """Return a mock LLM whose ainvoke yields a JSON response with the given classification."""
-    from langchain_core.messages import AIMessage
-
-    llm = MagicMock()
-    llm.ainvoke = AsyncMock(
-        return_value=AIMessage(content=f'{{"classification": "{classification}", "reasoning": "test stub"}}')
-    )
-    return llm
-
-
-def _make_context_builder():
-    cb = MagicMock()
-    cb.build_router_context = MagicMock(return_value=MagicMock())
-    cb.get_system_prompt = MagicMock(return_value="stub system prompt")
-    return cb
-
-
-def _make_router_config(feature_flag_service, classification: str = "tech_support"):
-    """Build a minimal router config with mocked LLM/prompt/context dependencies."""
-    return {
-        "configurable": {
-            "feature_flag_service": feature_flag_service,
-            "router_llm": _make_router_llm(classification),
-            "context_builder": _make_context_builder(),
-        }
-    }
-
-
-# Sample messages keyed by the expected classification each test wants the mocked LLM to emit.
-_SAMPLE_MESSAGES: dict[str, str] = {
-    "sales": "What is your pricing plan and can I get a demo?",
-    "tech_support": "My deployment crashed and I'm getting a 500 error",
-    "project_management": "What's the status of the sprint and the backlog?",
-    "marketing": "Help me draft a LinkedIn post for the campaign",
-}
-
-
-class TestRouterFlagIntegration:
-    @pytest.mark.asyncio
-    async def test_enabled_agent_passes_through(self):
-        service = MagicMock()
-        service.is_enabled = AsyncMock(return_value=True)
-        config = _make_router_config(service, classification="sales")
-        state = _make_state(messages=[HumanMessage(content=_SAMPLE_MESSAGES["sales"])])
-
-        result = await router_agent_node(state, config)
-
-        assert result["classification"] == "sales"
-        assert result["disabled_agent"] is None
-        service.is_enabled.assert_awaited_once_with("agent_sales", default=True)
-
-    @pytest.mark.asyncio
-    async def test_disabled_agent_overridden_to_unknown(self):
-        service = MagicMock()
-        service.is_enabled = AsyncMock(return_value=False)
-        config = _make_router_config(service, classification="marketing")
-        state = _make_state(messages=[HumanMessage(content=_SAMPLE_MESSAGES["marketing"])])
-
-        result = await router_agent_node(state, config)
-
-        assert result["classification"] == "unknown"
-        assert result["disabled_agent"] == "marketing"
-
-    @pytest.mark.asyncio
-    async def test_no_flag_service_passes_through(self):
-        config = _make_router_config(feature_flag_service=None, classification="tech_support")
-        state = _make_state(messages=[HumanMessage(content=_SAMPLE_MESSAGES["tech_support"])])
-
-        result = await router_agent_node(state, config)
-
-        assert result["classification"] == "tech_support"
-        assert result["disabled_agent"] is None
-
-    @pytest.mark.asyncio
-    async def test_flag_lookup_error_fails_open(self):
-        service = MagicMock()
-        service.is_enabled = AsyncMock(side_effect=RuntimeError("db down"))
-        config = _make_router_config(service, classification="sales")
-        state = _make_state(messages=[HumanMessage(content=_SAMPLE_MESSAGES["sales"])])
-
-        result = await router_agent_node(state, config)
-
-        assert result["classification"] == "sales"
-        assert result["disabled_agent"] is None
 
 
 # ---------------------------------------------------------------------------

@@ -13,11 +13,11 @@ def _make_state(**overrides) -> AgentState:
     defaults: AgentState = {
         "messages": [HumanMessage(content="Write a LinkedIn post about our new feature")],
         "current_agent": "marketing",
-        "classification": "marketing",
         "session_id": "test-session",
-        "transfer_requested": False,
-        "classification_confidence": 0.0,
-        "transfer_count": 0,
+        "next_agent": None,
+        "handoff_context": None,
+        "agent_trail": [],
+        "hop_count": 1,
     }
     defaults.update(overrides)
     return defaults
@@ -30,7 +30,6 @@ class TestMarketingAgentNode:
         expected_result = {
             "messages": [AIMessage(content="Here is your LinkedIn post draft.")],
             "current_agent": "marketing",
-            "transfer_requested": False,
         }
         mock_execute.return_value = expected_result
 
@@ -56,7 +55,6 @@ class TestMarketingAgentNode:
         mock_execute.return_value = {
             "messages": [AIMessage(content="Done")],
             "current_agent": "marketing",
-            "transfer_requested": False,
         }
 
         state = _make_state()
@@ -67,17 +65,3 @@ class TestMarketingAgentNode:
         assert call_kwargs["prompt_template_name"] == "marketing"
         assert call_kwargs["context_builder_method"] == "build_marketing_context"
         assert call_kwargs["tool_getter_method"] == "get_marketing_tools"
-
-    @pytest.mark.asyncio
-    @patch("swarm.agents.marketing_agent.execute_agent_node")
-    async def test_propagates_transfer_signal(self, mock_execute):
-        mock_execute.return_value = {
-            "messages": [AIMessage(content="This is a sales question, not marketing.")],
-            "current_agent": "marketing",
-            "transfer_requested": True,
-        }
-
-        state = _make_state()
-        result = await marketing_agent_node(state, {"configurable": {}})
-
-        assert result["transfer_requested"] is True

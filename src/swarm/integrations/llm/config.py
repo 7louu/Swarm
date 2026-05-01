@@ -27,7 +27,7 @@ class LLMIntegrationConfig(BaseSettings):
 
     groq_api_key: Optional[str] = Field(default=None, validation_alias="SWARM_GROQ_API_KEY")
     groq_agent_model: str = Field(validation_alias="SWARM_GROQ_AGENT_MODEL")
-    groq_router_model: str = Field(validation_alias="SWARM_GROQ_ROUTER_MODEL")
+    groq_supervisor_model: str = Field(validation_alias="SWARM_GROQ_SUPERVISOR_MODEL")
     groq_temperature: float = Field(validation_alias="SWARM_GROQ_TEMPERATURE")
     groq_max_tokens: int = Field(validation_alias="SWARM_GROQ_MAX_TOKENS")
     groq_request_timeout: float = Field(validation_alias="SWARM_GROQ_REQUEST_TIMEOUT")
