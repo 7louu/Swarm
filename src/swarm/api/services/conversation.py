@@ -240,6 +240,178 @@ class ConversationService:
             "disabled_agent": disabled_agent,
         }
 
+    async def _stream_supervisor_mode(
+        self,
+        *,
+        session_id: str,
+        state: AgentState,
+        config: dict,
+        user_id: Optional[UUID],
+        user_message_length: int,
+        start_time: float,
+    ):
+        accumulated_trail: list[dict] = []
+        last_content: str = ""
+        last_agent: str = "supervisor"
+        last_disabled_agent: Optional[str] = None
+        last_specialist_agent: Optional[str] = None
+        last_supervisor_reason: str = ""
+
+        try:
+            async for chunk in self.agent_graph.astream(state, config=config, stream_mode="updates"):
+                # `chunk` is `{node_name: update_dict}` per super-step.
+                for node_name, node_update in chunk.items():
+                    if not isinstance(node_update, dict):
+                        # LangGraph may yield non-dict markers for some
+                        # internal events; skip defensively.
+                        continue
+
+                    if node_name == "supervisor":
+                        trail_delta = node_update.get("agent_trail") or []
+                        accumulated_trail.extend(trail_delta)
+                        hop = node_update.get("hop_count", 0)
+                        next_agent = node_update.get("next_agent")
+                        handoff_ctx = node_update.get("handoff_context") or {}
+                        reason = handoff_ctx.get("reason", "") or ""
+                        last_supervisor_reason = reason
+                        # Map FINISH -> "END" in the wire event for the UI;
+                        # internal sentinel naming stays in handoff_context.
+                        to_agent_label = "END" if (next_agent in (None, "FINISH")) else str(next_agent)
+                        yield {
+                            "event": "supervisor_decision",
+                            "data": {
+                                "hop": hop,
+                                "from_agent": handoff_ctx.get("from_agent"),
+                                "to_agent": to_agent_label,
+                                "reason": reason,
+                            },
+                        }
+                        # Apology messages live on the supervisor update for
+                        # disabled / hop_cap / unknown / supervisor_timeout.
+                        for msg in node_update.get("messages") or []:
+                            await self.redis_store.add_message(session_id, self._base_message_to_dict(msg))
+                            if isinstance(msg, AIMessage) and isinstance(msg.content, str):
+                                if msg.content.strip():
+                                    last_content = msg.content
+                                    last_agent = "supervisor"
+                        disabled = node_update.get("disabled_agent")
+                        if disabled:
+                            last_disabled_agent = disabled
+                        continue
+
+                    # Specialist node update. The Command's `update` dict
+                    # surfaces as `node_update` in stream_mode="updates".
+                    yield {
+                        "event": "agent_started",
+                        "data": {"agent": node_name},
+                    }
+                    for msg in node_update.get("messages") or []:
+                        await self.redis_store.add_message(session_id, self._base_message_to_dict(msg))
+                        if isinstance(msg, AIMessage) and isinstance(msg.content, str) and msg.content.strip():
+                            last_content = msg.content
+                            last_agent = node_name
+                            last_specialist_agent = node_name
+                            extras = getattr(msg, "additional_kwargs", None) or {}
+                            disabled = extras.get("disabled_agent")
+                            if disabled:
+                                last_disabled_agent = disabled
+                            yield {
+                                "event": "agent_message",
+                                "data": {
+                                    "agent": node_name,
+                                    "content": msg.content,
+                                    "disabled_agent": last_disabled_agent,
+                                },
+                            }
+        except AgentExecutionError as exc:
+            await self._persist_system_error(session_id, exc.code, str(exc))
+            yield {
+                "event": "error",
+                "data": {"code": exc.code, "message": str(exc), "retriable": exc.retriable},
+            }
+            return
+        except TimeoutError as exc:
+            detail = str(exc) or "Agent timed out"
+            await self._persist_system_error(session_id, "timeout", detail)
+            yield {
+                "event": "error",
+                "data": {"code": "timeout", "message": detail, "retriable": True},
+            }
+            return
+        except KeyError as exc:
+            detail = f"Missing configuration: {exc}"
+            await self._persist_system_error(session_id, "agent_misconfigured", detail)
+            yield {
+                "event": "error",
+                "data": {
+                    "code": "agent_misconfigured",
+                    "message": detail,
+                    "retriable": False,
+                },
+            }
+            return
+        except Exception as exc:
+            detail = f"{type(exc).__name__}: {exc}"
+            await self._persist_system_error(session_id, "agent_failed", detail)
+            logging.exception(
+                "ConversationService: stream_web_message (supervisor) unexpected error",
+                extra={"session_id": session_id},
+            )
+            yield {
+                "event": "error",
+                "data": {
+                    "code": "agent_failed",
+                    "message": str(exc) or "Agent execution failed",
+                    "retriable": True,
+                },
+            }
+            return
+
+        # Stable current_agent for Redis: prefer the last specialist that
+        # actually replied; fall back to "supervisor" for pure-apology turns.
+        final_agent = last_specialist_agent or "supervisor"
+        await self.redis_store.set_current_agent(session_id, final_agent)
+
+        # Empty-content fallback. Matches router-mode behavior so the UI
+        # never renders an empty assistant bubble.
+        if not last_content.strip():
+            fallback = "I wasn't able to produce a response for that. Could you rephrase or add a bit more detail?"
+            fallback_msg = AIMessage(content=fallback)
+            await self.redis_store.add_message(session_id, self._base_message_to_dict(fallback_msg))
+            last_content = fallback
+            last_agent = final_agent
+
+        yield {
+            "event": "final",
+            "data": {
+                "agent": last_agent,
+                "content": last_content,
+                "trail": accumulated_trail,
+                "disabled_agent": last_disabled_agent,
+                "reason": last_supervisor_reason,
+            },
+        }
+
+        elapsed = time.time() - start_time
+        latency_ms = int(elapsed * 1000)
+        await self._write_message_logs(
+            session_id=session_id,
+            user_id=user_id,
+            agent=final_agent,
+            user_message_length=user_message_length,
+            assistant_message_length=len(last_content),
+            latency_ms=latency_ms,
+        )
+
+        yield {
+            "event": "done",
+            "data": {
+                "final_agent": final_agent,
+                "transfer_occurred": len(accumulated_trail) > 1,
+                "disabled_agent": last_disabled_agent,
+            },
+        }
+
     async def _persist_system_error(self, session_id: str, code: str, detail: str) -> None:
         """Persist a system error marker to Redis history.
 
@@ -368,6 +540,21 @@ class ConversationService:
         last_content: str = ""
         last_disabled_agent: Optional[str] = None
         emitted_router = False
+
+        # Supervisor-mode streaming: brand-new event contract built around
+        # per-node updates. Router-mode streaming below is left untouched
+        # since router-mode is removed entirely in PR 5.
+        if self.graph_mode == "supervisor":
+            async for evt in self._stream_supervisor_mode(
+                session_id=session_id,
+                state=state,
+                config=config,
+                user_id=user_id,
+                user_message_length=len(message),
+                start_time=start_time,
+            ):
+                yield evt
+            return
 
         try:
             async for chunk in self.agent_graph.astream(state, config=config):
