@@ -14,6 +14,7 @@ from swarm.prompts.context import (
     ProspectInformation,
     RouterContext,
     SalesContext,
+    SupervisorContext,
     TechSupportContext,
 )
 
@@ -89,6 +90,51 @@ class ContextBuilder:
 
         return RouterContext(
             user_message=user_message, conversation_summary=summary, knowledge_base=knowledge_override or ""
+        )
+
+    def build_supervisor_context(
+        self,
+        user_message: str,
+        messages: list,
+        agent_trail: Optional[list] = None,
+        last_specialist_message: Optional[str] = None,
+        hop_count: int = 0,
+        knowledge_override: Optional[str] = None,
+    ) -> SupervisorContext:
+        summary_parts = []
+        for msg in messages[-3:]:
+            role = getattr(msg, "type", "unknown")
+            content = getattr(msg, "content", "")
+            truncated = content[:50] if len(content) > 50 else content
+            summary_parts.append(f"{role}: {truncated}")
+        summary = " | ".join(summary_parts)
+
+        if agent_trail:
+            trail_summary = " -> ".join(entry.get("to_agent", "?") for entry in agent_trail)
+        else:
+            trail_summary = "(empty)"
+
+        if last_specialist_message:
+            excerpt = last_specialist_message[:300]
+            if len(last_specialist_message) > 300:
+                excerpt += "..."
+        else:
+            excerpt = "(none)"
+
+        logging.debug(
+            "SupervisorContext: summary_length=%d, trail_length=%d, hop_count=%d",
+            len(summary),
+            len(agent_trail) if agent_trail else 0,
+            hop_count,
+        )
+
+        return SupervisorContext(
+            user_message=user_message,
+            conversation_summary=summary,
+            agent_trail_summary=trail_summary,
+            last_specialist_excerpt=excerpt,
+            hop_count=hop_count,
+            knowledge_base=knowledge_override or "",
         )
 
     def build_tech_support_context(

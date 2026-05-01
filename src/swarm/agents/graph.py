@@ -8,9 +8,11 @@ from langgraph.graph.state import CompiledStateGraph
 
 from swarm.agents.marketing_agent import marketing_agent_node
 from swarm.agents.project_manager_agent import project_manager_agent_node
+from swarm.agents.registry import AGENT_REGISTRY, FINISH
 from swarm.agents.router_agent import router_agent_node
 from swarm.agents.sales_agent import sales_agent_node
 from swarm.agents.state import AgentState
+from swarm.agents.supervisor import supervisor_node
 from swarm.agents.tech_support_agent import tech_support_agent_node
 
 MAX_TRANSFERS = 3
@@ -168,4 +170,58 @@ def build_agent_graph() -> CompiledStateGraph:
 
     logging.info("StateGraph compiled successfully")
 
+    return compiled_graph
+
+
+def route_from_supervisor(state: AgentState) -> str:
+    session_id = state.get("session_id", "unknown")
+    next_agent = state.get("next_agent")
+
+    if next_agent in AGENT_REGISTRY:
+        logging.info(
+            "Supervisor -> %s",
+            next_agent,
+            extra={"session_id": session_id},
+        )
+        return next_agent
+
+    # FINISH, "unknown", None, or anything unexpected -> END.
+    if next_agent not in (FINISH, None, "unknown"):
+        logging.warning(
+            "Supervisor produced unexpected next_agent=%r; routing to END",
+            next_agent,
+            extra={"session_id": session_id},
+        )
+    return END
+
+
+def build_supervisor_graph() -> CompiledStateGraph:
+    graph = StateGraph(AgentState)
+
+    graph.add_node("supervisor", supervisor_node)
+    graph.add_node("tech_support", tech_support_agent_node)
+    graph.add_node("sales", sales_agent_node)
+    graph.add_node("project_manager", project_manager_agent_node)
+    graph.add_node("marketing", marketing_agent_node)
+
+    graph.set_entry_point("supervisor")
+
+    graph.add_conditional_edges(
+        "supervisor",
+        route_from_supervisor,
+        {
+            "tech_support": "tech_support",
+            "sales": "sales",
+            "project_manager": "project_manager",
+            "marketing": "marketing",
+            END: END,
+        },
+    )
+
+    # Single-hop in PR 2; PR 3 changes these to loop back to supervisor.
+    for agent_name in ("tech_support", "sales", "project_manager", "marketing"):
+        graph.add_edge(agent_name, END)
+
+    compiled_graph = graph.compile()
+    logging.info("Supervisor StateGraph compiled successfully")
     return compiled_graph

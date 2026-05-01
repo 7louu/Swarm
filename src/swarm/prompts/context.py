@@ -52,6 +52,15 @@ class RouterContext(PromptContext):
 
 
 @dataclass
+class SupervisorContext(PromptContext):
+    user_message: str = ""
+    conversation_summary: str = ""
+    agent_trail_summary: str = ""
+    last_specialist_excerpt: str = ""
+    hop_count: int = 0
+
+
+@dataclass
 class TechSupportContext(PromptContext):
     pass
 

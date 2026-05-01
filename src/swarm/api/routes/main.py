@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from swarm.agents.graph import build_agent_graph
+from swarm.agents.graph import build_agent_graph, build_supervisor_graph
 from swarm.agents.tool_registry import ToolRegistry
 from swarm.api.routes import admin as admin_routes
 from swarm.api.routes import (
@@ -117,8 +118,22 @@ async def lifespan(app: FastAPI):
         linkedin_client=app.state.linkedin_client,
     )
     app.state.tool_registry = tool_registry
-    agent_graph = build_agent_graph()
+    # SWARM_GRAPH_MODE selects which graph topology to compile.
+    #   "router"      = legacy router/transfer graph (default through PR 4).
+    #   "supervisor"  = supervisor-orchestrated graph (PR 2 single-hop;
+    #                   PR 3 enables multi-hop collaboration).
+    # PR 5 removes the flag and the legacy graph entirely.
+    graph_mode = os.getenv("SWARM_GRAPH_MODE", "router").strip().lower()
+    if graph_mode not in ("router", "supervisor"):
+        logging.warning("SWARM_GRAPH_MODE=%r unrecognized; falling back to 'router'", graph_mode)
+        graph_mode = "router"
+    if graph_mode == "supervisor":
+        agent_graph = build_supervisor_graph()
+    else:
+        agent_graph = build_agent_graph()
+    app.state.graph_mode = graph_mode
     app.state.agent_graph = agent_graph
+    logging.info("Compiled agent graph in mode=%s", graph_mode)
     feature_flag_service = FeatureFlagService(session_factory=session_factory)
     app.state.feature_flag_service = feature_flag_service
     app.state.conversation_service = ConversationService(
