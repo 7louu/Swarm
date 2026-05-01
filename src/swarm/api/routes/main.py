@@ -100,7 +100,12 @@ async def lifespan(app: FastAPI):
     knowledge_loader = KnowledgeLoader(knowledge_dir=str(_package_root / "knowledge"))
     app.state.knowledge_loader = knowledge_loader
     qdrant_config = get_qdrant_config()
-    qdrant_service = QdrantService(config=qdrant_config)
+    try:
+        qdrant_service = QdrantService(config=qdrant_config)
+        await asyncio.to_thread(qdrant_service.health_check)
+    except Exception as exc:
+        logging.warning("Qdrant unavailable at API startup: %s; running without RAG", exc)
+        qdrant_service = None
     app.state.qdrant_service = qdrant_service
     router_llm = make_chat_model("router", llm_config, llm_service=app.state.llm_service)
     app.state.router_llm = router_llm
@@ -132,7 +137,8 @@ async def lifespan(app: FastAPI):
     await app.state.chatwoot_client.close()
     await app.state.linkedin_client.close()
     await app.state.telegram_client.close()
-    qdrant_service.close()
+    if qdrant_service is not None:
+        qdrant_service.close()
     await db_engine.dispose()
     await app.state.redis_pool.aclose()
     await app.state.redis_store.close()
@@ -183,14 +189,18 @@ async def health(request: Request):
         checks["database"] = False
 
     # Qdrant
-    try:
-        await asyncio.wait_for(
-            asyncio.to_thread(request.app.state.qdrant_service.health_check),
-            timeout=5.0,
-        )
-        checks["qdrant"] = True
-    except Exception:
+    qdrant = request.app.state.qdrant_service
+    if qdrant is None:
         checks["qdrant"] = False
+    else:
+        try:
+            await asyncio.wait_for(
+                asyncio.to_thread(qdrant.health_check),
+                timeout=5.0,
+            )
+            checks["qdrant"] = True
+        except Exception:
+            checks["qdrant"] = False
 
     # LLM backend (transformers, Ollama or Groq)
     try:

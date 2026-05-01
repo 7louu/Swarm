@@ -52,11 +52,26 @@ async def on_startup(ctx):
             logging.info("Knowledge for domain '%s' already cached in Redis", domain)
 
     qdrant_config = get_qdrant_config()
-    qdrant_service = QdrantService(qdrant_config)
+    try:
+        qdrant_service = QdrantService(qdrant_config)
+        await asyncio.to_thread(qdrant_service.health_check)
+    except Exception as exc:
+        logging.warning("Qdrant unavailable at worker startup: %s; running without RAG ingestion", exc)
+        qdrant_service = None
     ctx["qdrant_service"] = qdrant_service
 
-    ingester = DocumentIngester(qdrant_service, knowledge_loader)
-    await asyncio.to_thread(ingester.ingest_all)
+    if qdrant_service is not None:
+        ingester = DocumentIngester(qdrant_service, knowledge_loader)
+        for domain in knowledge_loader.list_domains():
+            stored = await redis_store.get_knowledge_checksum(domain)
+            try:
+                n_chunks, checksum = await asyncio.to_thread(ingester.ingest_domain_if_changed, domain, stored)
+            except Exception as exc:
+                logging.warning("Qdrant ingest failed for domain '%s': %s; continuing", domain, exc)
+                continue
+            if n_chunks > 0:
+                await redis_store.set_knowledge_checksum(domain, checksum)
+                logging.info("Re-ingested %d chunks for domain '%s'", n_chunks, domain)
 
 
 async def on_shutdown(ctx):
@@ -64,7 +79,8 @@ async def on_shutdown(ctx):
     await ctx["linkedin_client"].close()
     await ctx["telegram_client"].close()
     await ctx["redis_store"].close()
-    ctx["qdrant_service"].close()
+    if ctx.get("qdrant_service") is not None:
+        ctx["qdrant_service"].close()
     await ctx["db_engine"].dispose()
 
 

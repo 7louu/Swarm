@@ -14,6 +14,7 @@ class RedisStoreConfig(BaseSettings):
     session_ttl: int = 3600
     cache_ttl: int = 3600
     knowledge_ttl: int = 86400
+    rag_cache_ttl: int = 3600
     max_messages: int = 50
 
     model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
@@ -39,7 +40,7 @@ class RedisStoreConfig(BaseSettings):
             raise ValueError("Key prefix cannot be empty.")
         return value.strip().rstrip(":")
 
-    @field_validator("conversation_ttl", "session_ttl", "cache_ttl", "knowledge_ttl")
+    @field_validator("conversation_ttl", "session_ttl", "cache_ttl", "knowledge_ttl", "rag_cache_ttl")
     @classmethod
     def validate_ttl(cls, value):
         if value <= 0:

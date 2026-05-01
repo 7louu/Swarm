@@ -131,6 +131,26 @@ class RedisStore:
     async def invalidate_knowledge(self, domain: str) -> None:
         await self._conn.delete(self._key("knowledge", domain))
 
+    async def get_knowledge_checksum(self, domain: str) -> Optional[str]:
+        return await self._conn.get(self._key("knowledge", "checksum", domain))
+
+    async def set_knowledge_checksum(self, domain: str, checksum: str, ttl: Optional[int] = None) -> None:
+        await self._conn.set(
+            self._key("knowledge", "checksum", domain),
+            checksum,
+            ex=ttl or self._config.knowledge_ttl,
+        )
+
+    async def get_rag_cache(self, domain: str, query_hash: str) -> Optional[str]:
+        return await self._conn.get(self._key("knowledge", "rag", domain, query_hash))
+
+    async def set_rag_cache(self, domain: str, query_hash: str, content: str, ttl: Optional[int] = None) -> None:
+        await self._conn.set(
+            self._key("knowledge", "rag", domain, query_hash),
+            content,
+            ex=ttl or self._config.rag_cache_ttl,
+        )
+
     async def add_user_session(self, user_id: str, session_id: str) -> None:
         key = self._key("user", user_id, "sessions")
         await self._conn.zadd(key, {session_id: time.time()})
