@@ -294,6 +294,49 @@ class TestGetHistory:
         assert data["messages"][1]["agent_name"] == "tech_support"
 
     @pytest.mark.asyncio
+    async def test_get_history_surfaces_trail(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+
+        redis_store.get_session.return_value = {
+            "user_id": str(user.id),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        wire_trail = [
+            {"hop": 1, "from": None, "to": "sales", "reason": "intent_sales", "ts": "2026-05-02T00:00:00"},
+            {"hop": 2, "from": "sales", "to": "project_manager", "reason": "needs_pm", "ts": "2026-05-02T00:00:01"},
+        ]
+        redis_store.get_messages.return_value = [
+            {"type": "human", "content": "Pricing & timeline?", "timestamp": "2026-05-02T00:00:00"},
+            {
+                "type": "ai",
+                "content": "Timeline is 2 weeks.",
+                "timestamp": "2026-05-02T00:00:02",
+                "name": "project_manager",
+                "additional_kwargs": {"trail": wire_trail},
+            },
+        ]
+        redis_store.get_current_agent.return_value = "project_manager"
+
+        app = _build_app(redis_store=redis_store)
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.get(
+                "/api/chat/history/web:abc123",
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 200
+        data = resp.json()
+        # User row carries no trail; assistant row carries the persisted trail.
+        assert data["messages"][0]["trail"] is None
+        assert data["messages"][1]["trail"] == wire_trail
+
+    @pytest.mark.asyncio
     async def test_get_history_empty(self):
         user = _make_user()
         db_session = _mock_db_session(user)

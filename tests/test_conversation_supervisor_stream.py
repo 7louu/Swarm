@@ -248,3 +248,113 @@ class TestSupervisorStream:
         err = events[1]["data"]
         assert err["code"] == "agent_failed"
         assert err["retriable"] is True
+
+    @pytest.mark.asyncio
+    async def test_trail_persisted_on_terminal_message(self, redis_store):
+        redis_store.update_last_message_extras = AsyncMock(return_value=True)
+        chunks = [
+            {
+                "supervisor": {
+                    "next_agent": "sales",
+                    "handoff_context": {"from_agent": None, "reason": "intent_sales"},
+                    "agent_trail": [
+                        {
+                            "hop": 1,
+                            "from_agent": None,
+                            "to_agent": "sales",
+                            "reason": "intent_sales",
+                            "ts": "2026-05-02T00:00:00+00:00",
+                        }
+                    ],
+                    "hop_count": 1,
+                    "current_agent": "supervisor",
+                }
+            },
+            {
+                "sales": {
+                    "messages": [AIMessage(content="Pricing details.")],
+                    "current_agent": "sales",
+                    "handoff_context": {"reason": "needs_pm"},
+                    "next_agent": None,
+                }
+            },
+            {
+                "supervisor": {
+                    "next_agent": "project_manager",
+                    "handoff_context": {"from_agent": "sales", "reason": "needs_pm"},
+                    "agent_trail": [
+                        {
+                            "hop": 2,
+                            "from_agent": "sales",
+                            "to_agent": "project_manager",
+                            "reason": "needs_pm",
+                            "ts": "2026-05-02T00:00:01+00:00",
+                        }
+                    ],
+                    "hop_count": 2,
+                    "current_agent": "supervisor",
+                }
+            },
+            {
+                "project_manager": {
+                    "messages": [AIMessage(content="Timeline is 2 weeks.")],
+                    "current_agent": "project_manager",
+                    "handoff_context": {"reason": "specialist_done"},
+                    "next_agent": None,
+                }
+            },
+        ]
+        service = _make_service(redis_store, chunks)
+        events = await _collect(service.stream_web_message("web:t6", "Pricing & timeline?"))
+
+        # Trail persisted exactly once on the terminal message.
+        redis_store.update_last_message_extras.assert_awaited_once()
+        call = redis_store.update_last_message_extras.await_args
+        assert call.args[0] == "web:t6"
+        extras = call.args[1]
+        assert "trail" in extras
+        wire_trail = extras["trail"]
+        assert len(wire_trail) == 2
+        # Wire shape uses `from`/`to` (frontend ``TrailEntry``), not Python
+        # ``from_agent``/``to_agent``.
+        assert wire_trail[0] == {
+            "hop": 1,
+            "from": None,
+            "to": "sales",
+            "reason": "intent_sales",
+            "ts": "2026-05-02T00:00:00+00:00",
+        }
+        assert wire_trail[1]["from"] == "sales"
+        assert wire_trail[1]["to"] == "project_manager"
+
+        # The `final` event also carries the wire-shaped trail.
+        finals = [e for e in events if e["event"] == "final"]
+        assert finals[0]["data"]["trail"] == wire_trail
+
+    @pytest.mark.asyncio
+    async def test_trail_not_persisted_when_empty(self, redis_store):
+        """No trail entries -> no rewrite call (defensive: keeps Redis writes
+        proportional to actual collaboration)."""
+        redis_store.update_last_message_extras = AsyncMock(return_value=True)
+        chunks = [
+            {
+                "supervisor": {
+                    "next_agent": "sales",
+                    "handoff_context": {"from_agent": None, "reason": "intent_sales"},
+                    "agent_trail": [],
+                    "hop_count": 1,
+                    "current_agent": "supervisor",
+                }
+            },
+            {
+                "sales": {
+                    "messages": [AIMessage(content="Pricing details.")],
+                    "current_agent": "sales",
+                    "handoff_context": {"reason": "specialist_done"},
+                    "next_agent": None,
+                }
+            },
+        ]
+        service = _make_service(redis_store, chunks)
+        await _collect(service.stream_web_message("web:t7", "How much?"))
+        redis_store.update_last_message_extras.assert_not_awaited()

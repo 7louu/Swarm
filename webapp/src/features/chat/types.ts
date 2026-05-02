@@ -42,6 +42,7 @@ export function toViewMessage(
       : null,
     errorCode: msg._error_code,
     errorMessage: msg._error_message,
-    trail: msg._trail,
+
+    trail: msg._trail ?? msg.trail ?? undefined,
   };
 }

@@ -54,6 +54,7 @@ class ChatHistoryMessage(BaseModel):
     timestamp: Optional[datetime] = None
     agent_name: Optional[str] = None
     disabled_agent: Optional[str] = None
+    trail: Optional[list[dict]] = None
 
 
 class ChatHistoryResponse(BaseModel):

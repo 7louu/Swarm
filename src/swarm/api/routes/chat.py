@@ -132,6 +132,7 @@ async def get_history(
             timestamp=msg.get("timestamp"),
             agent_name=msg.get("name"),
             disabled_agent=(msg.get("additional_kwargs") or {}).get("disabled_agent"),
+            trail=(msg.get("additional_kwargs") or {}).get("trail") if _type_map[raw_type] == "assistant" else None,
         )
         for msg in raw_messages
         if (raw_type := msg.get("type", "")) in _type_map

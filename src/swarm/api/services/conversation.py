@@ -19,6 +19,23 @@ from swarm.memory import RedisStore
 from swarm.prompts.context_builder import ContextBuilder
 
 
+def _trail_to_wire(trail: list[dict]) -> list[dict]:
+    out: list[dict] = []
+    for entry in trail or []:
+        if not isinstance(entry, dict):
+            continue
+        out.append(
+            {
+                "hop": entry.get("hop"),
+                "from": entry.get("from_agent"),
+                "to": entry.get("to_agent"),
+                "reason": entry.get("reason", ""),
+                "ts": entry.get("ts"),
+            }
+        )
+    return out
+
+
 class ConversationService:
     def __init__(
         self,
@@ -373,12 +390,16 @@ class ConversationService:
             last_content = fallback
             last_agent = final_agent
 
+        wire_trail = _trail_to_wire(accumulated_trail)
+        if wire_trail:
+            await self.redis_store.update_last_message_extras(session_id, {"trail": wire_trail})
+
         yield {
             "event": "final",
             "data": {
                 "agent": last_agent,
                 "content": last_content,
-                "trail": accumulated_trail,
+                "trail": wire_trail,
                 "disabled_agent": last_disabled_agent,
                 "reason": last_supervisor_reason,
             },

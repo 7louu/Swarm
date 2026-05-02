@@ -59,6 +59,28 @@ class RedisStore:
             pipe.expire(key, self._config.conversation_ttl)
             await pipe.execute()
 
+    async def update_last_message_extras(self, conversation_id: str, extras: dict) -> bool:
+        if not extras:
+            return False
+        key = self._key("conv", conversation_id, "messages")
+        try:
+            raw = await self._conn.lindex(key, -1)
+            if raw is None:
+                return False
+            message = json.loads(raw)
+            existing = message.get("additional_kwargs") or {}
+            existing.update(extras)
+            message["additional_kwargs"] = existing
+            await self._conn.lset(key, -1, json.dumps(message))
+            return True
+        except Exception as exc:
+            logging.warning(
+                "RedisStore: update_last_message_extras failed: %s",
+                exc,
+                extra={"conversation_id": conversation_id},
+            )
+            return False
+
     async def get_current_agent(self, conversation_id: str) -> Optional[str]:
         return await self._conn.get(self._key("conv", conversation_id, "current_agent"))
 
