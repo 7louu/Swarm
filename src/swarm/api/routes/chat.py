@@ -123,15 +123,18 @@ async def get_history(
     raw_messages = await redis_store.get_messages(session_id)
     current_agent = await redis_store.get_current_agent(session_id)
 
+    _type_map = {"human": "user", "ai": "assistant"}
+
     messages = [
         ChatHistoryMessage(
-            type=msg.get("type", "unknown"),
+            type=_type_map[raw_type],
             content=msg.get("content", ""),
             timestamp=msg.get("timestamp"),
             agent_name=msg.get("name"),
             disabled_agent=(msg.get("additional_kwargs") or {}).get("disabled_agent"),
         )
         for msg in raw_messages
+        if (raw_type := msg.get("type", "")) in _type_map
     ]
 
     return ChatHistoryResponse(
@@ -187,7 +190,6 @@ async def send_message(
     return ChatMessageResponse(
         agent_name=result["agent_name"],
         content=result["content"],
-        classification=result["classification"],
         session_id=result["session_id"],
         timestamp=datetime.now(timezone.utc),
         transfer_occurred=result["transfer_occurred"],
@@ -252,13 +254,6 @@ async def stream_message(
     request: Request,
     current_user: User = Depends(get_current_user),
 ):
-    """Streaming counterpart of :func:`send_message`.
-
-    Emits ordered SSE events (`ack`, `router`, `agent_message`, `done`,
-    `error`) so the UI can show live progress. Persistence is identical to
-    the non-streaming endpoint and is handled by
-    ``ConversationService.stream_web_message``.
-    """
     session_data = await _validate_session_ownership(request, body.session_id, current_user)
     redis_store = request.app.state.redis_store
     conversation_service = request.app.state.conversation_service

@@ -40,9 +40,9 @@ def make_llm_service(
                 "adapter_output_save_path was provided but Groq backend does not support adapters; ignoring."
             )
         logging.info(
-            "LLM backend: groq (agent_model=%s, router_model=%s)",
+            "LLM backend: groq (agent_model=%s, supervisor_model=%s)",
             config.groq_agent_model,
-            config.groq_router_model,
+            config.groq_supervisor_model,
         )
         return GroqLLMService(config=config)
 

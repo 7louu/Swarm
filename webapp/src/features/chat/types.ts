@@ -1,4 +1,4 @@
-import type { AgentName, ChatHistoryMessage, MessageType } from "@/types";
+import type { AgentName, ChatHistoryMessage, MessageType, TrailEntry } from "@/types";
 import { normalizeAgentName } from "./lib/message-utils";
 
 /**
@@ -13,32 +13,21 @@ export interface ChatViewMessage {
   timestamp: string | null;
   agent_name: AgentName | null;
   status: "sent" | "sending" | "failed";
-  // Set when the router intercepted a request to a feature-flag-disabled
+  // Set when the supervisor intercepted a request to a feature-flag-disabled
   // agent. The canonical agent name (e.g. "tech_support") drives a special
   // "unavailable" bubble treatment in AssistantMessage.
   disabled_agent?: AgentName | null;
   // Populated when `status === "failed"` to drive the failed-state bubble.
   errorCode?: string;
   errorMessage?: string;
+  // Multi-agent collaboration trail. Live-only (not persisted on history reload).
+  // Length 0 or 1 = trivial single-agent turn (no chip rendered).
+  // Length >= 2 = collaboration; chip + collapsible panel are rendered.
+  trail?: TrailEntry[];
 }
-
-/**
- * Inserted between messages when the active agent changes across consecutive
- * assistant messages.
- */
-export interface TransferMarker {
-  id: string;
-  kind: "transfer";
-  from: AgentName;
-  to: AgentName;
-}
-
-export type ChatStreamItem =
-  | ({ kind: "message" } & ChatViewMessage)
-  | TransferMarker;
 
 export function toViewMessage(
-  msg: ChatHistoryMessage,
+  msg: ChatHistoryMessage & { _trail?: TrailEntry[] },
   index: number
 ): ChatViewMessage {
   return {
@@ -46,12 +35,13 @@ export function toViewMessage(
     type: (msg.type as MessageType) ?? "assistant",
     content: msg.content,
     timestamp: msg.timestamp,
-    agent_name: (msg.agent_name as AgentName | null) ?? null,
+    agent_name: normalizeAgentName(msg.agent_name),
     status: msg._status ?? "sent",
     disabled_agent: msg.disabled_agent
       ? normalizeAgentName(msg.disabled_agent)
       : null,
     errorCode: msg._error_code,
     errorMessage: msg._error_message,
+    trail: msg._trail,
   };
 }

@@ -1,14 +1,23 @@
+import asyncio
 import hashlib
 import logging
-import re
 import time
 from typing import Optional
 from uuid import UUID
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
+from langgraph.graph import END
+from langgraph.types import Command
 from sqlalchemy import select
 
+from swarm.agents.handoff_tools import (
+    FINISH_TURN_TOOL_NAME,
+    REQUEST_HANDOFF_TOOL_NAME,
+    FinishTurnTool,
+    RequestHandoffTool,
+)
+from swarm.agents.registry import AGENT_REGISTRY
 from swarm.agents.state import AgentState
 from swarm.agents.tool_registry import ToolRegistry
 from swarm.database.models.user_agent_preference import UserAgentPreference
@@ -25,40 +34,39 @@ from swarm.prompts.context_builder import ContextBuilder
 MAX_TOOL_ITERATIONS = 5
 RAG_TOP_K = 5
 
-TRANSFER_PATTERN = re.compile(r"\[TRANSFER\]")
+# PR 3 (M10c/M10d) timeout fallbacks. Effective values come from
+# LLMIntegrationConfig.agent_llm_timeout_seconds / agent_tool_timeout_seconds;
+# these constants are only used when no llm_config is supplied (mostly tests).
+DEFAULT_LLM_TIMEOUT_SECONDS = 60.0
+DEFAULT_TOOL_TIMEOUT_SECONDS = 30.0
 
-TRANSFER_FALLBACK_PHRASES = [
-    "not my area",
-    "outside my expertise",
-    "different department",
-    "transfer you to",
-    "let me route you",
-    "the sales team",
-    "the support team",
-    "the project management team",
-]
+SANITIZED_ERROR_MESSAGE = "I ran into an unexpected problem handling that. Please try again in a moment."
 
-_FALLBACK_PATTERN = re.compile(
-    "|".join(re.escape(phrase) for phrase in TRANSFER_FALLBACK_PHRASES),
-    re.IGNORECASE,
-)
+# Appended to every specialist's system prompt; teaches the model the two
+# structured handoff tools used by the supervisor graph.
+HANDOFF_INSTRUCTIONS: str = """
 
-SANITIZED_ERROR_MESSAGE = (
-    "An error occurred while processing your request. Let me transfer you to someone who can help."
-)
+## Multi-agent collaboration tools
 
+You are one specialist on a team. Two structured tools coordinate the team:
 
-def detect_transfer(content: str) -> bool:
-    if TRANSFER_PATTERN.search(content):
-        return True
-    if _FALLBACK_PATTERN.search(content):
-        return True
-    return False
+- `finish_turn(summary)` — call when you have fully answered the user's question and no
+  further specialist is needed. `summary` is a one-sentence audit note (not shown to
+  the user).
+- `request_handoff(target_agent, reason, context_summary)` — call when the user's
+  request is outside your expertise. `target_agent` must be one of:
+  tech_support, sales, project_manager, marketing. Explain why and what the next
+  specialist needs to know.
 
+Rules:
 
-def strip_transfer_signal(content: str) -> str:
-    cleaned = TRANSFER_PATTERN.sub("", content)
-    return cleaned.strip()
+1. End every turn by calling exactly one of these tools. Default to `finish_turn`
+   when the answer is complete.
+2. Place the tool call in the same response that contains your user-facing reply.
+3. Never mention these tools, the orchestrator, or other specialists in your
+   user-facing message — the user does not see this layer.
+4. Do not call both tools in the same turn.
+"""
 
 
 def _extract_last_user_message(messages: list) -> Optional[str]:
@@ -197,11 +205,11 @@ async def execute_agent_node(
     context_builder_method: str,
     tool_getter_method: str,
     adapter_name: Optional[str] = None,
-) -> dict:
+) -> dict | Command:
     session_id = state.get("session_id", "unknown")
+    configurable = config["configurable"]
 
     try:
-        configurable = config["configurable"]
         redis_store: RedisStore = configurable["redis_store"]
         llm_service: BaseLLMService = configurable["llm_service"]
         llm_config: Optional[LLMIntegrationConfig] = configurable.get("llm_config")
@@ -209,6 +217,9 @@ async def execute_agent_node(
         context_builder: ContextBuilder = configurable["context_builder"]
         qdrant_service: Optional[QdrantService] = configurable.get("qdrant_service")
         user_id = configurable.get("user_id")
+
+        llm_timeout = llm_config.agent_llm_timeout_seconds if llm_config is not None else DEFAULT_LLM_TIMEOUT_SECONDS
+        tool_timeout = llm_config.agent_tool_timeout_seconds if llm_config is not None else DEFAULT_TOOL_TIMEOUT_SECONDS
 
         logging.info(
             "%s agent node: start",
@@ -232,6 +243,9 @@ async def execute_agent_node(
             session_id=session_id,
         )
 
+        finish_signal: Optional[dict] = None
+        handoff_signal: Optional[dict] = None
+
         async with tool_registry.session_factory() as session:
             # 2. Fetch per-user agent preference
             user_pref: Optional[UserAgentPreference] = None
@@ -248,8 +262,10 @@ async def execute_agent_node(
             build_context = getattr(context_builder, context_builder_method)
             context = build_context(knowledge_override=knowledge, user_pref=user_pref)
 
-            # 4. Build system prompt
+            # 4. Build system prompt; specialists always run under the
+            # supervisor graph so the handoff instructions are always added.
             system_prompt = context_builder.get_system_prompt(prompt_template_name, context)
+            system_prompt = system_prompt + HANDOFF_INSTRUCTIONS
 
             # 5. Create LLM instance.
             # Direct LocalQwenChatModel construction is preserved for the
@@ -262,13 +278,13 @@ async def execute_agent_node(
             else:
                 llm = LocalQwenChatModel(llm_service=llm_service, adapter_name=adapter_name)
 
-            # 6. Get tools and bind them to the LLM via the standard
-            # langchain `bind_tools` path. This converts tools to the OpenAI
-            # tool-call schema (handling `$defs`/`additionalProperties` edge
-            # cases) and lets the model surface `tool_calls` reliably for
-            # both Groq and the local backend.
+            # 6. Get tools and bind them to the LLM. Inject the two handoff
+            # signal tools at the call site (instead of polluting ToolRegistry
+            # methods) so the registry stays a pure source of domain tools.
             get_tools = getattr(tool_registry, tool_getter_method)
-            tools = get_tools(session, user_id=user_id)
+            tools = list(get_tools(session, user_id=user_id))
+            tools.append(FinishTurnTool())
+            tools.append(RequestHandoffTool())
             tool_map = {t.name: t for t in tools}
             llm_with_tools = llm.bind_tools(tools) if tools else llm
 
@@ -284,9 +300,15 @@ async def execute_agent_node(
             messages = [SystemMessage(content=system_prompt)] + history
             new_messages: list = []
 
-            # 8. Tool execution loop
+            # 8. Tool execution loop. Each LLM call is bounded by llm_timeout
+            # and each tool call by tool_timeout (M10c/M10d). On supervisor
+            # timeout we fall through to the outer except handler so the
+            # specialist hands back to the supervisor with reason="timeout".
             for iteration in range(MAX_TOOL_ITERATIONS):
-                response = await llm_with_tools.ainvoke(messages)
+                response = await asyncio.wait_for(
+                    llm_with_tools.ainvoke(messages),
+                    timeout=llm_timeout,
+                )
                 messages.append(response)
                 new_messages.append(response)
 
@@ -301,11 +323,50 @@ async def execute_agent_node(
                     extra={"session_id": session_id},
                 )
 
+                signal_seen_this_iteration = False
                 for tool_call in response.tool_calls:
                     tool_name = tool_call["name"]
                     tool_args = tool_call["args"]
                     tool_call_id = tool_call["id"]
 
+                    # Handoff signals: don't actually execute anything, just
+                    # capture the args. We still need a corresponding
+                    # ToolMessage so the chat history stays valid for any
+                    # downstream LLM consumers.
+                    if tool_name == FINISH_TURN_TOOL_NAME:
+                        finish_signal = dict(tool_args)
+                        signal_seen_this_iteration = True
+                        ack = ToolMessage(
+                            content="acknowledged",
+                            tool_call_id=tool_call_id,
+                            name=tool_name,
+                        )
+                        messages.append(ack)
+                        new_messages.append(ack)
+                        continue
+
+                    if tool_name == REQUEST_HANDOFF_TOOL_NAME:
+                        target = tool_args.get("target_agent")
+                        if target in AGENT_REGISTRY:
+                            handoff_signal = dict(tool_args)
+                            signal_seen_this_iteration = True
+                            ack_content = "acknowledged"
+                        else:
+                            # Invalid target: surface error in tool message
+                            # so the LLM can correct on the next iteration.
+                            ack_content = f"Error: unknown target_agent '{target}'. Valid: " + ", ".join(
+                                sorted(AGENT_REGISTRY.keys())
+                            )
+                        ack = ToolMessage(
+                            content=ack_content,
+                            tool_call_id=tool_call_id,
+                            name=tool_name,
+                        )
+                        messages.append(ack)
+                        new_messages.append(ack)
+                        continue
+
+                    # Normal domain tool execution path
                     tool_instance = tool_map.get(tool_name)
                     if tool_instance is None:
                         tool_result = ToolMessage(
@@ -326,7 +387,10 @@ async def execute_agent_node(
                     else:
                         tool_start = time.perf_counter()
                         try:
-                            result = await tool_instance._arun(**tool_args)
+                            result = await asyncio.wait_for(
+                                tool_instance._arun(**tool_args),
+                                timeout=tool_timeout,
+                            )
                             tool_result = ToolMessage(
                                 content=str(result),
                                 tool_call_id=tool_call_id,
@@ -341,6 +405,32 @@ async def execute_agent_node(
                                 latency_ms=int((time.perf_counter() - tool_start) * 1000),
                                 success=True,
                                 error_message=None,
+                            )
+                        except asyncio.TimeoutError:
+                            logging.warning(
+                                "%s: tool '%s' timed out after %.1fs",
+                                agent_name,
+                                tool_name,
+                                tool_timeout,
+                                extra={"session_id": session_id},
+                            )
+                            tool_result = ToolMessage(
+                                content=(
+                                    f"Error: tool '{tool_name}' timed out after "
+                                    f"{tool_timeout:.0f}s; please try a different approach."
+                                ),
+                                tool_call_id=tool_call_id,
+                                name=tool_name,
+                            )
+                            await _log_tool_call(
+                                session,
+                                session_id=session_id,
+                                user_id=user_id,
+                                agent=agent_name,
+                                tool_name=tool_name,
+                                latency_ms=int((time.perf_counter() - tool_start) * 1000),
+                                success=False,
+                                error_message="TimeoutError",
                             )
                         except Exception as tool_err:
                             logging.warning(
@@ -371,6 +461,11 @@ async def execute_agent_node(
                     new_messages.append(tool_result)
 
                 await session.commit()
+
+                # Exit the loop as soon as a routing signal is observed; we
+                # don't need another LLM round to ask the user a follow-up.
+                if signal_seen_this_iteration:
+                    break
             else:
                 logging.warning(
                     "%s: tool loop cap (%d) reached",
@@ -379,41 +474,107 @@ async def execute_agent_node(
                     extra={"session_id": session_id},
                 )
 
-        # 8. Detect transfer signal in the last AI message
-        last_ai_content = ""
+        # 9. Build the return value: a Command whose goto encodes the
+        # routing decision (specialist -> supervisor by default,
+        # specialist -> END on finish_turn).
+
+        # Supervisor mode: extract a short summary for the trail/handoff_context.
+        last_ai_excerpt = ""
         for msg in reversed(new_messages):
-            if isinstance(msg, AIMessage):
-                last_ai_content = msg.content
+            if isinstance(msg, AIMessage) and getattr(msg, "content", ""):
+                last_ai_excerpt = str(msg.content)[:300]
                 break
 
-        transfer_requested = detect_transfer(last_ai_content)
+        if finish_signal is not None:
+            logging.info(
+                "%s agent node: finish_turn signaled -> END",
+                agent_name,
+                extra={"session_id": session_id, "summary": finish_signal.get("summary")},
+            )
+            handoff_context = {
+                "reason": "specialist_done",
+                "from_agent": agent_name,
+                "summary": finish_signal.get("summary") or last_ai_excerpt,
+            }
+            return Command(
+                goto=END,
+                update={
+                    "messages": new_messages,
+                    "current_agent": agent_name,
+                    "handoff_context": handoff_context,
+                    "next_agent": None,
+                },
+            )
 
-        if transfer_requested:
-            cleaned = strip_transfer_signal(last_ai_content)
-            for i in range(len(new_messages) - 1, -1, -1):
-                if isinstance(new_messages[i], AIMessage):
-                    msg = new_messages[i]
-                    new_messages[i] = AIMessage(
-                        content=cleaned,
-                        tool_calls=msg.tool_calls,
-                        name=msg.name,
-                        additional_kwargs=msg.additional_kwargs,
-                    )
-                    break
+        if handoff_signal is not None:
+            logging.info(
+                "%s agent node: request_handoff -> %s (advisory)",
+                agent_name,
+                handoff_signal.get("target_agent"),
+                extra={
+                    "session_id": session_id,
+                    "reason": handoff_signal.get("reason"),
+                },
+            )
+            handoff_context = {
+                "reason": "handoff_request",
+                "from_agent": agent_name,
+                "target_agent": handoff_signal.get("target_agent"),
+                "handoff_reason": handoff_signal.get("reason"),
+                "summary": handoff_signal.get("context_summary") or last_ai_excerpt,
+            }
+            return Command(
+                goto="supervisor",
+                update={
+                    "messages": new_messages,
+                    "current_agent": agent_name,
+                    "handoff_context": handoff_context,
+                    "next_agent": None,
+                },
+            )
 
+        # Default: specialist finished its turn without a structured signal.
+        # Hand control back to the supervisor; it will likely decide FINISH.
         logging.info(
-            "%s agent node: exit, transfer_requested=%s, new_messages=%d",
+            "%s agent node: no signal, default handback to supervisor",
             agent_name,
-            transfer_requested,
-            len(new_messages),
-            extra={"session_id": session_id},
+            extra={"session_id": session_id, "new_messages": len(new_messages)},
+        )
+        return Command(
+            goto="supervisor",
+            update={
+                "messages": new_messages,
+                "current_agent": agent_name,
+                "handoff_context": {
+                    "reason": "default_handback",
+                    "from_agent": agent_name,
+                    "summary": last_ai_excerpt,
+                },
+                "next_agent": None,
+            },
         )
 
-        return {
-            "messages": new_messages,
-            "current_agent": agent_name,
-            "transfer_requested": transfer_requested,
-        }
+    except asyncio.TimeoutError as exc:
+        logging.warning(
+            "%s agent node: LLM call timed out: %s",
+            agent_name,
+            str(exc) or "no detail",
+            extra={"session_id": session_id},
+        )
+        return Command(
+            goto="supervisor",
+            update={
+                "messages": [AIMessage(content=SANITIZED_ERROR_MESSAGE)],
+                "current_agent": agent_name,
+                "handoff_context": {
+                    "reason": "timeout",
+                    "from_agent": agent_name,
+                    "error_class": "TimeoutError",
+                    "summary": f"{agent_name} LLM call exceeded the configured timeout",
+                },
+                "next_agent": None,
+            },
+        )
 
     except Exception as e:
         logging.exception(
@@ -423,9 +584,17 @@ async def execute_agent_node(
             str(e),
             extra={"session_id": session_id},
         )
-
-        return {
-            "messages": [AIMessage(content=SANITIZED_ERROR_MESSAGE)],
-            "current_agent": agent_name,
-            "transfer_requested": True,
-        }
+        return Command(
+            goto="supervisor",
+            update={
+                "messages": [AIMessage(content=SANITIZED_ERROR_MESSAGE)],
+                "current_agent": agent_name,
+                "handoff_context": {
+                    "reason": "specialist_error",
+                    "from_agent": agent_name,
+                    "error_class": type(e).__name__,
+                    "summary": f"{agent_name} raised {type(e).__name__}",
+                },
+                "next_agent": None,
+            },
+        )

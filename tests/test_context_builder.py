@@ -4,7 +4,6 @@ import pytest
 
 from swarm.prompts.context import (
     ProjectManagerContext,
-    RouterContext,
     TechSupportContext,
 )
 from swarm.prompts.context_builder import ContextBuilder
@@ -42,7 +41,7 @@ class TestGetSystemPrompt:
     def test_raises_when_no_templates_dir(self):
         cb = ContextBuilder(knowledge_loader=MagicMock())
         with pytest.raises(RuntimeError, match="templates_dir"):
-            cb.get_system_prompt("router", RouterContext())
+            cb.get_system_prompt("sales", TechSupportContext(agent_name="Bot"))
 
 
 class TestGetSystemPromptIntegration:
@@ -59,17 +58,6 @@ class TestGetSystemPromptIntegration:
         assert "Nathalie ROCHE" in result
         assert "Ask Innovation" in result
         assert len(result) > 100
-
-    def test_router_template_renders(self, real_cb):
-        ctx = RouterContext(
-            user_message="My app keeps crashing after the update.",
-            conversation_summary="User previously reported slow performance.",
-        )
-        result = real_cb.get_system_prompt("router", ctx)
-        assert "My app keeps crashing after the update." in result
-        assert "User previously reported slow performance." in result
-        assert "tech_support" in result
-        assert "project_management" in result
 
     def test_tech_support_template_renders(self, real_cb):
         ctx = TechSupportContext(

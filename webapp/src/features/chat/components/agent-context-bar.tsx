@@ -20,11 +20,10 @@ function describePhase(
     return agent ? "Currently handling this conversation" : "Awaiting first message";
   }
   if (phase.status === "sending") return "Sending your message...";
-  if (phase.status === "routing") return "Routing to the right agent...";
-  if (phase.status === "thinking") {
-    return phase.classification
-      ? `Drafting reply (${phase.classification.replace(/_/g, " ")})`
-      : "Drafting reply...";
+  if (phase.status === "thinking") return "Drafting reply...";
+  if (phase.status === "agent_active") {
+    const activeMeta = getAgentMeta(phase.agent);
+    return `${activeMeta.label} is responding...`;
   }
   if (phase.status === "error") return phase.message || "Something went wrong";
   return "";
@@ -40,8 +39,8 @@ export function AgentContextBar({
   const subline = describePhase(phase, agent);
   const isLive =
     phase?.status === "sending" ||
-    phase?.status === "routing" ||
-    phase?.status === "thinking";
+    phase?.status === "thinking" ||
+    phase?.status === "agent_active";
 
   return (
     <div

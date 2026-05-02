@@ -3,11 +3,9 @@
 import { useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { withTransferMarkers } from "../lib/message-utils";
 import type { AgentName } from "@/types";
 import type { ChatViewMessage } from "../types";
 import { AssistantMessage } from "./assistant-message";
-import { TransferIndicator } from "./transfer-indicator";
 import { TypingIndicator } from "./typing-indicator";
 import { UserMessage } from "./user-message";
 
@@ -39,19 +37,10 @@ export function MessageList({
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, isAgentTyping]);
 
-  const stream = withTransferMarkers(messages);
-
   return (
     <div className={cn("flex flex-col gap-4 py-6", className)}>
       <AnimatePresence initial={false}>
-        {stream.map((item) => {
-          if (item.kind === "transfer") {
-            return (
-              <motion.div key={item.id} variants={messageVariants} initial="initial" animate="animate" transition={messageTransition}>
-                <TransferIndicator from={item.from} to={item.to} />
-              </motion.div>
-            );
-          }
+        {messages.map((item) => {
           if (item.type === "user") {
             return (
               <motion.div key={item.id} variants={messageVariants} initial="initial" animate="animate" transition={messageTransition}>
@@ -63,7 +52,7 @@ export function MessageList({
             );
           }
           return (
-              <motion.div key={item.id} variants={messageVariants} initial="initial" animate="animate" transition={messageTransition}>
+            <motion.div key={item.id} variants={messageVariants} initial="initial" animate="animate" transition={messageTransition}>
               <AssistantMessage message={item} />
             </motion.div>
           );

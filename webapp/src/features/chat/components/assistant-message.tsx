@@ -10,6 +10,7 @@ import { normalizeAgentName } from "../lib/message-utils";
 import type { ChatViewMessage } from "../types";
 import { AgentAvatar } from "./agent-avatar";
 import { AgentHandle } from "./agent-handle";
+import { AgentTrailChip } from "./agent-trail-chip";
 import { MarkdownContent } from "./markdown-content";
 import { MessageTimestamp } from "./message-timestamp";
 
@@ -27,6 +28,11 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
   const persona = disabledAgent ?? responder;
   const meta = getAgentMeta(persona);
   const isDisabled = Boolean(disabledAgent);
+  // Supervisor-emitted apology bubbles (hop cap, unknown intent) carry no
+  // recognised specialist. Render them as a neutral system bubble — no agent
+  // attribution, no trail chip — per UX 3C (never expose supervisor/router).
+  const isSystemBubble = !isDisabled && persona === null;
+  const trail = message.trail ?? [];
 
   const [copied, setCopied] = useState(false);
 
@@ -41,6 +47,19 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
       // browser blocks it; silently ignore so we don't crash the bubble.
     }
   };
+
+  if (isSystemBubble) {
+    return (
+      <div className="group flex">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="rounded-2xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground shadow-sm">
+            <MarkdownContent>{message.content}</MarkdownContent>
+          </div>
+          <MessageTimestamp timestamp={message.timestamp} showOnHover className="px-1" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="group flex gap-3">
@@ -104,6 +123,9 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
             </Button>
           ) : null}
         </div>
+        {!isDisabled && trail.length >= 2 ? (
+          <AgentTrailChip trail={trail} primaryAgent={responder} />
+        ) : null}
         <MessageTimestamp timestamp={message.timestamp} showOnHover className="px-1" />
       </div>
     </div>

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -31,7 +31,6 @@ class ChatErrorResponse(BaseModel):
 class ChatMessageResponse(BaseModel):
     agent_name: str
     content: str
-    classification: str
     session_id: str
     timestamp: datetime
     transfer_occurred: bool
@@ -50,7 +49,7 @@ class ChatSessionListResponse(BaseModel):
 
 
 class ChatHistoryMessage(BaseModel):
-    type: str
+    type: Literal["user", "assistant"]
     content: str
     timestamp: Optional[datetime] = None
     agent_name: Optional[str] = None

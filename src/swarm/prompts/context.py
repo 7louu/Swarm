@@ -46,9 +46,16 @@ class SalesContext(PromptContext):
 
 
 @dataclass
-class RouterContext(PromptContext):
+class SupervisorContext(PromptContext):
     user_message: str = ""
     conversation_summary: str = ""
+    agent_trail_summary: str = ""
+    last_specialist_excerpt: str = ""
+    hop_count: int = 0
+    # Set when the most recent specialist either called `request_handoff`,
+    # raised an exception, or timed out. Rendered into the prompt as an
+    # advisory hint; the supervisor still has final say.
+    pending_handoff_summary: str = "(none)"
 
 
 @dataclass

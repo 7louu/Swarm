@@ -3,7 +3,6 @@ import type { AgentName } from "@/types";
 import { cn } from "@/lib/utils";
 
 const ORDER: AgentName[] = [
-  "router",
   "tech_support",
   "sales",
   "project_manager",

@@ -19,7 +19,7 @@ from swarm.integrations.llm.base import BaseLLMService
 from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.llm.local_qwen_chat_model import LocalQwenChatModel
 
-Role = Literal["agent", "router"]
+Role = Literal["agent", "supervisor"]
 
 
 class GroqChatModel(BaseChatModel):
@@ -39,7 +39,9 @@ class GroqChatModel(BaseChatModel):
                 self.adapter_name,
             )
 
-        self._model_name = self.config.groq_router_model if self.role == "router" else self.config.groq_agent_model
+        self._model_name = (
+            self.config.groq_supervisor_model if self.role == "supervisor" else self.config.groq_agent_model
+        )
         self._client = ChatGroq(
             model=self._model_name,
             api_key=self.config.groq_api_key,

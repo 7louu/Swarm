@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from swarm.agents.graph import build_agent_graph
+from swarm.agents.graph import build_supervisor_graph
 from swarm.agents.tool_registry import ToolRegistry
 from swarm.api.routes import admin as admin_routes
 from swarm.api.routes import (
@@ -107,8 +107,8 @@ async def lifespan(app: FastAPI):
         logging.warning("Qdrant unavailable at API startup: %s; running without RAG", exc)
         qdrant_service = None
     app.state.qdrant_service = qdrant_service
-    router_llm = make_chat_model("router", llm_config, llm_service=app.state.llm_service)
-    app.state.router_llm = router_llm
+    supervisor_llm = make_chat_model("supervisor", llm_config, llm_service=app.state.llm_service)
+    app.state.supervisor_llm = supervisor_llm
     context_builder = ContextBuilder(knowledge_loader, templates_dir=str(_package_root / "prompts"))
     app.state.context_builder = context_builder
     tool_registry = ToolRegistry(
@@ -117,7 +117,7 @@ async def lifespan(app: FastAPI):
         linkedin_client=app.state.linkedin_client,
     )
     app.state.tool_registry = tool_registry
-    agent_graph = build_agent_graph()
+    agent_graph = build_supervisor_graph()
     app.state.agent_graph = agent_graph
     feature_flag_service = FeatureFlagService(session_factory=session_factory)
     app.state.feature_flag_service = feature_flag_service
@@ -125,7 +125,7 @@ async def lifespan(app: FastAPI):
         redis_store=redis_store,
         agent_graph=agent_graph,
         context_builder=context_builder,
-        router_llm=router_llm,
+        supervisor_llm=supervisor_llm,
         tool_registry=tool_registry,
         llm_service=app.state.llm_service,
         llm_config=llm_config,

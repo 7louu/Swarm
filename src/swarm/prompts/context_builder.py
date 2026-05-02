@@ -12,8 +12,8 @@ from swarm.prompts.context import (
     ProjectManagerContext,
     PromptContext,
     ProspectInformation,
-    RouterContext,
     SalesContext,
+    SupervisorContext,
     TechSupportContext,
 )
 
@@ -70,25 +70,72 @@ class ContextBuilder:
 
         return "\n\n".join(parts) + "\n\n"
 
-    def build_router_context(
+    def build_supervisor_context(
         self,
         user_message: str,
         messages: list,
+        agent_trail: Optional[list] = None,
+        last_specialist_message: Optional[str] = None,
+        hop_count: int = 0,
         knowledge_override: Optional[str] = None,
-    ) -> RouterContext:
+        pending_handoff: Optional[dict] = None,
+    ) -> SupervisorContext:
         summary_parts = []
         for msg in messages[-3:]:
             role = getattr(msg, "type", "unknown")
             content = getattr(msg, "content", "")
             truncated = content[:50] if len(content) > 50 else content
             summary_parts.append(f"{role}: {truncated}")
-
         summary = " | ".join(summary_parts)
 
-        logging.debug(f"RouterContext: summary length={len(summary)}, messages_in_summary={len(summary_parts)}")
+        if agent_trail:
+            trail_summary = " -> ".join(entry.get("to_agent", "?") for entry in agent_trail)
+        else:
+            trail_summary = "(empty)"
 
-        return RouterContext(
-            user_message=user_message, conversation_summary=summary, knowledge_base=knowledge_override or ""
+        if last_specialist_message:
+            excerpt = last_specialist_message[:300]
+            if len(last_specialist_message) > 300:
+                excerpt += "..."
+        else:
+            excerpt = "(none)"
+
+        if pending_handoff:
+            reason = pending_handoff.get("reason", "?")
+            from_agent = pending_handoff.get("from_agent", "?")
+            if reason == "handoff_request":
+                target = pending_handoff.get("target_agent", "?")
+                handoff_reason = pending_handoff.get("handoff_reason", "")
+                detail = pending_handoff.get("summary", "")
+                pending_summary = (
+                    f"{from_agent} requested handoff -> {target} (reason: {handoff_reason}). Context: {detail[:200]}"
+                )
+            elif reason == "specialist_error":
+                err = pending_handoff.get("error_class", "Error")
+                pending_summary = f"{from_agent} raised {err}; consider routing to a different specialist or FINISH."
+            elif reason == "timeout":
+                pending_summary = f"{from_agent} timed out; consider routing to a different specialist or FINISH."
+            else:
+                pending_summary = f"{from_agent}: {reason}"
+        else:
+            pending_summary = "(none)"
+
+        logging.debug(
+            "SupervisorContext: summary_length=%d, trail_length=%d, hop_count=%d, pending_handoff=%s",
+            len(summary),
+            len(agent_trail) if agent_trail else 0,
+            hop_count,
+            "yes" if pending_handoff else "no",
+        )
+
+        return SupervisorContext(
+            user_message=user_message,
+            conversation_summary=summary,
+            agent_trail_summary=trail_summary,
+            last_specialist_excerpt=excerpt,
+            hop_count=hop_count,
+            pending_handoff_summary=pending_summary,
+            knowledge_base=knowledge_override or "",
         )
 
     def build_tech_support_context(

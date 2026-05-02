@@ -10,12 +10,12 @@ from swarm.agents.state import AgentState
 def _make_state(**overrides) -> AgentState:
     defaults: AgentState = {
         "messages": [HumanMessage(content="Hello")],
-        "current_agent": "router",
-        "classification": "tech_support",
+        "current_agent": "supervisor",
         "session_id": "test-session",
-        "transfer_requested": False,
-        "classification_confidence": 0.9,
-        "transfer_count": 0,
+        "next_agent": "tech_support",
+        "handoff_context": None,
+        "agent_trail": [],
+        "hop_count": 1,
     }
     defaults.update(overrides)
     return defaults
@@ -67,6 +67,7 @@ async def test_basic_response():
     with patch("swarm.agents.agent_utils.LocalQwenChatModel") as MockLLM:
         mock_llm_instance = AsyncMock()
         mock_llm_instance.ainvoke = AsyncMock(return_value=ai_response)
+        mock_llm_instance.bind_tools = MagicMock(return_value=mock_llm_instance)
         MockLLM.return_value = mock_llm_instance
 
         result = await execute_agent_node(
@@ -79,23 +80,24 @@ async def test_basic_response():
             tool_getter_method="get_tech_support_tools",
         )
 
-    assert result["current_agent"] == "tech_support"
-    assert result["transfer_requested"] is False
-    assert len(result["messages"]) == 1
-    assert result["messages"][0].content == "Here is the answer."
+    assert result.update["current_agent"] == "tech_support"
+    assert len(result.update["messages"]) == 1
+    assert result.update["messages"][0].content == "Here is the answer."
 
 
 @pytest.mark.asyncio
-async def test_transfer_detected():
+async def test_specialist_pass_through_returns_command_to_supervisor():
+    """Without a finish_turn signal, a specialist response routes back to the supervisor."""
     state = _make_state()
     config = _make_config()
     _setup_mocks(config)
 
-    ai_response = AIMessage(content="[TRANSFER] That's a question for our sales team.")
+    ai_response = AIMessage(content="That's a question for our sales team.")
 
     with patch("swarm.agents.agent_utils.LocalQwenChatModel") as MockLLM:
         mock_llm_instance = AsyncMock()
         mock_llm_instance.ainvoke = AsyncMock(return_value=ai_response)
+        mock_llm_instance.bind_tools = MagicMock(return_value=mock_llm_instance)
         MockLLM.return_value = mock_llm_instance
 
         result = await execute_agent_node(
@@ -108,9 +110,8 @@ async def test_transfer_detected():
             tool_getter_method="get_tech_support_tools",
         )
 
-    assert result["transfer_requested"] is True
-    assert "[TRANSFER]" not in result["messages"][-1].content
-    assert "sales team" in result["messages"][-1].content
+    assert result.goto == "supervisor"
+    assert "sales team" in result.update["messages"][-1].content
 
 
 @pytest.mark.asyncio
@@ -154,9 +155,8 @@ async def test_tool_execution():
             tool_getter_method="get_tech_support_tools",
         )
 
-    assert result["transfer_requested"] is False
-    assert any(isinstance(m, ToolMessage) for m in result["messages"])
-    assert result["messages"][-1].content == "Based on the KB: configure DNS at..."
+    assert any(isinstance(m, ToolMessage) for m in result.update["messages"])
+    assert result.update["messages"][-1].content == "Based on the KB: configure DNS at..."
     mock_tool._arun.assert_awaited_once_with(query="DNS")
 
 
@@ -178,10 +178,9 @@ async def test_error_returns_sanitized_message():
         tool_getter_method="get_tech_support_tools",
     )
 
-    assert result["current_agent"] == "tech_support"
-    assert result["transfer_requested"] is True
-    assert result["messages"][0].content == SANITIZED_ERROR_MESSAGE
-    assert "connection lost" not in result["messages"][0].content
+    assert result.update["current_agent"] == "tech_support"
+    assert result.update["messages"][0].content == SANITIZED_ERROR_MESSAGE
+    assert "connection lost" not in result.update["messages"][0].content
 
 
 @pytest.mark.asyncio
@@ -289,4 +288,4 @@ async def test_tool_loop_cap_reached():
 
     assert mock_llm_instance.ainvoke.await_count == MAX_TOOL_ITERATIONS
     assert mock_tool._arun.await_count == MAX_TOOL_ITERATIONS
-    assert result["current_agent"] == "tech_support"
+    assert result.update["current_agent"] == "tech_support"

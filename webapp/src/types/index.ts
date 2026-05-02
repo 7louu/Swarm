@@ -52,12 +52,10 @@ export interface UpdateProfileRequest {
 export type MessageType = "user" | "assistant";
 
 export type AgentName =
-  | "router"
   | "tech_support"
   | "sales"
   | "project_manager"
-  | "marketing"
-  | "unknown";
+  | "marketing";
 
 export interface ChatMessageRequest {
   session_id: string;
@@ -67,12 +65,19 @@ export interface ChatMessageRequest {
 export interface ChatMessageResponse {
   agent_name: string;
   content: string;
-  classification: string;
   session_id: string;
   timestamp: string;
   transfer_occurred: boolean;
   session_title?: string | null;
   disabled_agent?: string | null;
+}
+
+export interface TrailEntry {
+  hop: number;
+  from: AgentName | null;
+  to: AgentName | "FINISH";
+  reason: string;
+  ts?: string;
 }
 
 export interface ChatSession {
