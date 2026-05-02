@@ -190,10 +190,10 @@ export function AgentPersonaCard({ profile }: AgentPersonaCardProps) {
           <div className="flex flex-col gap-1.5">
             {profile.sample_prompts.slice(0, 2).map((prompt) =>
               disabled ? (
-                <span
-                  key={prompt}
+                <Tooltip key={prompt}>
+                  <TooltipTrigger asChild>
+                    <span
                   aria-disabled="true"
-                  title={`${profile.first_name} is currently unavailable`}
                   className={cn(
                     buttonVariants({ variant: "outline", size: "sm" }),
                     "pointer-events-none h-auto cursor-not-allowed justify-start whitespace-normal py-2 text-left opacity-60",
@@ -205,6 +205,9 @@ export function AgentPersonaCard({ profile }: AgentPersonaCardProps) {
                   />
                   <span className="text-xs leading-snug">{prompt}</span>
                 </span>
+                  </TooltipTrigger>
+                  <TooltipContent>{profile.first_name} is currently unavailable</TooltipContent>
+                </Tooltip>
               ) : (
                 <Link
                   key={prompt}

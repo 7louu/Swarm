@@ -8,6 +8,7 @@ import { useAgentAvailability } from "@/features/studio/agents/use-agent-availab
 import type { AgentName, PrimaryUseCase } from "@/types";
 import { cn } from "@/lib/utils";
 import { HUB_AGENTS } from "../lib/selected-agents";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const USE_CASE_TO_AGENT: Record<PrimaryUseCase, AgentName | null> = {
   support: "tech_support",
@@ -73,9 +74,10 @@ export function AgentQuickStartGrid({
             className="relative"
           >
             {disabled ? (
-              <div
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div
                 aria-disabled="true"
-                title={`${meta.firstName} is currently unavailable`}
                 className={cn(
                   "group relative flex h-full cursor-not-allowed flex-col overflow-hidden rounded-xl border border-dashed bg-muted/30 p-5",
                 )}
@@ -108,6 +110,9 @@ export function AgentQuickStartGrid({
                   unavailable.
                 </p>
               </div>
+                </TooltipTrigger>
+                <TooltipContent>{meta.firstName} is currently unavailable</TooltipContent>
+              </Tooltip>
             ) : (
             <Link
               href={`/chat?agent=${agentName}`}

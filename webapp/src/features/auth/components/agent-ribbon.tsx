@@ -1,6 +1,7 @@
 import { AGENT_META } from "@/features/chat/lib/agent-meta";
 import type { AgentName } from "@/types";
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const ORDER: AgentName[] = [
   "tech_support",
@@ -27,14 +28,17 @@ export function AgentRibbon({ className }: AgentRibbonProps) {
       {ORDER.map((agent) => {
         const m = AGENT_META[agent];
         return (
-          <span
-            key={agent}
-            title={`${m.firstName} - ${m.role}`}
+          <Tooltip key={agent}>
+            <TooltipTrigger asChild>
+              <span
             className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold text-white shadow-sm"
             style={{ backgroundColor: m.accentHex }}
           >
             {m.initial}
           </span>
+            </TooltipTrigger>
+            <TooltipContent>{m.firstName} — {m.role}</TooltipContent>
+          </Tooltip>
         );
       })}
     </div>
