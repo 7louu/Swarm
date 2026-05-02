@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { motion } from "framer-motion";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -13,7 +14,12 @@ export default function OnboardingIntegrationsPage() {
   const { data, isLoading, isError } = useIntegrationsQuery();
 
   return (
-    <div className="space-y-6">
+    <motion.div
+      className="space-y-6"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35 }}
+    >
       <div className="space-y-2 text-center">
         <h1 className="text-2xl font-semibold tracking-tight">
           Connect your tools
@@ -52,6 +58,6 @@ export default function OnboardingIntegrationsPage() {
           Continue
         </Link>
       </div>
-    </div>
+    </motion.div>
   );
 }

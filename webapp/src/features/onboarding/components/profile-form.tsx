@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
 import { api, ApiResponseError } from "@/lib/api";
@@ -90,14 +91,21 @@ export function ProfileForm({ initialUser }: ProfileFormProps) {
     }
   }
 
+  const reducedMotion = useReducedMotion();
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      <div className="space-y-2 text-center">
+      <motion.div
+        className="space-y-2 text-center"
+        initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35 }}
+      >
         <h1 className="text-2xl font-semibold tracking-tight">Your profile</h1>
         <p className="text-sm text-muted-foreground">
           Pick a name and an avatar your team will see.
         </p>
-      </div>
+      </motion.div>
 
       {error ? (
         <div

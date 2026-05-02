@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
@@ -146,16 +147,23 @@ export function UseCaseForm({ initialValue }: UseCaseFormProps) {
     }
   }
 
+  const reducedMotion = useReducedMotion();
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      <div className="space-y-2 text-center">
+      <motion.div
+        className="space-y-2 text-center"
+        initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35 }}
+      >
         <h1 className="text-2xl font-semibold tracking-tight">
           What brings you here?
         </h1>
         <p className="text-sm text-muted-foreground">
           Select one or more. Selecting multiple shows all agents equally.
         </p>
-      </div>
+      </motion.div>
 
       {error ? (
         <div
