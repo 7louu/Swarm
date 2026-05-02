@@ -186,6 +186,20 @@ class RedisStore:
         key = self._key("user", user_id, "sessions")
         await self._conn.zrem(key, session_id)
 
+    async def get_sessions_batch(self, session_ids: list[str]) -> list[Optional[dict]]:
+        if not session_ids:
+            return []
+        keys = [self._key("session", sid) for sid in session_ids]
+        results = await self._conn.mget(*keys)
+        return [json.loads(r) if r is not None else None for r in results]
+
+    async def remove_user_sessions_batch(self, user_id: str, session_ids: list[str]) -> None:
+        """Remove multiple entries from the user session index in one ZREM call."""
+        if not session_ids:
+            return
+        key = self._key("user", user_id, "sessions")
+        await self._conn.zrem(key, *session_ids)
+
     async def update_session_title(self, session_id: str, title: str) -> None:
         key = self._key("session", session_id)
         raw = await self._conn.get(key)

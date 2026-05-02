@@ -202,9 +202,12 @@ class ConversationService:
         # `history_count + 1` accounts for the user message we already
         # persisted above; only persist messages produced by the graph.
         new_messages = final_messages[history_count + 1 :]
+        last_msg_timestamp: Optional[str] = None
         for msg in new_messages:
             msg_dict = self._base_message_to_dict(msg)
             await self.redis_store.add_message(session_id, msg_dict)
+            if isinstance(msg, AIMessage):
+                last_msg_timestamp = msg_dict.get("timestamp")
 
         final_agent = result.get("current_agent", "supervisor")
         await self.redis_store.set_current_agent(session_id, final_agent)
@@ -247,6 +250,7 @@ class ConversationService:
             "session_id": session_id,
             "transfer_occurred": transfer_occurred,
             "disabled_agent": disabled_agent,
+            "timestamp": last_msg_timestamp,
         }
 
     async def _stream_supervisor_mode(

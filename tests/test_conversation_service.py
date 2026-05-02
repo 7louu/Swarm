@@ -73,6 +73,7 @@ class TestProcessMessage:
         assert "content" in result
         assert "session_id" in result
         assert "transfer_occurred" in result
+        assert "timestamp" in result
 
     @pytest.mark.asyncio
     async def test_returns_agent_response_content(self, service):

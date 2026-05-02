@@ -65,9 +65,11 @@ def _make_redis_store() -> AsyncMock:
     store.get_messages.return_value = []
     store.get_current_agent.return_value = None
     store.get_user_sessions.return_value = []
+    store.get_sessions_batch = AsyncMock(return_value=[])
     store.create_session = AsyncMock()
     store.add_user_session = AsyncMock()
     store.remove_user_session = AsyncMock()
+    store.remove_user_sessions_batch = AsyncMock()
     store.delete_conversation = AsyncMock()
     return store
 
@@ -164,10 +166,9 @@ class TestListSessions:
         redis_store.get_user_sessions.return_value = [
             {"session_id": "web:aaa", "created_at": 1713600000.0},
         ]
-        redis_store.get_session.return_value = {
-            "user_id": str(user.id),
-            "created_at": now_iso,
-        }
+        redis_store.get_sessions_batch.return_value = [
+            {"user_id": str(user.id), "created_at": now_iso},
+        ]
 
         app = _build_app(redis_store=redis_store)
         from swarm.database.session import get_session as db_get_session
@@ -215,7 +216,7 @@ class TestListSessions:
         redis_store.get_user_sessions.return_value = [
             {"session_id": "web:expired", "created_at": 1713600000.0},
         ]
-        redis_store.get_session.return_value = None
+        redis_store.get_sessions_batch.return_value = [None]
 
         app = _build_app(redis_store=redis_store)
         from swarm.database.session import get_session as db_get_session
@@ -230,6 +231,43 @@ class TestListSessions:
 
         assert resp.status_code == 200
         assert resp.json()["sessions"] == []
+
+    @pytest.mark.asyncio
+    async def test_list_sessions_prunes_stale_entries(self):
+        """M11: stale sorted-set entries (session hash expired via TTL) are
+        removed with a single batch ZREM call so they do not accumulate."""
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+
+        redis_store.get_user_sessions.return_value = [
+            {"session_id": "web:live", "created_at": 1713600000.0},
+            {"session_id": "web:dead1", "created_at": 1713600001.0},
+            {"session_id": "web:dead2", "created_at": 1713600002.0},
+        ]
+        now_iso = datetime.now(timezone.utc).isoformat()
+        redis_store.get_sessions_batch.return_value = [
+            {"user_id": str(user.id), "created_at": now_iso},
+            None,
+            None,
+        ]
+
+        app = _build_app(redis_store=redis_store)
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.get(
+                "/api/chat/sessions",
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 200
+        data = resp.json()
+        assert len(data["sessions"]) == 1
+        assert data["sessions"][0]["session_id"] == "web:live"
+        redis_store.remove_user_sessions_batch.assert_awaited_once_with(str(user.id), ["web:dead1", "web:dead2"])
 
     @pytest.mark.asyncio
     async def test_list_sessions_401_without_token(self):
@@ -862,11 +900,13 @@ class TestListSessionsTitle:
         redis_store.get_user_sessions.return_value = [
             {"session_id": "web:aaa", "created_at": 1713600000.0},
         ]
-        redis_store.get_session.return_value = {
-            "user_id": str(user.id),
-            "created_at": now_iso,
-            "title": "Support issue with login",
-        }
+        redis_store.get_sessions_batch.return_value = [
+            {
+                "user_id": str(user.id),
+                "created_at": now_iso,
+                "title": "Support issue with login",
+            }
+        ]
 
         app = _build_app(redis_store=redis_store)
         from swarm.database.session import get_session as db_get_session
@@ -891,10 +931,7 @@ class TestListSessionsTitle:
         redis_store.get_user_sessions.return_value = [
             {"session_id": "web:bbb", "created_at": 1713600000.0},
         ]
-        redis_store.get_session.return_value = {
-            "user_id": str(user.id),
-            "created_at": now_iso,
-        }
+        redis_store.get_sessions_batch.return_value = [{"user_id": str(user.id), "created_at": now_iso}]
 
         app = _build_app(redis_store=redis_store)
         from swarm.database.session import get_session as db_get_session

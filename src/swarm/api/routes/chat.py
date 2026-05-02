@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
@@ -25,6 +26,8 @@ from swarm.database.models.user import User
 
 router = APIRouter(prefix="/chat")
 
+_SESSION_ID_RE = re.compile(r"^[a-zA-Z0-9:._-]{1,100}$")
+
 
 def _derive_title(message: str, max_length: int = 50) -> str:
     text = message.strip()
@@ -36,6 +39,11 @@ def _derive_title(message: str, max_length: int = 50) -> str:
 
 
 async def _validate_session_ownership(request: Request, session_id: str, user: User) -> dict:
+    if not _SESSION_ID_RE.match(session_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid session ID format",
+        )
     redis_store = request.app.state.redis_store
     session_data = await redis_store.get_session(session_id)
     if session_data is None:
@@ -94,10 +102,18 @@ async def list_sessions(
     redis_store = request.app.state.redis_store
     entries = await redis_store.get_user_sessions(str(current_user.id))
 
+    if not entries:
+        return ChatSessionListResponse(sessions=[])
+
+    session_ids = [e["session_id"] for e in entries]
+    session_data_list = await redis_store.get_sessions_batch(session_ids)
+
+    stale_ids: list[str] = []
     sessions: list[ChatSessionResponse] = []
-    for entry in entries:
-        session_data = await redis_store.get_session(entry["session_id"])
+    for entry, session_data in zip(entries, session_data_list):
         if session_data is None:
+            # Session hash expired naturally (TTL) — prune the sorted-set
+            stale_ids.append(entry["session_id"])
             continue
         created_at = datetime.fromisoformat(session_data["created_at"])
         sessions.append(
@@ -107,6 +123,9 @@ async def list_sessions(
                 title=session_data.get("title"),
             )
         )
+
+    if stale_ids:
+        await redis_store.remove_user_sessions_batch(str(current_user.id), stale_ids)
 
     return ChatSessionListResponse(sessions=sessions)
 
@@ -188,11 +207,14 @@ async def send_message(
             content=envelope.model_dump(),
         )
 
+    raw_ts = result.get("timestamp")
+    response_ts = datetime.fromisoformat(raw_ts) if raw_ts else datetime.now(timezone.utc)
+
     return ChatMessageResponse(
         agent_name=result["agent_name"],
         content=result["content"],
         session_id=result["session_id"],
-        timestamp=datetime.now(timezone.utc),
+        timestamp=response_ts,
         transfer_occurred=result["transfer_occurred"],
         session_title=session_title,
         disabled_agent=result.get("disabled_agent"),
