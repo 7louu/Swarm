@@ -8,3 +8,4 @@ class ToolResponse:
     data: Dict[str, Any]
     metadata: Dict[str, Any]
     error: Optional[str] = None
+    has_more: bool = False

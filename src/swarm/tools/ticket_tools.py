@@ -9,6 +9,7 @@ from typing import Optional, Type
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.exc import IntegrityError
 
 from swarm.database.models.ticket import TicketPriority, TicketStatus
 from swarm.database.repositories.ticket_repository import DbTicketRepository, TicketRepository
@@ -33,6 +34,7 @@ class CreateTicketTool(SwarmBaseTool):
     name: str = "create_ticket"
     description: str = "Create a new support ticket. Status is auto-assigned to 'open'."
     args_schema: Type[BaseModel] = CreateTicketInput
+    tags: list = ["database_write", "ticket_management"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -61,6 +63,9 @@ class CreateTicketTool(SwarmBaseTool):
                     "priority": ticket.priority.value,
                 }
             )
+        except IntegrityError as e:
+            await self.session.rollback()
+            return self._build_error_response(f"Constraint violation creating ticket: {str(e.orig)}")
         except Exception as e:
             await self.session.rollback()
             return self._build_error_response(f"Failed to create ticket: {str(e)}")
@@ -78,6 +83,7 @@ class UpdateTicketTool(SwarmBaseTool):
     name: str = "update_ticket"
     description: str = "Update an existing support ticket status and/or add notes."
     args_schema: Type[BaseModel] = UpdateTicketInput
+    tags: list = ["database_write", "ticket_management"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -109,6 +115,9 @@ class UpdateTicketTool(SwarmBaseTool):
                     "priority": ticket.priority.value,
                 }
             )
+        except IntegrityError as e:
+            await self.session.rollback()
+            return self._build_error_response(f"Constraint violation updating ticket: {str(e.orig)}")
         except Exception as e:
             await self.session.rollback()
             return self._build_error_response(f"Failed to update ticket: {str(e)}")
@@ -126,6 +135,7 @@ class ListTicketsTool(SwarmBaseTool):
     name: str = "list_tickets"
     description: str = "List support tickets with optional filters by status and assigned user."
     args_schema: Type[BaseModel] = ListTicketsInput
+    tags: list = ["database_read", "ticket_management"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -144,8 +154,11 @@ class ListTicketsTool(SwarmBaseTool):
                 owner_id=self.user_id,
                 status=status,
                 assigned_to=assigned_to,
-                limit=limit,
+                limit=limit + 1,
             )
+            has_more = len(tickets) > limit
+            if has_more:
+                tickets = tickets[:limit]
             return self._build_success_response(
                 data={
                     "tickets": [
@@ -159,7 +172,8 @@ class ListTicketsTool(SwarmBaseTool):
                         for t in tickets
                     ],
                     "total": len(tickets),
-                }
+                },
+                has_more=has_more,
             )
         except Exception as e:
             return self._build_error_response(f"Failed to list tickets: {str(e)}")
@@ -174,6 +188,7 @@ class EscalateTicketTool(SwarmBaseTool):
     name: str = "escalate_ticket"
     description: str = "Escalate a ticket by setting priority to URGENT and adding a reason note."
     args_schema: Type[BaseModel] = EscalateTicketInput
+    tags: list = ["database_write", "ticket_management"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -198,6 +213,9 @@ class EscalateTicketTool(SwarmBaseTool):
                     "escalation_reason": reason,
                 }
             )
+        except IntegrityError as e:
+            await self.session.rollback()
+            return self._build_error_response(f"Constraint violation escalating ticket: {str(e.orig)}")
         except Exception as e:
             await self.session.rollback()
             return self._build_error_response(f"Failed to escalate ticket: {str(e)}")

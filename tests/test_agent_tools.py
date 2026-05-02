@@ -4,6 +4,8 @@ import uuid
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from pydantic import ValidationError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from swarm.database.models.lead import Lead, LeadSource, LeadStatus
@@ -187,6 +189,35 @@ class TestListTicketsTool:
         assert response.success is True
         assert response.data["total"] == 1
 
+    async def test_list_tickets_has_more_true(self, mock_session):
+        """Test that fetching more than limit sets has_more=True."""
+        tool = ListTicketsTool(session=mock_session, user_id=TEST_USER_ID)
+
+        # limit=2, but repo returns limit+1=3 rows
+        tickets = [Ticket(id=uuid.uuid4(), title=f"T{i}", description="D", status=TicketStatus.OPEN) for i in range(3)]
+        mock_session.execute = AsyncMock(return_value=create_mock_result(all_results=tickets))
+
+        response = await tool._arun(limit=2)
+
+        assert response.success is True
+        assert response.has_more is True
+        assert response.data["total"] == 2
+        assert len(response.data["tickets"]) == 2
+
+    async def test_list_tickets_has_more_false(self, mock_session):
+        """Test that fetching exactly limit rows sets has_more=False."""
+        tool = ListTicketsTool(session=mock_session, user_id=TEST_USER_ID)
+
+        tickets = [
+            Ticket(id=uuid.uuid4(), title="T1", description="D", status=TicketStatus.OPEN),
+        ]
+        mock_session.execute = AsyncMock(return_value=create_mock_result(all_results=tickets))
+
+        response = await tool._arun(limit=2)
+
+        assert response.success is True
+        assert response.has_more is False
+
 
 class TestEscalateTicketTool:
     """Tests for EscalateTicketTool."""
@@ -224,6 +255,20 @@ class TestEscalateTicketTool:
 
         assert response.success is False
         assert "Ticket not found" in response.error
+
+    async def test_create_ticket_integrity_error(self, mock_session):
+        """Test that IntegrityError returns an error response instead of raising."""
+        tool = CreateTicketTool(session=mock_session, user_id=TEST_USER_ID)
+
+        mock_session.add = MagicMock()
+        mock_session.commit = AsyncMock(side_effect=IntegrityError("mock", {}, Exception("FK violation")))
+        mock_session.rollback = AsyncMock()
+
+        response = await tool._arun(title="Test", description="Desc", priority=TicketPriority.LOW)
+
+        assert response.success is False
+        assert "Constraint violation" in response.error
+        mock_session.rollback.assert_called_once()
 
 
 # ============================================================================
@@ -273,6 +318,13 @@ class TestCreateLeadTool:
 
         assert response.success is False
         assert "Database session not initialized" in response.error
+
+    def test_create_lead_invalid_email_rejected(self):
+        """Test that an invalid email raises a ValidationError on the input schema."""
+        from swarm.tools.crm_tools import CreateLeadInput
+
+        with pytest.raises(ValidationError):
+            CreateLeadInput(name="Bad Lead", email="not-an-email")
 
 
 class TestUpdateLeadTool:
@@ -541,6 +593,37 @@ class TestListTasksTool:
 
         assert response.success is True
         assert response.data["total"] == 1
+
+    async def test_list_tasks_has_more_true(self, mock_session):
+        """Test that fetching more than limit sets has_more=True."""
+        tool = ListTasksTool(session=mock_session, user_id=TEST_USER_ID)
+
+        project_id = uuid.uuid4()
+        tasks = [
+            Task(id=uuid.uuid4(), project_id=project_id, title=f"T{i}", description="D", status=TaskStatus.TODO)
+            for i in range(3)
+        ]
+        mock_session.execute = AsyncMock(return_value=create_mock_result(all_results=tasks))
+
+        response = await tool._arun(limit=2)
+
+        assert response.success is True
+        assert response.has_more is True
+        assert response.data["total"] == 2
+
+    async def test_list_tasks_has_more_false(self, mock_session):
+        """Test that fetching at or below limit sets has_more=False."""
+        tool = ListTasksTool(session=mock_session, user_id=TEST_USER_ID)
+
+        tasks = [
+            Task(id=uuid.uuid4(), project_id=uuid.uuid4(), title="T1", description="D", status=TaskStatus.TODO),
+        ]
+        mock_session.execute = AsyncMock(return_value=create_mock_result(all_results=tasks))
+
+        response = await tool._arun(limit=2)
+
+        assert response.success is True
+        assert response.has_more is False
 
 
 # ============================================================================

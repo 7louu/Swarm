@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from swarm.database.models.project import Project, ProjectStatus
 from swarm.database.models.task import Task, TaskPriority, TaskStatus
@@ -22,6 +23,7 @@ class CreateProjectTool(SwarmBaseTool):
     name: str = "create_project"
     description: str = "Create a new project. Status is auto-assigned to 'active'."
     args_schema: Type[BaseModel] = CreateProjectInput
+    tags: list = ["database_write", "project_management"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -50,6 +52,9 @@ class CreateProjectTool(SwarmBaseTool):
                     "status": project.status.value,
                 }
             )
+        except IntegrityError as e:
+            await self.session.rollback()
+            return self._build_error_response(f"Constraint violation creating project: {str(e.orig)}")
         except Exception as e:
             await self.session.rollback()
             return self._build_error_response(f"Failed to create project: {str(e)}")
@@ -68,6 +73,7 @@ class CreateTaskTool(SwarmBaseTool):
     name: str = "create_task"
     description: str = "Create a new task in a project. Validates project exists. Status auto-assigned to 'todo'."
     args_schema: Type[BaseModel] = CreateTaskInput
+    tags: list = ["database_write", "project_management"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -118,6 +124,9 @@ class CreateTaskTool(SwarmBaseTool):
                     "priority": task.priority.value,
                 }
             )
+        except IntegrityError as e:
+            await self.session.rollback()
+            return self._build_error_response(f"Constraint violation creating task: {str(e.orig)}")
         except Exception as e:
             await self.session.rollback()
             return self._build_error_response(f"Failed to create task: {str(e)}")
@@ -133,6 +142,7 @@ class UpdateTaskTool(SwarmBaseTool):
     name: str = "update_task"
     description: str = "Update an existing task status and/or add notes."
     args_schema: Type[BaseModel] = UpdateTaskInput
+    tags: list = ["database_write", "project_management"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -170,6 +180,9 @@ class UpdateTaskTool(SwarmBaseTool):
                     "priority": task.priority.value,
                 }
             )
+        except IntegrityError as e:
+            await self.session.rollback()
+            return self._build_error_response(f"Constraint violation updating task: {str(e.orig)}")
         except Exception as e:
             await self.session.rollback()
             return self._build_error_response(f"Failed to update task: {str(e)}")
@@ -187,6 +200,7 @@ class ListTasksTool(SwarmBaseTool):
     name: str = "list_tasks"
     description: str = "List tasks with optional filters by project and status."
     args_schema: Type[BaseModel] = ListTasksInput
+    tags: list = ["database_read", "project_management"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -208,10 +222,13 @@ class ListTasksTool(SwarmBaseTool):
             if status is not None:
                 stmt = stmt.where(Task.status == status)
 
-            stmt = stmt.limit(limit)
+            stmt = stmt.limit(limit + 1)
 
             result = await self.session.execute(stmt)
-            tasks = result.scalars().all()
+            tasks = list(result.scalars().all())
+            has_more = len(tasks) > limit
+            if has_more:
+                tasks = tasks[:limit]
 
             return self._build_success_response(
                 data={
@@ -227,7 +244,8 @@ class ListTasksTool(SwarmBaseTool):
                         for t in tasks
                     ],
                     "total": len(tasks),
-                }
+                },
+                has_more=has_more,
             )
         except Exception as e:
             return self._build_error_response(f"Failed to list tasks: {str(e)}")

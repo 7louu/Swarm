@@ -38,6 +38,7 @@ class CreateDraftTool(SwarmBaseTool):
     name: str = "create_draft"
     description: str = "Create a new content draft for review. The draft starts in PENDING status awaiting approval."
     args_schema: Type[BaseModel] = CreateDraftInput
+    tags: list = ["database_write", "content_management"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -96,6 +97,7 @@ class UpdateDraftTool(SwarmBaseTool):
     name: str = "update_draft"
     description: str = "Update the content, hashtags, or platform of a PENDING draft before approval."
     args_schema: Type[BaseModel] = UpdateDraftInput
+    tags: list = ["database_write", "content_management"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -173,6 +175,7 @@ class ListDraftsTool(SwarmBaseTool):
     name: str = "list_drafts"
     description: str = "List content drafts with optional status and platform filters."
     args_schema: Type[BaseModel] = ListDraftsInput
+    tags: list = ["database_read", "content_management"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -193,7 +196,7 @@ class ListDraftsTool(SwarmBaseTool):
                 select(ContentDraft)
                 .where(ContentDraft.owner_id == self.user_id)
                 .order_by(ContentDraft.created_at.desc())
-                .limit(limit)
+                .limit(limit + 1)
             )
 
             if status:
@@ -214,7 +217,10 @@ class ListDraftsTool(SwarmBaseTool):
                 stmt = stmt.where(ContentDraft.platform == content_platform)
 
             result = await self.session.execute(stmt)
-            drafts = result.scalars().all()
+            drafts = list(result.scalars().all())
+            has_more = len(drafts) > limit
+            if has_more:
+                drafts = drafts[:limit]
 
             return self._build_success_response(
                 data={
@@ -230,7 +236,8 @@ class ListDraftsTool(SwarmBaseTool):
                         }
                         for d in drafts
                     ],
-                }
+                },
+                has_more=has_more,
             )
         except Exception as e:
             return self._build_error_response(f"Failed to list drafts: {e}")
@@ -244,6 +251,7 @@ class ApproveDraftTool(SwarmBaseTool):
     name: str = "approve_draft"
     description: str = "Approve a pending content draft for publishing."
     args_schema: Type[BaseModel] = ApproveDraftInput
+    tags: list = ["database_write", "content_management"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -297,6 +305,7 @@ class PublishDraftTool(SwarmBaseTool):
     name: str = "publish_draft"
     description: str = "Publish an approved content draft to its target platform. Currently supports LinkedIn."
     args_schema: Type[BaseModel] = PublishDraftInput
+    tags: list = ["database_write", "content_management", "external_api"]
     linkedin_client: Optional[LinkedinClient] = None
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
@@ -404,6 +413,7 @@ class ListSchedulesTool(SwarmBaseTool):
     name: str = "list_schedules"
     description: str = "List posting schedules with optional platform and active filters."
     args_schema: Type[BaseModel] = ListSchedulesInput
+    tags: list = ["database_read", "content_management"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 

@@ -3,8 +3,9 @@
 from typing import Optional, Type
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from swarm.database.models.lead import Lead, LeadSource, LeadStatus
 from swarm.tools.base import SwarmBaseTool
@@ -13,7 +14,7 @@ from swarm.tools.response import ToolResponse
 
 class CreateLeadInput(BaseModel):
     name: str = Field(description="Lead's full name.", min_length=1, max_length=255)
-    email: Optional[str] = Field(default=None, description="Lead's email address.", max_length=255)
+    email: Optional[EmailStr] = Field(default=None, description="Lead's email address.", max_length=255)
     company: Optional[str] = Field(default=None, description="Lead's company name.", max_length=255)
     source: LeadSource = Field(
         default=LeadSource.OTH, description="Lead source: linkedin, website, referral, event, other."
@@ -25,6 +26,7 @@ class CreateLeadTool(SwarmBaseTool):
     name: str = "create_lead"
     description: str = "Create a new CRM lead. Status is auto-assigned to 'new'."
     args_schema: Type[BaseModel] = CreateLeadInput
+    tags: list = ["database_write", "crm"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -66,6 +68,9 @@ class CreateLeadTool(SwarmBaseTool):
                     "source": lead.source.value,
                 }
             )
+        except IntegrityError as e:
+            await self.session.rollback()
+            return self._build_error_response(f"Constraint violation creating lead: {str(e.orig)}")
         except Exception as e:
             await self.session.rollback()
             return self._build_error_response(f"Failed to create lead: {str(e)}")
@@ -83,6 +88,7 @@ class UpdateLeadTool(SwarmBaseTool):
     name: str = "update_lead"
     description: str = "Update an existing CRM lead status and/or add notes."
     args_schema: Type[BaseModel] = UpdateLeadInput
+    tags: list = ["database_write", "crm"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -121,6 +127,9 @@ class UpdateLeadTool(SwarmBaseTool):
                     "company": lead.company,
                 }
             )
+        except IntegrityError as e:
+            await self.session.rollback()
+            return self._build_error_response(f"Constraint violation updating lead: {str(e.orig)}")
         except Exception as e:
             await self.session.rollback()
             return self._build_error_response(f"Failed to update lead: {str(e)}")
@@ -135,6 +144,7 @@ class QualifyLeadTool(SwarmBaseTool):
     name: str = "qualify_lead"
     description: str = "Qualify a lead by setting status to 'qualified' and adding qualification notes."
     args_schema: Type[BaseModel] = QualifyLeadInput
+    tags: list = ["database_write", "crm"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -167,6 +177,9 @@ class QualifyLeadTool(SwarmBaseTool):
                     "qualification_notes": notes,
                 }
             )
+        except IntegrityError as e:
+            await self.session.rollback()
+            return self._build_error_response(f"Constraint violation qualifying lead: {str(e.orig)}")
         except Exception as e:
             await self.session.rollback()
             return self._build_error_response(f"Failed to qualify lead: {str(e)}")
