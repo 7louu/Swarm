@@ -58,20 +58,4 @@ export function AdminPageShell({
   );
 }
 
-interface AdminPlaceholderProps {
-  title: string;
-  description: string;
-}
 
-/**
- * Lightweight empty-state card used by stub pages awaiting implementation
- * in later Phase F tickets. Keeps nav working and communicates intent.
- */
-export function AdminPlaceholder({ title, description }: AdminPlaceholderProps) {
-  return (
-    <div className="rounded-lg border border-border/60 bg-card p-8 text-center">
-      <p className="font-heading text-base font-medium">{title}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-    </div>
-  );
-}
