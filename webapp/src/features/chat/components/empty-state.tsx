@@ -115,7 +115,6 @@ function getSuggestions(useCase: PrimaryUseCase | null): readonly Suggestion[] {
 }
 
 const AGENT_ORDER: AgentName[] = [
-  "router",
   "tech_support",
   "sales",
   "project_manager",

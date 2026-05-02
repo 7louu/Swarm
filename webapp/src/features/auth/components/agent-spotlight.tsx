@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 // Deterministic order — predictable rotation, easy to reason about in tests
 // and screenshots. Same order used in the chat empty state.
 const ROTATION: AgentName[] = [
-  "router",
   "tech_support",
   "sales",
   "project_manager",
@@ -19,12 +18,10 @@ const ROTATION: AgentName[] = [
 const ROTATION_INTERVAL_MS = 4000;
 
 const VALUE_PROPS: Record<AgentName, string> = {
-  router: "Sends each message to the right specialist, instantly.",
   tech_support: "Walks you through fixes step by step, no jargon.",
   sales: "Qualifies leads and drafts follow-ups while you focus.",
   project_manager: "Tracks status, surfaces risk, plans the next sprint.",
   marketing: "Turns ideas into campaigns and crisp on-brand copy.",
-  unknown: "",
 };
 
 const FACTS: readonly string[] = [

@@ -11,6 +11,7 @@ import type {
   ChatMessageResponse,
   ChatSession,
   ChatSessionListResponse,
+  TrailEntry,
 } from "@/types";
 import { ApiResponseError, apiUrl } from "@/lib/api";
 import { chatApi } from "./api";
@@ -30,12 +31,8 @@ export const chatKeys = {
 export type ChatStreamPhase =
   | { status: "idle" }
   | { status: "sending" }
-  | { status: "routing" }
-  | {
-      status: "thinking";
-      agent: AgentName | null;
-      classification?: string;
-    }
+  | { status: "thinking" }
+  | { status: "agent_active"; agent: AgentName | null }
   | { status: "done" }
   | { status: "error"; code: string; message: string };
 
@@ -139,10 +136,10 @@ export function useSendMessageMutation() {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
 
-      let finalAgent = "router";
+      let finalAgent = "";
       let finalContent = "";
-      let finalClassification = "";
       let finalDisabledAgent: string | null = null;
+      let finalTrail: TrailEntry[] = [];
       let transferOccurred = false;
       let lastTimestamp: string | null = null;
 
@@ -178,27 +175,56 @@ export function useSendMessageMutation() {
             case "ack": {
               qc.setQueryData<ChatStreamPhase>(
                 chatKeys.streamPhase(sessionId),
-                { status: "routing" }
+                { status: "thinking" }
               );
               break;
             }
-            case "router": {
-              const target = (data.target_agent as AgentName | null) ?? null;
-              finalClassification = (data.classification as string) ?? "";
+            case "supervisor_decision": {
+              // Accumulate trail entry. Do not surface supervisor terminology
+              // in any UI string (UX 3C).
+              finalTrail = [
+                ...finalTrail,
+                {
+                  hop: (data.hop as number) ?? finalTrail.length + 1,
+                  from: (data.from_agent as AgentName | null) ?? null,
+                  to: (data.to_agent as AgentName | "FINISH") ?? "FINISH",
+                  reason: (data.reason as string) ?? "",
+                  ts: new Date().toISOString(),
+                },
+              ];
+              break;
+            }
+            case "agent_started": {
+              const agent = (data.agent as AgentName | null) ?? null;
               qc.setQueryData<ChatStreamPhase>(
                 chatKeys.streamPhase(sessionId),
-                {
-                  status: "thinking",
-                  agent: target,
-                  classification: finalClassification,
-                }
+                { status: "agent_active", agent }
               );
               break;
             }
             case "agent_message": {
-              finalAgent = (data.agent_name as string) ?? finalAgent;
+              // Per-hop intermediate messages: ignored for transcript rendering.
+              // The canonical assistant bubble is committed on `final`. We only
+              // retain the latest agent name for streaming-phase attribution.
+              const agent = (data.agent as AgentName | null) ?? null;
+              if (agent) {
+                qc.setQueryData<ChatStreamPhase>(
+                  chatKeys.streamPhase(sessionId),
+                  { status: "agent_active", agent }
+                );
+              }
+              break;
+            }
+            case "final": {
+              finalAgent = (data.agent as string) ?? finalAgent;
               finalContent = (data.content as string) ?? "";
-              finalDisabledAgent = (data.disabled_agent as string | null) ?? null;
+              finalDisabledAgent =
+                (data.disabled_agent as string | null) ?? null;
+              const trailFromEvent = data.trail as TrailEntry[] | undefined;
+              if (Array.isArray(trailFromEvent)) {
+                finalTrail = trailFromEvent;
+              }
+              transferOccurred = finalTrail.length > 1;
               lastTimestamp = new Date().toISOString();
               qc.setQueryData<ChatHistoryResponse>(
                 chatKeys.history(sessionId),
@@ -213,23 +239,19 @@ export function useSendMessageMutation() {
                       timestamp: lastTimestamp,
                       agent_name: finalAgent,
                       disabled_agent: finalDisabledAgent,
+                      // Stash trail on the history message via _trail private
+                      // field so toViewMessage can pick it up. History reload
+                      // (server fetch) will not have it (PR-A scope).
+                      _trail: finalTrail,
+                    } as ChatHistoryResponse["messages"][number] & {
+                      _trail?: TrailEntry[];
                     },
                   ],
                 })
               );
-              qc.setQueryData<ChatStreamPhase>(
-                chatKeys.streamPhase(sessionId),
-                {
-                  status: "thinking",
-                  agent: finalAgent as AgentName,
-                  classification: finalClassification,
-                }
-              );
               break;
             }
             case "done": {
-              transferOccurred = Boolean(data.transfer_occurred);
-              finalAgent = (data.final_agent as string) ?? finalAgent;
               qc.setQueryData<ChatStreamPhase>(
                 chatKeys.streamPhase(sessionId),
                 { status: "done" }
@@ -255,7 +277,6 @@ export function useSendMessageMutation() {
       return {
         agent_name: finalAgent,
         content: finalContent,
-        classification: finalClassification,
         session_id: sessionId,
         timestamp: lastTimestamp ?? new Date().toISOString(),
         transfer_occurred: transferOccurred,

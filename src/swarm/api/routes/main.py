@@ -58,6 +58,7 @@ from swarm.prompts.context_builder import ContextBuilder
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _package_root = Path(__file__).resolve().parent.parent.parent
+    logging.info("Logging the package root path %s", _package_root)
     db_engine = engine
     config = get_config()
     app.state.redis_pool = await create_pool(

@@ -23,28 +23,25 @@ export function UserMessage({ message, onRetry }: UserMessageProps) {
         >
           <p className="whitespace-pre-wrap break-words">{message.content}</p>
         </div>
-        {isFailed && message.errorMessage ? (
-          <p className="px-1 text-xs text-destructive">
-            {message.errorMessage}
-          </p>
-        ) : null}
         <div className="flex items-center gap-2 px-1">
           {isSending && (
             <span className="text-xs text-muted-foreground">Sending...</span>
           )}
           {isFailed && (
-            <>
-              <span className="text-xs text-destructive">Failed to send</span>
+            <span className="text-xs text-destructive">
+              Failed to send request.{" "}
               {onRetry ? (
                 <button
                   type="button"
                   onClick={onRetry}
-                  className="text-xs font-medium text-primary underline-offset-2 hover:underline"
+                  className="font-medium underline-offset-2 hover:underline"
                 >
-                  Retry
+                  Try again.
                 </button>
-              ) : null}
-            </>
+              ) : (
+                "Try again."
+              )}
+            </span>
           )}
           <MessageTimestamp timestamp={message.timestamp} showOnHover />
         </div>

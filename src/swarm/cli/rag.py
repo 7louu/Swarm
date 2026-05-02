@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 from typing import Optional
 
 import typer
@@ -18,9 +19,10 @@ def ingest(
     """Ingest knowledge documents into Qdrant vector store."""
     logging.basicConfig(level=logging.INFO)
 
+    _package_root = Path(__file__).resolve().parent.parent
     config = get_qdrant_config()
     qdrant_service = QdrantService(config)
-    knowledge_loader = KnowledgeLoader()
+    knowledge_loader = KnowledgeLoader(knowledge_dir=str(_package_root / "knowledge"))
     ingester = DocumentIngester(qdrant_service, knowledge_loader)
 
     try:

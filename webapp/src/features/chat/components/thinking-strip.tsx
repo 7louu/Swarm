@@ -13,15 +13,15 @@ interface ThinkingStripProps {
 /**
  * Live status pill shown above the composer while a chat turn is in flight.
  *
- * Renders nothing for `idle` / `done` phases. For `routing` and `thinking`
- * states it shows an agent-tinted dot, a human label, and a soft pulse — so
- * the user sees that the system is alive instead of staring at a frozen UI.
+ * Renders nothing for `idle` / `done` phases. Shows neutral "Thinking..."
+ * while the supervisor decides (UX 3C: never expose routing/supervisor).
+ * Switches to an agent-tinted dot once a specialist takes over.
  */
 export function ThinkingStrip({ phase, className }: ThinkingStripProps) {
   const visible =
     phase.status === "sending" ||
-    phase.status === "routing" ||
-    phase.status === "thinking";
+    phase.status === "thinking" ||
+    phase.status === "agent_active";
 
   return (
     <AnimatePresence initial={false}>
@@ -48,7 +48,7 @@ export function ThinkingStrip({ phase, className }: ThinkingStripProps) {
 }
 
 function PhaseDot({ phase }: { phase: ChatStreamPhase }) {
-  if (phase.status === "thinking") {
+  if (phase.status === "agent_active") {
     const meta = getAgentMeta(phase.agent);
     return (
       <span
@@ -64,8 +64,8 @@ function PhaseDot({ phase }: { phase: ChatStreamPhase }) {
 
 function phaseLabel(phase: ChatStreamPhase): string {
   if (phase.status === "sending") return "Sending...";
-  if (phase.status === "routing") return "Routing your request...";
-  if (phase.status === "thinking") {
+  if (phase.status === "thinking") return "Thinking...";
+  if (phase.status === "agent_active") {
     const meta = getAgentMeta(phase.agent);
     return `${meta.firstName} is drafting a reply...`;
   }

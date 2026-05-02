@@ -70,6 +70,19 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
     setSessionExpired(false);
   }, []);
 
+  // If SSR failed to resolve the user (e.g. network error, cookie
+  // not forwarded to the internal URL), attempt a single client-side recovery
+  // on mount. On 401 we leave user null (genuinely not authenticated). Any
+  // other error is silently ignored — the auth:expired flow handles session
+  // loss that occurs mid-session.
+  useEffect(() => {
+    if (initialUser !== null) return;
+    api.get<User>("/api/auth/me")
+      .then(setUser)
+      .catch(() => { /* 401 or network error — stay as null */ });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // run once on mount only
+
   // Listen for the global `auth:expired` event dispatched from the API client
   // when the silent refresh flow ultimately fails. We do NOT navigate away —
   // the page (and any composer draft) stays put while the user is prompted to

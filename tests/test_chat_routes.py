@@ -290,7 +290,7 @@ class TestGetHistory:
         assert data["session_id"] == "web:abc123"
         assert data["current_agent"] == "tech_support"
         assert len(data["messages"]) == 2
-        assert data["messages"][0]["type"] == "human"
+        assert data["messages"][0]["type"] == "user"
         assert data["messages"][1]["agent_name"] == "tech_support"
 
     @pytest.mark.asyncio

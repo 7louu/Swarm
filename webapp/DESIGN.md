@@ -62,7 +62,7 @@ Depth is achieved through tonal stacking, never through solid section-divider li
 
 ### Agent identity colors
 
-Each agent has a distinct accent used for avatars, transfer indicators, tool-call card left-edge strips, and chat context badges. All are soft pastels — they must harmonize, not compete.
+Each agent has a distinct accent used for avatars, agent trail chips, tool-call card left-edge strips, and chat context badges. All are soft pastels — they must harmonize, not compete.
 
 | Agent | CSS Variable | Light Mode | Dark Mode |
 | :--- | :--- | :--- | :--- |
@@ -197,19 +197,28 @@ No gradient fills on buttons. Solid color only. Primary hover: `#5254CC` light /
 - Glyph: a simple geometric shape or initial letter in the agent's accent color at full opacity
 - Never use photos or emoji
 
-### Agent Transfer Indicator
+### Agent Trail Chip + Collapsible
 
-An inline pill centered horizontally in the message flow when an agent handoff occurs:
+When more than one specialist contributes to a single turn, the canonical
+assistant bubble (the speaker the user actually hears from) is followed by a
+small "with X" chip that expands to reveal the full collaboration trail.
 
 ```
-[ @router → @tech_support ]
+[ with Project Manager, Sales  v ]
 ```
 
-- Background: `--muted` (barely tinted)
+- Background: `--muted/50` (barely tinted)
 - Border: 1px `--border`
-- Text: Geist Mono, caption size, `--muted-foreground`
-- Both agent avatars shown at 20px on either side of the arrow
-- Padding: 6px 12px, rounded-full
+- Text: Geist Mono, 11px caption, `--muted-foreground`
+- Padding: 2px 10px, rounded-full
+- Chevron rotates 180deg on expand
+
+When expanded, a panel below the chip lists the trail entries one per line,
+each showing the agent labels separated by a `→` arrow plus the supervisor's
+short reason in italics. The supervisor itself is never named — entries with
+no `from` agent render as "Started with X", and `to: "FINISH"` renders as
+"Wrapped up". The chip is suppressed entirely for trivial single-agent turns
+(`trail.length < 2`) and for system-style apology bubbles.
 
 ### Tool-Call Card
 
@@ -340,8 +349,8 @@ Buttons: solid flat fill, no gradients. 8px radius.
 Fonts: Geist Sans for all UI. Geist Mono ONLY for @handles, tool names, code, shortcuts.
 Shadows: 0px 4px 12px rgba(26,26,30,0.04) light / rgba(0,0,0,0.4) dark. Soft, not dramatic.
 No glassmorphism. No backdrop-blur. No all-caps labels. No pure black/white surfaces.
-Agent colors (light/dark): Router #818CF8/#A5B4FC, Tech #0EA5E9/#7DD3FC, Sales #10B981/#6EE7B7, PM #F59E0B/#FCD34D, Marketing #F43F5E/#FDA4AF.
-Transfer indicator: inline centered pill "@router → @tech_support" in Geist Mono with both agent avatars.
+Agent colors (light/dark): Tech #0EA5E9/#7DD3FC, Sales #10B981/#6EE7B7, PM #F59E0B/#FCD34D, Marketing #F43F5E/#FDA4AF.
+Agent trail chip: small "with <agent>" pill in Geist Mono below an assistant bubble when 2+ specialists collaborated; clicking expands a panel listing the hop trail with arrows. Supervisor and router are never surfaced.
 Tool-call card: elevated card with 3px left-edge strip in calling agent's color.
 User messages: right-aligned soft indigo bubble. Agent messages: flat left-aligned text with avatar above.
 ```
