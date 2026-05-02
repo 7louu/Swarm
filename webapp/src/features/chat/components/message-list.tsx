@@ -15,6 +15,7 @@ interface MessageListProps {
   typingAgent: AgentName | null;
   className?: string;
   onRetryMessage?: (message: ChatViewMessage) => void;
+  onEditMessage?: (content: string) => void;
 }
 
 const messageVariants = {
@@ -30,6 +31,7 @@ export function MessageList({
   typingAgent,
   className,
   onRetryMessage,
+  onEditMessage,
 }: MessageListProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -47,6 +49,7 @@ export function MessageList({
                 <UserMessage
                   message={item}
                   onRetry={onRetryMessage ? () => onRetryMessage(item) : undefined}
+                  onEdit={onEditMessage}
                 />
               </motion.div>
             );

@@ -11,6 +11,7 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { UserSkill } from "@/features/studio/api";
 import { SlashSkillPicker } from "./slash-skill-picker";
@@ -95,6 +96,7 @@ export const MessageComposer = forwardRef<
   ref
 ) {
   const [value, setValue] = useState("");
+  const [cursorPos, setCursorPos] = useState(0);
   const [focused, setFocused] = useState(false);
   const [slashState, setSlashState] = useState<{
     query: string;
@@ -132,6 +134,7 @@ export const MessageComposer = forwardRef<
     const newValue = e.target.value;
     setValue(newValue);
     const cursor = e.target.selectionStart ?? newValue.length;
+    setCursorPos(cursor);
     const slash = getSlashQuery(newValue, cursor);
     setSlashState(slash);
     setPickerIndex(0);
@@ -280,6 +283,9 @@ export const MessageComposer = forwardRef<
             // Delay so onMouseDown on picker items fires first
             setTimeout(() => closePicker(), 150);
           }}
+          onSelect={(e) => {
+            setCursorPos((e.target as HTMLTextAreaElement).selectionStart ?? 0);
+          }}
           disabled={disabled}
           placeholder={placeholder}
           rows={1}
@@ -295,14 +301,16 @@ export const MessageComposer = forwardRef<
       <div className="relative flex items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-1">
           {/* Slash skills button */}
-          <button
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
             type="button"
             disabled={skills.length === 0}
             onClick={() => {
               if (skills.length === 0) return;
               const el = textareaRef.current;
               if (!el) return;
-              const pos = el.selectionStart ?? value.length;
+              const pos = cursorPos;
               const before = value.slice(0, pos);
               const after = value.slice(pos);
               const newVal =
@@ -323,11 +331,6 @@ export const MessageComposer = forwardRef<
                 ? "Skills (create skills in Studio to enable)"
                 : "Insert skill"
             }
-            title={
-              skills.length === 0
-                ? "Create skills in Studio to enable"
-                : "Insert skill"
-            }
             className={cn(
               "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground/60",
               "hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-40",
@@ -335,14 +338,19 @@ export const MessageComposer = forwardRef<
           >
             <Slash className="h-4 w-4" aria-hidden="true" />
           </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              {skills.length === 0 ? "Create skills in Studio to enable" : "Insert skill"}
+            </TooltipContent>
+          </Tooltip>
 
           {COMING_SOON_ACTIONS.map(({ icon: Icon, label }) => (
-            <button
-              key={label}
+            <Tooltip key={label}>
+              <TooltipTrigger asChild>
+                <button
               type="button"
               disabled
               aria-label={`${label} (coming soon)`}
-              title={`${label} - Coming soon`}
               className={cn(
                 "inline-flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-full text-muted-foreground/60",
                 "hover:bg-transparent disabled:opacity-60"
@@ -350,6 +358,9 @@ export const MessageComposer = forwardRef<
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
             </button>
+              </TooltipTrigger>
+              <TooltipContent side="top">{label} - Coming soon</TooltipContent>
+            </Tooltip>
           ))}
         </div>
         <div className="flex items-center gap-2">

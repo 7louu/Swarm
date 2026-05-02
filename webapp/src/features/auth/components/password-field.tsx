@@ -3,6 +3,7 @@
 import { Eye, EyeOff } from "lucide-react";
 import { forwardRef, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 type PasswordFieldProps = Omit<
@@ -14,9 +15,7 @@ type PasswordFieldProps = Omit<
  * Password input with a trailing show/hide toggle.
  *
  * The toggle is a real <button type="button"> with `aria-pressed` so screen
- * readers announce the current state, and a native `title` for sighted users
- * (we do not have a Tooltip primitive installed — same pattern as the chat
- * composer's coming-soon icon buttons).
+ * readers announce the current state.
  */
 export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
   function PasswordField({ className, disabled, ...props }, ref) {
@@ -32,11 +31,12 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
           className={cn("pr-10", className)}
           {...props}
         />
-        <button
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
           type="button"
           aria-pressed={revealed}
           aria-label={revealed ? "Hide password" : "Show password"}
-          title={revealed ? "Hide password" : "Show password"}
           onClick={() => setRevealed((v) => !v)}
           disabled={disabled}
           className={cn(
@@ -48,6 +48,9 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
         >
           <Icon className="h-4 w-4" aria-hidden="true" />
         </button>
+          </TooltipTrigger>
+          <TooltipContent>{revealed ? "Hide password" : "Show password"}</TooltipContent>
+        </Tooltip>
       </div>
     );
   },

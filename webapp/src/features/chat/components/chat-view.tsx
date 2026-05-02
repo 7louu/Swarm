@@ -98,6 +98,11 @@ export function ChatView({ sessionId }: ChatViewProps) {
     [qc, sendMessage, sessionId]
   );
 
+  const handleEditMessage = useCallback((content: string) => {
+    composerRef.current?.setValue(content);
+    composerRef.current?.focus();
+  }, []);
+
   const showEmpty = !sessionId || viewMessages.length === 0;
   const isSending = sendMessage.isPending || createSession.isPending;
 
@@ -115,6 +120,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
               isAgentTyping={isSending}
               typingAgent={currentAgent}
               onRetryMessage={handleRetryMessage}
+              onEditMessage={handleEditMessage}
             />
           </div>
         )}

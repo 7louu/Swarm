@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/hooks/use-auth";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { SessionExpiredModal } from "@/components/session-expired-modal";
 import { fetchCurrentUserServer } from "@/lib/api-server";
 import "./globals.css";
@@ -43,10 +44,12 @@ export default async function RootLayout({
           disableTransitionOnChange
         >
           <QueryProvider>
-            <AuthProvider initialUser={initialUser}>
-              {children}
-              <SessionExpiredModal />
-            </AuthProvider>
+            <TooltipProvider>
+              <AuthProvider initialUser={initialUser}>
+                {children}
+                <SessionExpiredModal />
+              </AuthProvider>
+            </TooltipProvider>
           </QueryProvider>
         </ThemeProvider>
       </body>

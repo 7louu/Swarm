@@ -1,3 +1,4 @@
+import { Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ChatViewMessage } from "../types";
 import { MessageTimestamp } from "./message-timestamp";
@@ -5,9 +6,10 @@ import { MessageTimestamp } from "./message-timestamp";
 interface UserMessageProps {
   message: ChatViewMessage;
   onRetry?: () => void;
+  onEdit?: (content: string) => void;
 }
 
-export function UserMessage({ message, onRetry }: UserMessageProps) {
+export function UserMessage({ message, onRetry, onEdit }: UserMessageProps) {
   const isFailed = message.status === "failed";
   const isSending = message.status === "sending";
 
@@ -43,6 +45,20 @@ export function UserMessage({ message, onRetry }: UserMessageProps) {
               )}
             </span>
           )}
+          {onEdit && !isFailed && !isSending ? (
+            <button
+              type="button"
+              aria-label="Edit message"
+              onClick={() => onEdit(message.content)}
+              className={cn(
+                "inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground/60",
+                "opacity-0 transition-opacity group-hover:opacity-100",
+                "hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              )}
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
           <MessageTimestamp timestamp={message.timestamp} showOnHover />
         </div>
       </div>

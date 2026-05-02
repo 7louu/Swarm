@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Dialog,
   DialogContent,
@@ -81,16 +82,25 @@ export function SkillsPanel() {
         <p className="text-sm text-muted-foreground">
           {total} / {MAX_SKILLS} skills
         </p>
-        <Button
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="inline-flex">
+              <Button
           size="sm"
           onClick={openCreate}
           disabled={atLimit}
-          title={atLimit ? `Maximum of ${MAX_SKILLS} skills reached` : undefined}
           className="gap-1.5"
+          style={atLimit ? { pointerEvents: "none" } : undefined}
         >
           <Plus className="h-3.5 w-3.5" aria-hidden />
           New skill
         </Button>
+            </span>
+          </TooltipTrigger>
+          {atLimit ? (
+            <TooltipContent>Maximum of {MAX_SKILLS} skills reached</TooltipContent>
+          ) : null}
+        </Tooltip>
       </div>
 
       {skills.length === 0 ? (

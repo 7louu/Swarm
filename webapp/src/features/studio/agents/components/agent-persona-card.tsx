@@ -6,6 +6,7 @@ import { Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 import type { AgentProfile } from "../api";
@@ -139,14 +140,17 @@ export function AgentPersonaCard({ profile }: AgentPersonaCardProps) {
           </h3>
           <div className="flex flex-wrap gap-1.5">
             {profile.tools.map((tool) => (
-              <Badge
-                key={tool.name}
+              <Tooltip key={tool.name}>
+                <TooltipTrigger asChild>
+                  <Badge
                 variant="outline"
-                title={tool.description}
-                className="font-mono text-[10px]"
+                className="cursor-default font-mono text-[10px]"
               >
                 {tool.name}
               </Badge>
+                </TooltipTrigger>
+                <TooltipContent>{tool.description}</TooltipContent>
+              </Tooltip>
             ))}
           </div>
         </div>

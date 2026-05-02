@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 const subscribe = () => () => {};
 const getSnapshot = () => true;
@@ -22,11 +23,12 @@ export function ThemeToggle() {
   const nextLabel = isDark ? "Switch to light mode" : "Switch to dark mode";
 
   return (
-    <Button
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
       variant="ghost"
       size="icon-sm"
       aria-label={nextLabel}
-      title={nextLabel}
       onClick={() => setTheme(isDark ? "light" : "dark")}
       className="relative overflow-hidden"
     >
@@ -51,5 +53,8 @@ export function ThemeToggle() {
         </motion.span>
       </AnimatePresence>
     </Button>
+      </TooltipTrigger>
+      <TooltipContent>{nextLabel}</TooltipContent>
+    </Tooltip>
   );
 }

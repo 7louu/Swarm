@@ -4,6 +4,7 @@ import { useState } from "react";
 import { MessageSquare, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatSessionDate } from "../lib/message-utils";
 
 interface SessionListItemProps {
@@ -47,10 +48,11 @@ export function SessionListItem({
 
   if (isCollapsed) {
     return (
-      <button
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
         type="button"
         onClick={onSelect}
-        title={label}
         aria-label={label}
         className={cn(
           "flex h-9 w-9 items-center justify-center rounded-md transition-colors",
@@ -62,6 +64,9 @@ export function SessionListItem({
       >
         <MessageSquare className="h-4 w-4" aria-hidden="true" />
       </button>
+        </TooltipTrigger>
+        <TooltipContent side="right">{label}</TooltipContent>
+      </Tooltip>
     );
   }
 

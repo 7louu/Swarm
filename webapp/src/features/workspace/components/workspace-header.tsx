@@ -6,6 +6,7 @@ import { Rows3, Rows4 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useDensity } from "@/features/workspace/hooks/use-density";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface WorkspaceHeaderProps {
   title: string;
@@ -47,18 +48,22 @@ export function WorkspaceHeader({
         <div className="flex shrink-0 items-center gap-2">
           {actions}
           {hideDensityToggle ? null : (
-            <Button
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={toggle}
               aria-label={`Switch to ${nextLabel} density`}
-              title={`Switch to ${nextLabel} density`}
               className="gap-1.5"
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline capitalize">{density}</span>
             </Button>
+              </TooltipTrigger>
+              <TooltipContent>Switch to {nextLabel} density</TooltipContent>
+            </Tooltip>
           )}
         </div>
       </div>
