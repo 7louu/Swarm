@@ -30,7 +30,7 @@ class ContentDraft(SQLModel, table=True):
     __tablename__ = "content_draft"
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     owner_id: uuid.UUID = Field(foreign_key="user_account.id", index=True)
-    event_id: uuid.UUID = Field(foreign_key="company_event.id", index=True)
+    event_id: Optional[uuid.UUID] = Field(default=None, foreign_key="company_event.id", index=True, nullable=True)
     platform: ContentPlatform = Field(index=True)
     content: str
     hashtags: list[str] = Field(sa_column=Column(JSONB, default=list))

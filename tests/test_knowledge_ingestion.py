@@ -248,3 +248,20 @@ class TestRetrieveKnowledge:
             session_id="s1",
         )
         assert result == "full text"
+
+
+class TestMarketingKnowledgePath:
+    """Verify that the marketing knowledge domain resolves to real files on disk."""
+
+    def test_marketing_domain_loads(self):
+        knowledge_dir = Path(__file__).parents[1] / "src" / "swarm" / "knowledge"
+        loader = KnowledgeLoader(str(knowledge_dir))
+        content = loader.load_domain("marketing")
+        assert content, "marketing domain returned empty content"
+
+    def test_marketing_domain_lists_documents(self):
+        knowledge_dir = Path(__file__).parents[1] / "src" / "swarm" / "knowledge"
+        loader = KnowledgeLoader(str(knowledge_dir))
+        docs = loader.list_documents("marketing")
+        assert len(docs) >= 1, "expected at least one .md file in knowledge/marketing/"
+        assert all(d.endswith(".md") for d in docs)

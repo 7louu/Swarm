@@ -65,7 +65,7 @@ class CreateDraftTool(SwarmBaseTool):
                 content=content,
                 hashtags=hashtags or [],
                 status=ContentStatus.PENDING,
-                event_id=uuid.UUID(event_id) if event_id else uuid.uuid4(),
+                event_id=uuid.UUID(event_id) if event_id else None,
             )
             self.session.add(draft)
             await self.session.commit()
@@ -83,6 +83,81 @@ class CreateDraftTool(SwarmBaseTool):
         except Exception as e:
             await self.session.rollback()
             return self._build_error_response(f"Failed to create draft: {e}")
+
+
+class UpdateDraftInput(BaseModel):
+    draft_id: str = Field(description="The UUID of the draft to update.")
+    content: Optional[str] = Field(default=None, description="New text content for the draft.", min_length=1)
+    hashtags: Optional[list[str]] = Field(default=None, description="Replacement list of hashtags.")
+    platform: Optional[str] = Field(default=None, description="New target platform (e.g. linkedin).")
+
+
+class UpdateDraftTool(SwarmBaseTool):
+    name: str = "update_draft"
+    description: str = "Update the content, hashtags, or platform of a PENDING draft before approval."
+    args_schema: Type[BaseModel] = UpdateDraftInput
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    async def _arun(
+        self,
+        draft_id: str,
+        content: Optional[str] = None,
+        hashtags: Optional[list[str]] = None,
+        platform: Optional[str] = None,
+    ) -> ToolResponse:
+        if self.session is None:
+            return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
+
+        if content is None and hashtags is None and platform is None:
+            return self._build_error_response("At least one field (content, hashtags, platform) must be provided.")
+
+        try:
+            stmt = select(ContentDraft).where(
+                ContentDraft.id == uuid.UUID(draft_id),
+                ContentDraft.owner_id == self.user_id,
+            )
+            result = await self.session.execute(stmt)
+            draft = result.scalars().first()
+
+            if draft is None:
+                return self._build_error_response(f"Draft not found: {draft_id}")
+
+            if draft.status != ContentStatus.PENDING:
+                return self._build_error_response(
+                    f"Draft cannot be edited: current status is '{draft.status.value}', expected 'pending_approval'."
+                )
+
+            if content is not None:
+                draft.content = content
+            if hashtags is not None:
+                draft.hashtags = hashtags
+            if platform is not None:
+                content_platform = PLATFORM_MAP.get(platform.lower())
+                if content_platform is None:
+                    return self._build_error_response(
+                        f"Unknown platform: {platform}. Valid: {', '.join(PLATFORM_MAP.keys())}"
+                    )
+                draft.platform = content_platform
+
+            await self.session.commit()
+            await self.session.refresh(draft)
+
+            return self._build_success_response(
+                data={
+                    "draft_id": str(draft.id),
+                    "platform": draft.platform.value,
+                    "status": draft.status.value,
+                    "content_preview": draft.content[:100],
+                    "hashtags": draft.hashtags,
+                }
+            )
+        except Exception as e:
+            await self.session.rollback()
+            return self._build_error_response(f"Failed to update draft: {e}")
 
 
 class ListDraftsInput(BaseModel):

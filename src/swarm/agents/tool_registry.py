@@ -14,6 +14,7 @@ from swarm.tools.marketing_tools import (
     ListDraftsTool,
     ListSchedulesTool,
     PublishDraftTool,
+    UpdateDraftTool,
 )
 from swarm.tools.project_tools import CreateProjectTool, CreateTaskTool, ListTasksTool, UpdateTaskTool
 from swarm.tools.ticket_tools import CreateTicketTool, EscalateTicketTool, ListTicketsTool, UpdateTicketTool
@@ -59,6 +60,7 @@ class ToolRegistry:
     def get_marketing_tools(self, session, user_id: Optional[UUID] = None) -> list:
         return [
             CreateDraftTool(session=session, user_id=user_id),
+            UpdateDraftTool(session=session, user_id=user_id),
             ListDraftsTool(session=session, user_id=user_id),
             ApproveDraftTool(session=session, user_id=user_id),
             PublishDraftTool(session=session, user_id=user_id, linkedin_client=self.linkedin_client),

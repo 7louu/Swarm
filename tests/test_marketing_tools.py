@@ -21,6 +21,7 @@ from swarm.tools.marketing_tools import (
     ListDraftsTool,
     ListSchedulesTool,
     PublishDraftTool,
+    UpdateDraftTool,
 )
 
 TEST_USER_ID = uuid.uuid4()
@@ -135,6 +136,157 @@ class TestCreateDraftTool:
 
         assert response.success is False
         assert "Failed to create draft" in response.error
+
+    async def test_create_draft_no_event_id_stores_none(self, mock_session):
+        """When no event_id is provided, the draft is created with event_id=None (no fake UUID)."""
+        tool = CreateDraftTool(session=mock_session, user_id=TEST_USER_ID)
+
+        mock_session.commit = AsyncMock()
+        mock_session.refresh = AsyncMock()
+
+        captured = {}
+
+        def capture_add(obj):
+            captured["draft"] = obj
+
+        mock_session.add = MagicMock(side_effect=capture_add)
+
+        await tool._arun(content="Post without event")
+
+        assert "draft" in captured
+        assert captured["draft"].event_id is None
+
+
+# ============================================================================
+# UpdateDraftTool
+# ============================================================================
+
+
+class TestUpdateDraftTool:
+    async def test_update_content_success(self, mock_session, draft_id):
+        tool = UpdateDraftTool(session=mock_session, user_id=TEST_USER_ID)
+
+        existing = ContentDraft(
+            id=draft_id,
+            owner_id=TEST_USER_ID,
+            platform=ContentPlatform.LNKD,
+            content="Old content",
+            status=ContentStatus.PENDING,
+            hashtags=[],
+        )
+        mock_session.execute = AsyncMock(return_value=_mock_result(first_result=existing))
+        mock_session.commit = AsyncMock()
+        mock_session.refresh = AsyncMock()
+
+        response = await tool._arun(draft_id=str(draft_id), content="Updated content here")
+
+        assert response.success is True
+        assert existing.content == "Updated content here"
+        mock_session.commit.assert_awaited_once()
+
+    async def test_update_hashtags_success(self, mock_session, draft_id):
+        tool = UpdateDraftTool(session=mock_session, user_id=TEST_USER_ID)
+
+        existing = ContentDraft(
+            id=draft_id,
+            owner_id=TEST_USER_ID,
+            platform=ContentPlatform.LNKD,
+            content="Content",
+            status=ContentStatus.PENDING,
+            hashtags=["#old"],
+        )
+        mock_session.execute = AsyncMock(return_value=_mock_result(first_result=existing))
+        mock_session.commit = AsyncMock()
+        mock_session.refresh = AsyncMock()
+
+        response = await tool._arun(draft_id=str(draft_id), hashtags=["#new", "#updated"])
+
+        assert response.success is True
+        assert existing.hashtags == ["#new", "#updated"]
+
+    async def test_update_platform_success(self, mock_session, draft_id):
+        tool = UpdateDraftTool(session=mock_session, user_id=TEST_USER_ID)
+
+        existing = ContentDraft(
+            id=draft_id,
+            owner_id=TEST_USER_ID,
+            platform=ContentPlatform.LNKD,
+            content="Content",
+            status=ContentStatus.PENDING,
+            hashtags=[],
+        )
+        mock_session.execute = AsyncMock(return_value=_mock_result(first_result=existing))
+        mock_session.commit = AsyncMock()
+        mock_session.refresh = AsyncMock()
+
+        response = await tool._arun(draft_id=str(draft_id), platform="twitter")
+
+        assert response.success is True
+        assert existing.platform == ContentPlatform.TWTR
+
+    async def test_update_no_fields_returns_error(self, mock_session, draft_id):
+        tool = UpdateDraftTool(session=mock_session, user_id=TEST_USER_ID)
+
+        response = await tool._arun(draft_id=str(draft_id))
+
+        assert response.success is False
+        assert "At least one field" in response.error
+
+    async def test_update_draft_not_found(self, mock_session, draft_id):
+        tool = UpdateDraftTool(session=mock_session, user_id=TEST_USER_ID)
+        mock_session.execute = AsyncMock(return_value=_mock_result(first_result=None))
+        mock_session.rollback = AsyncMock()
+
+        response = await tool._arun(draft_id=str(draft_id), content="New content")
+
+        assert response.success is False
+        assert "Draft not found" in response.error
+
+    async def test_update_wrong_status_returns_error(self, mock_session, draft_id):
+        tool = UpdateDraftTool(session=mock_session, user_id=TEST_USER_ID)
+
+        existing = ContentDraft(
+            id=draft_id,
+            owner_id=TEST_USER_ID,
+            platform=ContentPlatform.LNKD,
+            content="Content",
+            status=ContentStatus.APPROVED,
+            hashtags=[],
+        )
+        mock_session.execute = AsyncMock(return_value=_mock_result(first_result=existing))
+        mock_session.rollback = AsyncMock()
+
+        response = await tool._arun(draft_id=str(draft_id), content="New content")
+
+        assert response.success is False
+        assert "pending_approval" in response.error
+
+    async def test_update_invalid_platform_returns_error(self, mock_session, draft_id):
+        tool = UpdateDraftTool(session=mock_session, user_id=TEST_USER_ID)
+
+        existing = ContentDraft(
+            id=draft_id,
+            owner_id=TEST_USER_ID,
+            platform=ContentPlatform.LNKD,
+            content="Content",
+            status=ContentStatus.PENDING,
+            hashtags=[],
+        )
+        mock_session.execute = AsyncMock(return_value=_mock_result(first_result=existing))
+        mock_session.rollback = AsyncMock()
+
+        response = await tool._arun(draft_id=str(draft_id), platform="tiktok")
+
+        assert response.success is False
+        assert "Unknown platform" in response.error
+
+    async def test_update_no_session(self, draft_id):
+        tool = UpdateDraftTool(session=None)
+
+        response = await tool._arun(draft_id=str(draft_id), content="New content")
+
+        assert response.success is False
+        assert "Database session not initialized" in response.error
 
 
 # ============================================================================
