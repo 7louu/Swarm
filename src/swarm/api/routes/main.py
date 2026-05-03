@@ -34,6 +34,7 @@ from swarm.api.routes import (
 )
 from swarm.api.services.conversation import ConversationService
 from swarm.api.services.feature_flags import FeatureFlagService
+from swarm.api.services.turn_registry import TurnRegistry
 from swarm.database.config import get_config
 from swarm.database.session import engine, session_factory
 from swarm.integrations.chatwoot.client import ChatwootClient
@@ -133,6 +134,7 @@ async def lifespan(app: FastAPI):
     app.state.agent_graph = agent_graph
     feature_flag_service = FeatureFlagService(session_factory=session_factory)
     app.state.feature_flag_service = feature_flag_service
+    app.state.turn_registry = TurnRegistry()
     app.state.conversation_service = ConversationService(
         redis_store=redis_store,
         agent_graph=agent_graph,
@@ -146,6 +148,7 @@ async def lifespan(app: FastAPI):
         feature_flag_service=feature_flag_service,
     )
     yield
+    app.state.turn_registry.clear()
     await app.state.chatwoot_client.close()
     await app.state.linkedin_client.close()
     await app.state.telegram_client.close()

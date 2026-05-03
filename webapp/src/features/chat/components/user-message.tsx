@@ -11,7 +11,9 @@ interface UserMessageProps {
 
 export function UserMessage({ message, onRetry, onEdit }: UserMessageProps) {
   const isFailed = message.status === "failed";
+  const isCancelled = message.status === "cancelled";
   const isSending = message.status === "sending";
+  const showRetry = isFailed || isCancelled;
 
   return (
     <div className="group flex justify-end">
@@ -20,7 +22,8 @@ export function UserMessage({ message, onRetry, onEdit }: UserMessageProps) {
           className={cn(
             "rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-foreground shadow-sm",
             isSending && "opacity-70",
-            isFailed && "border border-destructive bg-destructive/10 text-foreground"
+            isFailed && "border border-destructive bg-destructive/10 text-foreground",
+            isCancelled && "border border-border bg-muted text-foreground"
           )}
         >
           <p className="whitespace-pre-wrap break-words">{message.content}</p>
@@ -45,7 +48,21 @@ export function UserMessage({ message, onRetry, onEdit }: UserMessageProps) {
               )}
             </span>
           )}
-          {onEdit && !isFailed && !isSending ? (
+          {isCancelled && (
+            <span className="text-xs text-muted-foreground">
+              Stopped.{" "}
+              {onRetry ? (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="font-medium text-foreground underline-offset-2 hover:underline"
+                >
+                  Resume.
+                </button>
+              ) : null}
+            </span>
+          )}
+          {onEdit && !showRetry && !isSending ? (
             <button
               type="button"
               aria-label="Edit message"

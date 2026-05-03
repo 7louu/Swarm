@@ -114,6 +114,38 @@ interface SendMessageContext {
 // indefinite "sending" spinners when something upstream is wedged.
 const SEND_TIMEOUT_MS = 90_000;
 
+// Per-session AbortController registry. Allows external cancel ("Stop"
+// button) to abort the in-flight SSE stream for a given conversation. A
+// session can only have one active turn at a time; registering a new
+// controller while one is active aborts the previous stream.
+const activeSseControllers = new Map<string, AbortController>();
+
+// Tracks sessions whose in-flight stream was aborted by the user (vs by the
+// 90s safety timeout). The mutation's `onError` consumer reads this once and
+// removes the entry.
+const userCancelledSessions = new Set<string>();
+
+/**
+ * Abort the in-flight SSE stream for a session, if any.
+ * Triggered by the "Stop" button. The mutation's onError handler then flips
+ * the optimistic user bubble to status "cancelled".
+ */
+export function cancelSseStream(sessionId: string | null | undefined): boolean {
+  if (!sessionId) return false;
+  const controller = activeSseControllers.get(sessionId);
+  if (!controller) return false;
+  userCancelledSessions.add(sessionId);
+  controller.abort();
+  return true;
+}
+
+/** True if a turn is currently being streamed for this session. */
+export function isSseActive(sessionId: string | null | undefined): boolean {
+  if (!sessionId) return false;
+  const controller = activeSseControllers.get(sessionId);
+  return Boolean(controller && !controller.signal.aborted);
+}
+
 interface SseStreamError extends Error {
   code: string;
   retriable: boolean;
@@ -133,7 +165,12 @@ export function useSendMessageMutation() {
     SendMessageContext
   >({
     mutationFn: async ({ sessionId, message }) => {
+      // If a previous turn is still streaming for this session (rare; e.g.
+      // double-submit before the prior promise resolved), cancel it first.
+      activeSseControllers.get(sessionId)?.abort();
+
       const controller = new AbortController();
+      activeSseControllers.set(sessionId, controller);
       const timeoutId = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
 
       let finalAgent = "";
@@ -272,6 +309,11 @@ export function useSendMessageMutation() {
         }
       } finally {
         clearTimeout(timeoutId);
+        // Only delete if this controller is still the active one. A second
+        // submit may have replaced it; we don't want to clear someone else's.
+        if (activeSseControllers.get(sessionId) === controller) {
+          activeSseControllers.delete(sessionId);
+        }
       }
 
       return {
@@ -324,14 +366,24 @@ export function useSendMessageMutation() {
     },
 
     onError: (err, { sessionId }, context) => {
-      // Keep the optimistic message in place but flip it to "failed" so the
-      // user can see what they typed, retry it, or copy it out.
+      // Keep the optimistic message in place but flip it to "failed" or
+      // "cancelled" so the user can see what they typed, retry it, or copy
+      // it out.
       let code = "unknown";
       let detail = err?.message ?? "Unable to send message";
+      let bubbleStatus: "failed" | "cancelled" = "failed";
+
+      const wasUserCancelled = userCancelledSessions.delete(sessionId);
 
       if (err instanceof DOMException && err.name === "AbortError") {
-        code = "timeout";
-        detail = "The agent took too long to respond. Try again.";
+        if (wasUserCancelled) {
+          code = "cancelled";
+          detail = "Stopped";
+          bubbleStatus = "cancelled";
+        } else {
+          code = "timeout";
+          detail = "The agent took too long to respond. Try again.";
+        }
       } else if (isStreamError(err)) {
         code = err.code;
         detail = err.message;
@@ -358,7 +410,7 @@ export function useSendMessageMutation() {
               m._client_id === context?.optimisticId
                 ? {
                     ...m,
-                    _status: "failed",
+                    _status: bubbleStatus,
                     _error_code: code,
                     _error_message: detail,
                   }

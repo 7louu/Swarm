@@ -99,7 +99,7 @@ export interface ChatHistoryMessage {
   trail?: TrailEntry[] | null;
   // Client-only fields for optimistic messages. The backend never sends these.
   _client_id?: string;
-  _status?: "sending" | "sent" | "failed";
+  _status?: "sending" | "sent" | "failed" | "cancelled";
   _error_code?: string;
   _error_message?: string;
 }

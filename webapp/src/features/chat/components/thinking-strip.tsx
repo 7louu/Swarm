@@ -1,6 +1,7 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
+import { Square } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ChatStreamPhase } from "../queries";
 import { getAgentMeta } from "../lib/agent-meta";
@@ -8,6 +9,7 @@ import { getAgentMeta } from "../lib/agent-meta";
 interface ThinkingStripProps {
   phase: ChatStreamPhase;
   className?: string;
+  onCancel?: () => void;
 }
 
 /**
@@ -16,8 +18,11 @@ interface ThinkingStripProps {
  * Renders nothing for `idle` / `done` phases. Shows neutral "Thinking..."
  * while the supervisor decides (UX 3C: never expose routing/supervisor).
  * Switches to an agent-tinted dot once a specialist takes over.
+ *
+ * When `onCancel` is provided and the turn is in flight, a Stop button is
+ * rendered next to the phase label.
  */
-export function ThinkingStrip({ phase, className }: ThinkingStripProps) {
+export function ThinkingStrip({ phase, className, onCancel }: ThinkingStripProps) {
   const visible =
     phase.status === "sending" ||
     phase.status === "thinking" ||
@@ -41,6 +46,17 @@ export function ThinkingStrip({ phase, className }: ThinkingStripProps) {
         >
           <PhaseDot phase={phase} />
           <span className="font-medium tracking-wide">{phaseLabel(phase)}</span>
+          {onCancel ? (
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label="Stop generating"
+              title="Stop generating"
+              className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Square className="h-3 w-3" fill="currentColor" />
+            </button>
+          ) : null}
         </motion.div>
       ) : null}
     </AnimatePresence>

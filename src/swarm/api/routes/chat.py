@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import re
@@ -329,16 +330,24 @@ async def stream_message(
         await redis_store.update_session_title(body.session_id, session_title)
 
     async def _event_source():
-        if session_title is not None:
-            yield _format_sse(
-                "session_title",
-                {"session_id": body.session_id, "title": session_title},
-            )
+        turn_registry = request.app.state.turn_registry
+        turn_registry.register(body.session_id, asyncio.current_task())
         try:
+            if session_title is not None:
+                yield _format_sse(
+                    "session_title",
+                    {"session_id": body.session_id, "title": session_title},
+                )
             async for event in conversation_service.stream_web_message(
                 body.session_id, body.message, user_id=current_user.id
             ):
                 yield _format_sse(event["event"], event["data"])
+        except asyncio.CancelledError:
+            logging.info(
+                "Chat stream_message: turn cancelled",
+                extra={"session_id": body.session_id},
+            )
+            raise
         except Exception as exc:  # safety net; service emits its own error event
             logging.exception(
                 "Chat stream_message: unexpected exception leaked from service",
@@ -352,6 +361,8 @@ async def stream_message(
                     "retriable": True,
                 },
             )
+        finally:
+            turn_registry.deregister(body.session_id)
 
     return StreamingResponse(
         _event_source(),

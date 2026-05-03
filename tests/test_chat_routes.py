@@ -54,13 +54,17 @@ def _build_app(
     conversation_service: AsyncMock | None = None,
     agent_graph: AsyncMock | None = None,
     checkpointer: AsyncMock | None = None,
+    turn_registry=None,
 ) -> FastAPI:
+    from swarm.api.services.turn_registry import TurnRegistry
+
     app = FastAPI()
     app.include_router(router, prefix="/api")
     app.state.redis_store = redis_store or AsyncMock()
     app.state.conversation_service = conversation_service or AsyncMock()
     app.state.agent_graph = agent_graph or _make_empty_agent_graph()
     app.state.checkpointer = checkpointer if checkpointer is not None else AsyncMock()
+    app.state.turn_registry = turn_registry if turn_registry is not None else TurnRegistry()
     return app
 
 
@@ -1451,3 +1455,47 @@ class TestStreamMessage:
             )
 
         assert resp.status_code == 401
+
+    @pytest.mark.asyncio
+    async def test_stream_registers_task_in_turn_registry(self):
+        from swarm.api.services.turn_registry import TurnRegistry
+
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        redis_store.get_session.return_value = {
+            "user_id": str(user.id),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "title": "x",
+        }
+
+        seen_active: dict[str, bool] = {}
+
+        async def _events_with_probe():
+            seen_active["mid"] = registry.is_active("web:reg-1")
+            yield {"event": "ack", "data": {}}
+            yield {"event": "done", "data": {"final_agent": "supervisor"}}
+
+        conv_service = AsyncMock()
+        conv_service.stream_web_message = MagicMock(return_value=_events_with_probe())
+
+        registry = TurnRegistry()
+        app = _build_app(
+            redis_store=redis_store,
+            conversation_service=conv_service,
+            turn_registry=registry,
+        )
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.post(
+                "/api/chat/stream",
+                json={"session_id": "web:reg-1", "message": "hi"},
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 200
+        assert seen_active.get("mid") is True
+        assert registry.is_active("web:reg-1") is False

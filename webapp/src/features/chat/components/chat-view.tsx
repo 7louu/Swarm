@@ -11,6 +11,7 @@ import { MessageList } from "@/features/chat/components/message-list";
 import { ThinkingStrip } from "@/features/chat/components/thinking-strip";
 import { normalizeAgentName } from "@/features/chat/lib/message-utils";
 import {
+  cancelSseStream,
   chatKeys,
   historyToViewMessages,
   useCreateSessionMutation,
@@ -78,7 +79,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
   const handleRetryMessage = useCallback(
     (failed: ChatViewMessage) => {
-      if (!sessionId || failed.status !== "failed") return;
+      if (!sessionId || (failed.status !== "failed" && failed.status !== "cancelled")) return;
       // Drop the failed bubble from the cache; the mutation will re-insert a
       // fresh optimistic entry.
       qc.setQueryData<ChatHistoryResponse>(
@@ -102,6 +103,10 @@ export function ChatView({ sessionId }: ChatViewProps) {
     composerRef.current?.setValue(content);
     composerRef.current?.focus();
   }, []);
+
+  const handleCancel = useCallback(() => {
+    cancelSseStream(sessionId);
+  }, [sessionId]);
 
   const showEmpty = !sessionId || viewMessages.length === 0;
   const isSending = sendMessage.isPending || createSession.isPending;
@@ -128,7 +133,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
       <div className="border-t border-border bg-background/80 backdrop-blur-sm">
         <div className="mx-auto w-full max-w-3xl px-4 py-3 md:px-6 md:py-4">
-          <ThinkingStrip phase={streamPhase} className="mb-2" />
+          <ThinkingStrip phase={streamPhase} className="mb-2" onCancel={handleCancel} />
           <MessageComposer
             ref={composerRef}
             isSending={isSending}

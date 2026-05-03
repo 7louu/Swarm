@@ -12,7 +12,7 @@ export interface ChatViewMessage {
   content: string;
   timestamp: string | null;
   agent_name: AgentName | null;
-  status: "sent" | "sending" | "failed";
+  status: "sent" | "sending" | "failed" | "cancelled";
   // Set when the supervisor intercepted a request to a feature-flag-disabled
   // agent. The canonical agent name (e.g. "tech_support") drives a special
   // "unavailable" bubble treatment in AssistantMessage.
