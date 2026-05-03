@@ -1,10 +1,11 @@
 import logging
 import time
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Optional
 from uuid import UUID
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langgraph.types import Command
 
 from swarm.agents.errors import AgentExecutionError, AgentTimeoutError
 from swarm.agents.state import AgentState
@@ -35,6 +36,20 @@ def _trail_to_wire(trail: list[dict]) -> list[dict]:
             }
         )
     return out
+
+
+def _extract_pending_interrupt(snap: Any) -> Optional[dict]:
+    next_nodes = getattr(snap, "next", None)
+    if not next_nodes:
+        return None
+    tasks = getattr(snap, "tasks", None) or ()
+    for task in tasks:
+        interrupts = getattr(task, "interrupts", None) or ()
+        for it in interrupts:
+            value = getattr(it, "value", None)
+            if isinstance(value, dict):
+                return value
+    return None
 
 
 class ConversationService:
@@ -164,7 +179,7 @@ class ConversationService:
         self,
         *,
         session_id: str,
-        state: AgentState,
+        stream_input: Any,
         config: dict,
         user_id: Optional[UUID],
         user_message_length: int,
@@ -178,7 +193,7 @@ class ConversationService:
         last_supervisor_reason: str = ""
 
         try:
-            async for chunk in self.agent_graph.astream(state, config=config, stream_mode="updates"):
+            async for chunk in self.agent_graph.astream(stream_input, config=config, stream_mode="updates"):
                 # `chunk` is `{node_name: update_dict}` per super-step.
                 for node_name, node_update in chunk.items():
                     if not isinstance(node_update, dict):
@@ -280,6 +295,32 @@ class ConversationService:
                     "code": "agent_failed",
                     "message": str(exc) or "Agent execution failed",
                     "retriable": True,
+                },
+            }
+            return
+
+        # Pending HITL interrupt detection. If the supervisor called
+        # `lg_interrupt(...)`, the graph paused mid-node and `snap.next`
+        # will be non-empty. Surface the interrupt question as a wire
+        # event and return early — no `final` / `done` for this turn.
+        try:
+            snap = await self.agent_graph.aget_state(config)
+        except Exception as exc:
+            logging.warning(
+                "ConversationService: aget_state failed after astream: %s",
+                exc,
+                extra={"session_id": session_id},
+            )
+            snap = None
+
+        pending = _extract_pending_interrupt(snap) if snap is not None else None
+        if pending is not None:
+            yield {
+                "event": "interrupt",
+                "data": {
+                    "session_id": session_id,
+                    "question": pending.get("question", ""),
+                    "hop": pending.get("hop"),
                 },
             }
             return
@@ -428,10 +469,72 @@ class ConversationService:
 
         async for evt in self._stream_supervisor_mode(
             session_id=session_id,
-            state=state,
+            stream_input=state,
             config=config,
             user_id=user_id,
             user_message_length=len(message),
+            start_time=start_time,
+        ):
+            yield evt
+
+    async def resume_web_message(
+        self,
+        session_id: str,
+        user_response: str,
+        user_id: Optional[UUID] = None,
+    ):
+        start_time = time.time()
+
+        yield {
+            "event": "ack",
+            "data": {
+                "session_id": session_id,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            },
+        }
+
+        config = {
+            "configurable": {
+                "thread_id": session_id,
+                "checkpoint_ns": "",
+                "context_builder": self.context_builder,
+                "supervisor_llm": self.supervisor_llm,
+                "tool_registry": self.tool_registry,
+                "qdrant_service": self.qdrant_service,
+                "redis_store": self.redis_store,
+                "llm_service": self.llm_service,
+                "llm_config": self.llm_config,
+                "user_id": user_id,
+                "feature_flag_service": self.feature_flag_service,
+            }
+        }
+
+        # Append the user's clarification to the checkpoint state so it is
+        # visible in history (and so the supervisor's LLM sees it on the
+        # node re-run that follows the resume).
+        try:
+            await self.agent_graph.aupdate_state(config, {"messages": [HumanMessage(content=user_response)]})
+        except Exception as exc:
+            logging.exception(
+                "ConversationService: aupdate_state failed before resume",
+                extra={"session_id": session_id},
+            )
+            yield {
+                "event": "error",
+                "data": {
+                    "code": "resume_failed",
+                    "message": f"Could not update conversation state: {exc}",
+                    "retriable": True,
+                },
+            }
+            return
+
+        async for evt in self._stream_supervisor_mode(
+            session_id=session_id,
+            stream_input=Command(resume=user_response),
+            config=config,
+            user_id=user_id,
+            user_message_length=len(user_response),
             start_time=start_time,
         ):
             yield evt

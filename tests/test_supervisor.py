@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from unittest import mock
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -148,16 +149,50 @@ class TestSupervisorNode:
 
     @pytest.mark.asyncio
     async def test_unknown_intent_emits_apology_and_finishes(self):
+        # When `lg_interrupt(...)` is called inside a runnable context, it
+        # raises GraphInterrupt to pause the graph. On the second pass
+        # (after resume), it returns the resume value and the supervisor
+        # falls through to the apology fallback. Here we patch
+        # `lg_interrupt` to simulate the post-resume path so the
+        # supervisor_node can return its fallback FINISH update.
         config = _make_config('{"next_agent": "unknown", "reasoning": "no fit"}')
         state = _make_state("ramble ramble")
 
-        result = await supervisor_node(state, config)
+        with mock.patch(
+            "swarm.agents.supervisor.lg_interrupt",
+            return_value="here is my clarification",
+        ) as patched_interrupt:
+            result = await supervisor_node(state, config)
+
+        patched_interrupt.assert_called_once()
+        interrupt_payload = patched_interrupt.call_args.args[0]
+        assert isinstance(interrupt_payload, dict)
+        assert "question" in interrupt_payload
+        assert "hop" in interrupt_payload
 
         assert result["next_agent"] == FINISH
-        assert result["handoff_context"]["reason"] == "out_of_domain"
+        assert result["handoff_context"]["reason"] == "out_of_domain_after_clarify"
         assert "messages" in result
         assert isinstance(result["messages"][0], AIMessage)
         assert "couldn't tell" in result["messages"][0].content.lower()
+
+    @pytest.mark.asyncio
+    async def test_unknown_intent_calls_interrupt_with_question_and_hop(self):
+        # Verify the interrupt payload shape: the supervisor passes the
+        # apology template as `question` and the current hop_count as
+        # `hop` so the frontend can render the HITL prompt.
+        config = _make_config('{"next_agent": "unknown", "reasoning": "x"}')
+        state = _make_state("ramble", hop_count=2)
+
+        with mock.patch(
+            "swarm.agents.supervisor.lg_interrupt",
+            return_value="user clarifies",
+        ) as patched_interrupt:
+            await supervisor_node(state, config)
+
+        payload = patched_interrupt.call_args.args[0]
+        assert payload["hop"] == 3  # hop_count is incremented at node start
+        assert "couldn't tell" in payload["question"].lower()
 
     @pytest.mark.asyncio
     async def test_parse_error_finishes_with_apology(self):

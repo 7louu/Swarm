@@ -117,6 +117,12 @@ export interface ChatHistoryResponse {
   session_id: string;
   messages: ChatHistoryMessage[];
   current_agent: string | null;
+  pending_interrupt?: PendingInterrupt | null;
+}
+
+export interface PendingInterrupt {
+  question: string;
+  hop?: number | null;
 }
 
 export interface ApiError {

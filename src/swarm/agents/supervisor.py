@@ -10,6 +10,7 @@ from typing import Optional
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
+from langgraph.types import interrupt as lg_interrupt
 
 from swarm.agents.errors import AgentExecutionError, AgentLLMError
 from swarm.agents.registry import AGENT_REGISTRY, FINISH, get_display_name, resolve_agent_name
@@ -295,12 +296,24 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
         )
 
     if raw_label == "unknown":
-        logging.info("Supervisor: unknown intent", extra={"session_id": session_id})
+        logging.info(
+            "Supervisor: unknown intent, requesting clarification",
+            extra={"session_id": session_id, "hop_count": hop_count},
+        )
+        # Pause the graph and ask the user a clarifying question. The
+        # frontend reads the question from the checkpoint snapshot via
+        # `aget_state` and renders an HITL prompt. On resume, the user's
+        # response has already been appended to `messages` via
+        # `aupdate_state` in `resume_web_message`; this node re-runs from
+        # the top, the LLM is re-invoked with the clarification, and
+        # routes correctly. If the LLM STILL cannot classify after one
+        # round, fall back to the apology to avoid an infinite loop.
+        _user_clarification = lg_interrupt({"question": _UNKNOWN_TEMPLATE, "hop": hop_count})
         return _build_finish_update(
             hop_count=hop_count,
             from_agent=from_agent,
-            reason="out_of_domain",
-            summary="no specialist domain matches",
+            reason="out_of_domain_after_clarify",
+            summary="LLM still could not classify after clarification",
             apology_message=_UNKNOWN_TEMPLATE,
         )
 

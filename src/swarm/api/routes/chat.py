@@ -22,9 +22,11 @@ from swarm.api.models.chat_models import (
     ChatSessionListResponse,
     ChatSessionResponse,
     CreateSessionRequest,
+    PendingInterrupt,
     RenameSessionRequest,
+    ResumeRequest,
 )
-from swarm.api.services.conversation import _trail_to_wire
+from swarm.api.services.conversation import _extract_pending_interrupt, _trail_to_wire
 from swarm.database.models.user import User
 
 router = APIRouter(prefix="/chat")
@@ -150,6 +152,7 @@ async def get_history(
             session_id=session_id,
             messages=[],
             current_agent=None,
+            pending_interrupt=None,
         )
 
     raw_messages: list = values.get("messages") or []
@@ -187,10 +190,19 @@ async def get_history(
                 msg.trail = wire_trail
                 break
 
+    pending_dict = _extract_pending_interrupt(snap)
+    pending_interrupt: Optional[PendingInterrupt] = None
+    if pending_dict is not None:
+        pending_interrupt = PendingInterrupt(
+            question=str(pending_dict.get("question", "")),
+            hop=pending_dict.get("hop"),
+        )
+
     return ChatHistoryResponse(
         session_id=session_id,
         messages=messages,
         current_agent=current_agent,
+        pending_interrupt=pending_interrupt,
     )
 
 
@@ -351,6 +363,64 @@ async def stream_message(
         except Exception as exc:  # safety net; service emits its own error event
             logging.exception(
                 "Chat stream_message: unexpected exception leaked from service",
+                extra={"session_id": body.session_id},
+            )
+            yield _format_sse(
+                "error",
+                {
+                    "code": "agent_failed",
+                    "message": str(exc) or "Streaming failed",
+                    "retriable": True,
+                },
+            )
+        finally:
+            turn_registry.deregister(body.session_id)
+
+    return StreamingResponse(
+        _event_source(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+@router.post("/resume")
+async def resume_message(
+    body: ResumeRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    await _validate_session_ownership(request, body.session_id, current_user)
+    agent_graph = request.app.state.agent_graph
+    conversation_service = request.app.state.conversation_service
+
+    snap = await agent_graph.aget_state({"configurable": {"thread_id": body.session_id, "checkpoint_ns": ""}})
+    if _extract_pending_interrupt(snap) is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No pending interrupt for this session",
+        )
+
+    async def _event_source():
+        turn_registry = request.app.state.turn_registry
+        turn_registry.register(body.session_id, asyncio.current_task())
+        try:
+            async for event in conversation_service.resume_web_message(
+                body.session_id, body.user_response, user_id=current_user.id
+            ):
+                yield _format_sse(event["event"], event["data"])
+        except asyncio.CancelledError:
+            logging.info(
+                "Chat resume_message: turn cancelled",
+                extra={"session_id": body.session_id},
+            )
+            raise
+        except Exception as exc:
+            logging.exception(
+                "Chat resume_message: unexpected exception leaked from service",
                 extra={"session_id": body.session_id},
             )
             yield _format_sse(

@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { MessageSquare, Pencil, Trash2 } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Check, MessageSquare, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useSavedFlash } from "../queries";
 import { formatSessionDate } from "../lib/message-utils";
 
 interface SessionListItemProps {
@@ -30,6 +32,12 @@ export function SessionListItem({
 }: SessionListItemProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [inputValue, setInputValue] = useState("");
+
+  // Brief checkmark flash after the agent completes a turn (Phase C). The
+  // value is gated by `isActive` so the indicator only shows on the
+  // session the user is currently viewing.
+  const savedFlashQuery = useSavedFlash(isActive ? sessionId : null);
+  const showSavedFlash = isActive && Boolean(savedFlashQuery.data);
 
   const label = title ?? `Chat ${sessionId.slice(0, 6)}`;
 
@@ -109,8 +117,24 @@ export function SessionListItem({
             >
               {label}
             </span>
-            <span className="text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
               {formatSessionDate(createdAt)}
+              <AnimatePresence>
+                {showSavedFlash ? (
+                  <motion.span
+                    key="saved"
+                    initial={{ opacity: 0, scale: 0.8 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.8 }}
+                    transition={{ duration: 0.18, ease: "easeOut" }}
+                    className="inline-flex items-center gap-1 text-muted-foreground"
+                    aria-label="Saved"
+                  >
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                    <span>Saved</span>
+                  </motion.span>
+                ) : null}
+              </AnimatePresence>
             </span>
           </button>
           {onRename ? (

@@ -17,6 +17,16 @@ class ChatMessageRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
 
 
+class ResumeRequest(BaseModel):
+    session_id: str
+    user_response: str = Field(min_length=1, max_length=4000)
+
+
+class PendingInterrupt(BaseModel):
+    question: str
+    hop: Optional[int] = None
+
+
 class ChatErrorPayload(BaseModel):
     code: str
     message: str
@@ -61,3 +71,4 @@ class ChatHistoryResponse(BaseModel):
     session_id: str
     messages: list[ChatHistoryMessage]
     current_agent: Optional[str] = None
+    pending_interrupt: Optional[PendingInterrupt] = None
