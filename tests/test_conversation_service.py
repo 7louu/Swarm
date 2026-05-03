@@ -9,12 +9,7 @@ from swarm.api.services.conversation import ConversationService
 
 @pytest.fixture
 def mock_redis_store():
-    store = AsyncMock()
-    store.get_messages.return_value = []
-    store.get_current_agent.return_value = None
-    store.add_message = AsyncMock()
-    store.set_current_agent = AsyncMock()
-    return store
+    return AsyncMock()
 
 
 @pytest.fixture
@@ -106,94 +101,33 @@ class TestProcessMessage:
         assert result["agent_name"] == "sales"
 
     @pytest.mark.asyncio
-    async def test_redis_uses_session_id_with_prefix(self, service, mock_redis_store):
-        await service._process_message("chatwoot:42", "Hello")
-
-        mock_redis_store.get_messages.assert_called_once_with("chatwoot:42")
-        mock_redis_store.get_current_agent.assert_called_once_with("chatwoot:42")
-        mock_redis_store.set_current_agent.assert_called_once_with("chatwoot:42", "tech_support")
-
-    @pytest.mark.asyncio
-    async def test_redis_uses_web_session_id(self, service, mock_redis_store):
-        await service._process_message("web:uuid-123", "Hello")
-
-        mock_redis_store.get_messages.assert_called_once_with("web:uuid-123")
-        mock_redis_store.get_current_agent.assert_called_once_with("web:uuid-123")
-        mock_redis_store.set_current_agent.assert_called_once_with("web:uuid-123", "tech_support")
-
-    @pytest.mark.asyncio
-    async def test_persists_new_messages_to_redis(self, service, mock_redis_store):
-        await service._process_message("web:abc", "Hello")
-
-        assert mock_redis_store.add_message.call_count == 2
-        calls = mock_redis_store.add_message.call_args_list
-        assert calls[0][0][0] == "web:abc"
-        assert calls[0][0][1]["type"] == "human"
-        assert calls[1][0][0] == "web:abc"
-        assert calls[1][0][1]["type"] == "ai"
-
-    @pytest.mark.asyncio
-    async def test_loads_existing_history(self, service, mock_redis_store, mock_agent_graph):
-        mock_redis_store.get_messages.return_value = [
-            {"type": "human", "content": "Previous message"},
-            {"type": "ai", "content": "Previous response"},
-        ]
-        mock_agent_graph.ainvoke.return_value = {
-            "messages": [
-                HumanMessage(content="Previous message"),
-                AIMessage(content="Previous response"),
-                HumanMessage(content="New message"),
-                AIMessage(content="New response"),
-            ],
-            "current_agent": "tech_support",
-            "agent_trail": [],
-        }
-
-        await service._process_message("web:abc", "New message")
-
-        assert mock_redis_store.add_message.call_count == 2
-        calls = mock_redis_store.add_message.call_args_list
-        assert calls[0][0][1]["content"] == "New message"
-        assert calls[1][0][1]["content"] == "New response"
-
-    @pytest.mark.asyncio
-    async def test_uses_existing_agent_from_redis(self, service, mock_redis_store, mock_agent_graph):
-        mock_redis_store.get_current_agent.return_value = "sales"
-
-        await service._process_message("web:abc", "Hello")
-
-        invoke_state = mock_agent_graph.ainvoke.call_args[0][0]
-        assert invoke_state["current_agent"] == "sales"
-
-    @pytest.mark.asyncio
-    async def test_defaults_to_supervisor_when_no_agent(self, service, mock_redis_store, mock_agent_graph):
-        mock_redis_store.get_current_agent.return_value = None
-
-        await service._process_message("web:abc", "Hello")
-
-        invoke_state = mock_agent_graph.ainvoke.call_args[0][0]
-        assert invoke_state["current_agent"] == "supervisor"
-
-    @pytest.mark.asyncio
-    async def test_passes_config_with_all_dependencies(self, service, mock_agent_graph):
-        await service._process_message("web:abc", "Hello")
-
-        config = mock_agent_graph.ainvoke.call_args[1]["config"]
-        configurable = config["configurable"]
-        assert "context_builder" in configurable
-        assert "supervisor_llm" in configurable
-        assert "tool_registry" in configurable
-        assert "qdrant_service" in configurable
-        assert "redis_store" in configurable
-        assert "llm_service" in configurable
-
-    @pytest.mark.asyncio
     async def test_passes_thread_id_for_checkpointer(self, service, mock_agent_graph):
         await service._process_message("web:abc", "Hello")
 
         configurable = mock_agent_graph.ainvoke.call_args[1]["config"]["configurable"]
         assert configurable["thread_id"] == "web:abc"
         assert configurable["checkpoint_ns"] == ""
+
+    @pytest.mark.asyncio
+    async def test_state_input_carries_only_new_user_turn(self, service, mock_agent_graph):
+        await service._process_message("web:abc", "Hello")
+
+        invoke_state = mock_agent_graph.ainvoke.call_args[0][0]
+        assert invoke_state["session_id"] == "web:abc"
+        assert len(invoke_state["messages"]) == 1
+        assert isinstance(invoke_state["messages"][0], HumanMessage)
+        assert invoke_state["messages"][0].content == "Hello"
+        # No `current_agent` is fed in -- the graph reads it from the checkpoint.
+        assert "current_agent" not in invoke_state
+
+    @pytest.mark.asyncio
+    async def test_does_not_read_or_write_conversation_history_in_redis(self, service, mock_redis_store):
+        await service._process_message("web:abc", "Hello")
+
+        assert not mock_redis_store.method_calls, (
+            "ConversationService must not touch RedisStore conversation APIs; "
+            "the LangGraph checkpointer owns conversation state."
+        )
 
     @pytest.mark.asyncio
     async def test_error_propagates(self, service, mock_agent_graph):
@@ -263,10 +197,13 @@ class TestHandleIncomingMessage:
         mock_chatwoot_client.toggle_typing.assert_any_call(42, typing_status="off")
 
     @pytest.mark.asyncio
-    async def test_uses_chatwoot_prefixed_session_id(self, service, mock_redis_store):
+    async def test_uses_chatwoot_prefixed_session_id(self, service, mock_agent_graph):
         await service.handle_incoming_message(42, "Hello")
 
-        mock_redis_store.get_messages.assert_called_once_with("chatwoot:42")
+        invoke_state = mock_agent_graph.ainvoke.call_args[0][0]
+        assert invoke_state["session_id"] == "chatwoot:42"
+        configurable = mock_agent_graph.ainvoke.call_args[1]["config"]["configurable"]
+        assert configurable["thread_id"] == "chatwoot:42"
 
     @pytest.mark.asyncio
     async def test_sends_error_on_graph_failure(self, service, mock_agent_graph, mock_chatwoot_client):
@@ -308,31 +245,3 @@ class TestHandleIncomingMessage:
     async def test_raises_when_no_chatwoot_client(self, service_no_chatwoot):
         with pytest.raises(RuntimeError, match="requires a chatwoot_client"):
             await service_no_chatwoot.handle_incoming_message(42, "Hello")
-
-
-class TestMessageConversion:
-    def test_dict_to_human_message(self):
-        msg = ConversationService._dict_to_base_message({"type": "human", "content": "Hi"})
-        assert isinstance(msg, HumanMessage)
-        assert msg.content == "Hi"
-
-    def test_dict_to_ai_message_with_tool_calls(self):
-        msg = ConversationService._dict_to_base_message(
-            {
-                "type": "ai",
-                "content": "",
-                "tool_calls": [{"name": "search", "args": {}, "id": "1"}],
-            }
-        )
-        assert isinstance(msg, AIMessage)
-        assert len(msg.tool_calls) == 1
-
-    def test_base_message_to_dict_preserves_type(self):
-        result = ConversationService._base_message_to_dict(AIMessage(content="Hello"))
-        assert result["type"] == "ai"
-        assert result["content"] == "Hello"
-        assert "timestamp" in result
-
-    def test_unknown_type_defaults_to_human(self):
-        msg = ConversationService._dict_to_base_message({"type": "garbage", "content": "test"})
-        assert isinstance(msg, HumanMessage)

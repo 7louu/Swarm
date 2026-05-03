@@ -15,10 +15,8 @@ def config():
         redis_port=6379,
         redis_password="testpass",
         key_prefix="swarm",
-        conversation_ttl=86400,
         session_ttl=3600,
         cache_ttl=3600,
-        max_messages=5,
     )
 
 
@@ -54,7 +52,7 @@ class TestLifecycle:
     async def test_conn_guard_raises_before_connect(self, config):
         store = RedisStore(config)
         with pytest.raises(RuntimeError, match="RedisStore is not connected"):
-            await store.get_messages("123")
+            await store.get_session("123")
 
     @pytest.mark.asyncio
     async def test_ping_returns_true(self, redis_store):
@@ -87,69 +85,8 @@ class TestKeyNamespacing:
 # ============================================================
 
 
-class TestConversationDomain:
-    @pytest.mark.asyncio
-    async def test_add_and_get_messages(self, redis_store):
-        msgs = [
-            {"role": "user", "content": "hello"},
-            {"role": "assistant", "content": "hi"},
-            {"role": "user", "content": "how are you"},
-        ]
-        for msg in msgs:
-            await redis_store.add_message("conv1", msg)
-        result = await redis_store.get_messages("conv1")
-        assert result == msgs
-
-    @pytest.mark.asyncio
-    async def test_messages_capped_at_max(self, redis_store):
-        for i in range(10):
-            await redis_store.add_message("conv2", {"index": i})
-        result = await redis_store.get_messages("conv2")
-        assert len(result) == 5
-        assert result[0] == {"index": 5}
-        assert result[-1] == {"index": 9}
-
-    @pytest.mark.asyncio
-    async def test_get_messages_empty(self, redis_store):
-        result = await redis_store.get_messages("nonexistent")
-        assert result == []
-
-    @pytest.mark.asyncio
-    async def test_set_and_get_current_agent(self, redis_store):
-        await redis_store.set_current_agent("conv1", "sales")
-        result = await redis_store.get_current_agent("conv1")
-        assert result == "sales"
-
-    @pytest.mark.asyncio
-    async def test_get_current_agent_returns_none(self, redis_store):
-        result = await redis_store.get_current_agent("nonexistent")
-        assert result is None
-
-    @pytest.mark.asyncio
-    async def test_set_and_get_user_info(self, redis_store):
-        info = {"name": "John", "email": "john@test.com", "tags": ["vip", "active"]}
-        await redis_store.set_user_info("conv1", info)
-        result = await redis_store.get_user_info("conv1")
-        assert result == info
-
-    @pytest.mark.asyncio
-    async def test_get_user_info_returns_none(self, redis_store):
-        result = await redis_store.get_user_info("nonexistent")
-        assert result is None
-
-    @pytest.mark.asyncio
-    async def test_add_and_get_transfer_history(self, redis_store):
-        t1 = {"from": "sales", "to": "support", "reason": "escalation"}
-        t2 = {"from": "support", "to": "billing", "reason": "payment issue"}
-        await redis_store.add_transfer("conv1", t1)
-        await redis_store.add_transfer("conv1", t2)
-        result = await redis_store.get_transfer_history("conv1")
-        assert result == [t1, t2]
-
-    @pytest.mark.asyncio
-    async def test_get_transfer_history_empty(self, redis_store):
-        result = await redis_store.get_transfer_history("nonexistent")
-        assert result == []
+# Conversation history (messages, current_agent, user_info, transfers) is now
+# owned by the LangGraph checkpointer; RedisStore no longer exposes those APIs.
 
 
 # ============================================================
@@ -245,12 +182,6 @@ class TestCacheDomain:
 
 class TestTTLBehavior:
     @pytest.mark.asyncio
-    async def test_message_key_has_ttl(self, redis_store):
-        await redis_store.add_message("conv1", {"role": "user", "content": "hi"})
-        ttl = await redis_store._conn.ttl("swarm:conv:conv1:messages")
-        assert 0 < ttl <= 86400
-
-    @pytest.mark.asyncio
     async def test_session_key_has_ttl(self, redis_store):
         await redis_store.create_session("sess1", {"active": True})
         ttl = await redis_store._conn.ttl("swarm:session:sess1")
@@ -281,21 +212,6 @@ class TestTTLBehavior:
 
 
 class TestJsonSerialization:
-    @pytest.mark.asyncio
-    async def test_message_stored_as_json(self, redis_store):
-        msg = {"role": "user", "content": "test"}
-        await redis_store.add_message("conv1", msg)
-        raw = await redis_store._conn.lrange("swarm:conv:conv1:messages", 0, -1)
-        assert len(raw) == 1
-        assert json.loads(raw[0]) == msg
-
-    @pytest.mark.asyncio
-    async def test_user_info_stored_as_json(self, redis_store):
-        info = {"name": "Alice", "score": 99}
-        await redis_store.set_user_info("conv1", info)
-        raw = await redis_store._conn.get("swarm:conv:conv1:user_info")
-        assert json.loads(raw) == info
-
     @pytest.mark.asyncio
     async def test_cache_stored_as_json(self, redis_store):
         data = {"key": "value", "nested": [1, 2, 3]}
@@ -377,37 +293,10 @@ class TestUserSessionIndex:
 # ============================================================
 
 
-class TestDeleteConversation:
-    @pytest.mark.asyncio
-    async def test_deletes_all_conversation_keys(self, redis_store):
-        sid = "web:cleanup"
-        await redis_store.add_message(sid, {"type": "human", "content": "hi"})
-        await redis_store.set_current_agent(sid, "sales")
-        await redis_store.set_user_info(sid, {"name": "Test"})
-        await redis_store.add_transfer(sid, {"from": "router", "to": "sales"})
-        await redis_store.create_session(sid, {"user_id": "u1"})
-
-        await redis_store.delete_conversation(sid)
-
-        assert await redis_store.get_messages(sid) == []
-        assert await redis_store.get_current_agent(sid) is None
-        assert await redis_store.get_user_info(sid) is None
-        assert await redis_store.get_transfer_history(sid) == []
-        assert await redis_store.get_session(sid) is None
-
-    @pytest.mark.asyncio
-    async def test_delete_nonexistent_conversation_is_noop(self, redis_store):
-        await redis_store.delete_conversation("web:ghost")
-
-    @pytest.mark.asyncio
-    async def test_delete_does_not_affect_other_conversations(self, redis_store):
-        await redis_store.add_message("web:keep", {"type": "human", "content": "keep"})
-        await redis_store.add_message("web:remove", {"type": "human", "content": "rm"})
-
-        await redis_store.delete_conversation("web:remove")
-
-        assert len(await redis_store.get_messages("web:keep")) == 1
-        assert await redis_store.get_messages("web:remove") == []
+# Conversation cleanup is now handled by the LangGraph checkpointer's
+# `adelete_thread` (called from the chat delete route) plus the existing
+# `delete_session` + `remove_user_session` calls. RedisStore no longer owns
+# the conversation domain.
 
 
 # ============================================================

@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from swarm.api.auth.security import create_access_token, hash_password
 from swarm.api.routes.chat import router
@@ -51,26 +52,48 @@ def _mock_db_session(user: User | None) -> AsyncMock:
 def _build_app(
     redis_store: AsyncMock | None = None,
     conversation_service: AsyncMock | None = None,
+    agent_graph: AsyncMock | None = None,
+    checkpointer: AsyncMock | None = None,
 ) -> FastAPI:
     app = FastAPI()
     app.include_router(router, prefix="/api")
     app.state.redis_store = redis_store or AsyncMock()
     app.state.conversation_service = conversation_service or AsyncMock()
+    app.state.agent_graph = agent_graph or _make_empty_agent_graph()
+    app.state.checkpointer = checkpointer if checkpointer is not None else AsyncMock()
     return app
+
+
+def _make_empty_agent_graph() -> AsyncMock:
+    graph = AsyncMock()
+    snap = MagicMock()
+    snap.values = {}
+    graph.aget_state = AsyncMock(return_value=snap)
+    return graph
+
+
+def _make_state_snapshot(
+    *, messages: list, current_agent: str | None = None, agent_trail: list | None = None
+) -> MagicMock:
+    snap = MagicMock()
+    snap.values = {
+        "messages": messages,
+        "current_agent": current_agent,
+        "agent_trail": agent_trail or [],
+    }
+    return snap
 
 
 def _make_redis_store() -> AsyncMock:
     store = AsyncMock()
     store.get_session.return_value = None
-    store.get_messages.return_value = []
-    store.get_current_agent.return_value = None
     store.get_user_sessions.return_value = []
     store.get_sessions_batch = AsyncMock(return_value=[])
     store.create_session = AsyncMock()
     store.add_user_session = AsyncMock()
     store.remove_user_session = AsyncMock()
     store.remove_user_sessions_batch = AsyncMock()
-    store.delete_conversation = AsyncMock()
+    store.delete_session = AsyncMock()
     return store
 
 
@@ -306,13 +329,18 @@ class TestGetHistory:
             "user_id": str(user.id),
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
-        redis_store.get_messages.return_value = [
-            {"type": "human", "content": "Hello", "timestamp": "2026-04-20T10:00:00"},
-            {"type": "ai", "content": "Hi!", "timestamp": "2026-04-20T10:00:01", "name": "tech_support"},
-        ]
-        redis_store.get_current_agent.return_value = "tech_support"
+        graph = AsyncMock()
+        graph.aget_state = AsyncMock(
+            return_value=_make_state_snapshot(
+                messages=[
+                    HumanMessage(content="Hello"),
+                    AIMessage(content="Hi!", name="tech_support"),
+                ],
+                current_agent="tech_support",
+            )
+        )
 
-        app = _build_app(redis_store=redis_store)
+        app = _build_app(redis_store=redis_store, agent_graph=graph)
         from swarm.database.session import get_session as db_get_session
 
         app.dependency_overrides[db_get_session] = lambda: db_session
@@ -329,7 +357,48 @@ class TestGetHistory:
         assert data["current_agent"] == "tech_support"
         assert len(data["messages"]) == 2
         assert data["messages"][0]["type"] == "user"
+        assert data["messages"][1]["type"] == "assistant"
         assert data["messages"][1]["agent_name"] == "tech_support"
+        # Checkpointer is called with the right thread_id.
+        graph.aget_state.assert_awaited_once()
+        cfg = graph.aget_state.await_args.args[0]
+        assert cfg["configurable"]["thread_id"] == "web:abc123"
+        assert cfg["configurable"]["checkpoint_ns"] == ""
+
+    @pytest.mark.asyncio
+    async def test_get_history_skips_internal_message_types(self):
+        # SystemMessage / ToolMessage are internal and never surfaced.
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        redis_store.get_session.return_value = {
+            "user_id": str(user.id),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        graph = AsyncMock()
+        graph.aget_state = AsyncMock(
+            return_value=_make_state_snapshot(
+                messages=[
+                    SystemMessage(content="system prompt"),
+                    HumanMessage(content="Hi"),
+                    AIMessage(content="Hello"),
+                ],
+                current_agent="supervisor",
+            )
+        )
+        app = _build_app(redis_store=redis_store, agent_graph=graph)
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.get(
+                "/api/chat/history/web:abc123",
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+        assert resp.status_code == 200
+        data = resp.json()
+        types = [m["type"] for m in data["messages"]]
+        assert types == ["user", "assistant"]
 
     @pytest.mark.asyncio
     async def test_get_history_surfaces_trail(self):
@@ -341,23 +410,35 @@ class TestGetHistory:
             "user_id": str(user.id),
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
-        wire_trail = [
-            {"hop": 1, "from": None, "to": "sales", "reason": "intent_sales", "ts": "2026-05-02T00:00:00"},
-            {"hop": 2, "from": "sales", "to": "project_manager", "reason": "needs_pm", "ts": "2026-05-02T00:00:01"},
-        ]
-        redis_store.get_messages.return_value = [
-            {"type": "human", "content": "Pricing & timeline?", "timestamp": "2026-05-02T00:00:00"},
+        agent_trail = [
             {
-                "type": "ai",
-                "content": "Timeline is 2 weeks.",
-                "timestamp": "2026-05-02T00:00:02",
-                "name": "project_manager",
-                "additional_kwargs": {"trail": wire_trail},
+                "hop": 1,
+                "from_agent": None,
+                "to_agent": "sales",
+                "reason": "intent_sales",
+                "ts": "2026-05-02T00:00:00",
+            },
+            {
+                "hop": 2,
+                "from_agent": "sales",
+                "to_agent": "project_manager",
+                "reason": "needs_pm",
+                "ts": "2026-05-02T00:00:01",
             },
         ]
-        redis_store.get_current_agent.return_value = "project_manager"
+        graph = AsyncMock()
+        graph.aget_state = AsyncMock(
+            return_value=_make_state_snapshot(
+                messages=[
+                    HumanMessage(content="Pricing & timeline?"),
+                    AIMessage(content="Timeline is 2 weeks.", name="project_manager"),
+                ],
+                current_agent="project_manager",
+                agent_trail=agent_trail,
+            )
+        )
 
-        app = _build_app(redis_store=redis_store)
+        app = _build_app(redis_store=redis_store, agent_graph=graph)
         from swarm.database.session import get_session as db_get_session
 
         app.dependency_overrides[db_get_session] = lambda: db_session
@@ -370,9 +451,20 @@ class TestGetHistory:
 
         assert resp.status_code == 200
         data = resp.json()
-        # User row carries no trail; assistant row carries the persisted trail.
+        # User row carries no trail; assistant row carries the wire-shaped trail.
         assert data["messages"][0]["trail"] is None
-        assert data["messages"][1]["trail"] == wire_trail
+        wire_trail = data["messages"][1]["trail"]
+        assert wire_trail is not None
+        assert len(wire_trail) == 2
+        assert wire_trail[0] == {
+            "hop": 1,
+            "from": None,
+            "to": "sales",
+            "reason": "intent_sales",
+            "ts": "2026-05-02T00:00:00",
+        }
+        assert wire_trail[1]["from"] == "sales"
+        assert wire_trail[1]["to"] == "project_manager"
 
     @pytest.mark.asyncio
     async def test_get_history_empty(self):
@@ -384,9 +476,7 @@ class TestGetHistory:
             "user_id": str(user.id),
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
-        redis_store.get_messages.return_value = []
-        redis_store.get_current_agent.return_value = None
-
+        # Fresh thread -> snapshot with empty `values`.
         app = _build_app(redis_store=redis_store)
         from swarm.database.session import get_session as db_get_session
 
@@ -691,8 +781,9 @@ class TestDeleteSession:
             "user_id": str(user.id),
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
+        checkpointer = AsyncMock()
 
-        app = _build_app(redis_store=redis_store)
+        app = _build_app(redis_store=redis_store, checkpointer=checkpointer)
         from swarm.database.session import get_session as db_get_session
 
         app.dependency_overrides[db_get_session] = lambda: db_session
@@ -703,8 +794,35 @@ class TestDeleteSession:
                 headers={"Authorization": f"Bearer {_make_token(user)}"},
             )
 
-        redis_store.delete_conversation.assert_called_once_with("web:del-test")
+        redis_store.delete_session.assert_called_once_with("web:del-test")
         redis_store.remove_user_session.assert_called_once_with(str(user.id), "web:del-test")
+        checkpointer.adelete_thread.assert_awaited_once_with("web:del-test")
+
+    @pytest.mark.asyncio
+    async def test_delete_session_skips_checkpointer_when_none(self):
+        user = _make_user()
+        db_session = _mock_db_session(user)
+        redis_store = _make_redis_store()
+        redis_store.get_session.return_value = {
+            "user_id": str(user.id),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        app = _build_app(redis_store=redis_store, checkpointer=None)
+        # Force the attribute to None (degraded boot).
+        app.state.checkpointer = None
+        from swarm.database.session import get_session as db_get_session
+
+        app.dependency_overrides[db_get_session] = lambda: db_session
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.delete(
+                "/api/chat/session/web:del-test",
+                headers={"Authorization": f"Bearer {_make_token(user)}"},
+            )
+
+        assert resp.status_code == 204
+        redis_store.delete_session.assert_called_once_with("web:del-test")
 
     @pytest.mark.asyncio
     async def test_delete_session_404_not_found(self):

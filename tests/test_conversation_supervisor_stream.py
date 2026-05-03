@@ -30,16 +30,12 @@ def _async_iter(items):
 
 @pytest.fixture
 def redis_store():
-    store = AsyncMock()
-    store.get_messages.return_value = []
-    store.get_current_agent.return_value = None
-    store.add_message = AsyncMock()
-    store.set_current_agent = AsyncMock()
-    return store
+    return AsyncMock()
 
 
 def _make_service(redis_store, astream_items_or_exc):
     graph = MagicMock()
+    graph.aupdate_state = AsyncMock()
     if isinstance(astream_items_or_exc, BaseException):
 
         async def _raiser(*_args, **_kwargs):
@@ -109,7 +105,6 @@ class TestSupervisorStream:
         done = events[5]["data"]
         assert done["final_agent"] == "sales"
         assert done["transfer_occurred"] is False
-        redis_store.set_current_agent.assert_awaited_with("web:t1", "sales")
 
     @pytest.mark.asyncio
     async def test_collab_two_specialists(self, redis_store):
@@ -199,7 +194,6 @@ class TestSupervisorStream:
         assert done["final_agent"] == "supervisor"
         assert done["disabled_agent"] == "sales"
         assert done["transfer_occurred"] is False
-        redis_store.set_current_agent.assert_awaited_with("web:t3", "supervisor")
 
     @pytest.mark.asyncio
     async def test_empty_content_fallback(self, redis_store):
@@ -232,10 +226,14 @@ class TestSupervisorStream:
         assert "wasn't able to produce" in content
         # Specialist produced no content -> attribution falls back to supervisor.
         assert finals[0]["data"]["agent"] == "supervisor"
-        # Fallback persisted to Redis as an AIMessage dict.
-        added_types = [call.args[1].get("type") for call in redis_store.add_message.await_args_list]
-        # At least one persisted message of type 'ai' (the fallback).
-        assert "ai" in added_types
+        # Fallback persisted via the checkpointer (aupdate_state).
+        graph = service.agent_graph
+        graph.aupdate_state.assert_awaited_once()
+        update_call = graph.aupdate_state.await_args
+        update_payload = update_call.args[1]
+        assert "messages" in update_payload
+        assert isinstance(update_payload["messages"][0], AIMessage)
+        assert "wasn't able to produce" in update_payload["messages"][0].content
 
     @pytest.mark.asyncio
     async def test_error_path_emits_error_event(self, redis_store):
@@ -250,8 +248,7 @@ class TestSupervisorStream:
         assert err["retriable"] is True
 
     @pytest.mark.asyncio
-    async def test_trail_persisted_on_terminal_message(self, redis_store):
-        redis_store.update_last_message_extras = AsyncMock(return_value=True)
+    async def test_trail_surfaced_on_final_event(self, redis_store):
         chunks = [
             {
                 "supervisor": {
@@ -307,16 +304,13 @@ class TestSupervisorStream:
         service = _make_service(redis_store, chunks)
         events = await _collect(service.stream_web_message("web:t6", "Pricing & timeline?"))
 
-        # Trail persisted exactly once on the terminal message.
-        redis_store.update_last_message_extras.assert_awaited_once()
-        call = redis_store.update_last_message_extras.await_args
-        assert call.args[0] == "web:t6"
-        extras = call.args[1]
-        assert "trail" in extras
-        wire_trail = extras["trail"]
+        # The `final` event carries the wire-shaped trail. Wire shape uses
+        # `from`/`to` (frontend `TrailEntry`), not Python
+        # `from_agent`/`to_agent`.
+        finals = [e for e in events if e["event"] == "final"]
+        assert len(finals) == 1
+        wire_trail = finals[0]["data"]["trail"]
         assert len(wire_trail) == 2
-        # Wire shape uses `from`/`to` (frontend ``TrailEntry``), not Python
-        # ``from_agent``/``to_agent``.
         assert wire_trail[0] == {
             "hop": 1,
             "from": None,
@@ -327,15 +321,8 @@ class TestSupervisorStream:
         assert wire_trail[1]["from"] == "sales"
         assert wire_trail[1]["to"] == "project_manager"
 
-        # The `final` event also carries the wire-shaped trail.
-        finals = [e for e in events if e["event"] == "final"]
-        assert finals[0]["data"]["trail"] == wire_trail
-
     @pytest.mark.asyncio
-    async def test_trail_not_persisted_when_empty(self, redis_store):
-        """No trail entries -> no rewrite call (defensive: keeps Redis writes
-        proportional to actual collaboration)."""
-        redis_store.update_last_message_extras = AsyncMock(return_value=True)
+    async def test_empty_trail_yields_empty_wire_trail(self, redis_store):
         chunks = [
             {
                 "supervisor": {
@@ -356,8 +343,9 @@ class TestSupervisorStream:
             },
         ]
         service = _make_service(redis_store, chunks)
-        await _collect(service.stream_web_message("web:t7", "How much?"))
-        redis_store.update_last_message_extras.assert_not_awaited()
+        events = await _collect(service.stream_web_message("web:t7", "How much?"))
+        finals = [e for e in events if e["event"] == "final"]
+        assert finals[0]["data"]["trail"] == []
 
     @pytest.mark.asyncio
     async def test_passes_thread_id_for_checkpointer(self, redis_store):

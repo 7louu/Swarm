@@ -47,66 +47,6 @@ class RedisStore:
     def _key(self, *parts: str) -> str:
         return ":".join((self._config.key_prefix, *parts))
 
-    async def get_messages(self, conversation_id: str) -> list[dict]:
-        raw = await self._conn.lrange(self._key("conv", conversation_id, "messages"), 0, -1)
-        return [json.loads(item) for item in raw]
-
-    async def add_message(self, conversation_id: str, message: dict) -> None:
-        key = self._key("conv", conversation_id, "messages")
-        async with self._conn.pipeline(transaction=True) as pipe:
-            pipe.rpush(key, json.dumps(message))
-            pipe.ltrim(key, -self._config.max_messages, -1)
-            pipe.expire(key, self._config.conversation_ttl)
-            await pipe.execute()
-
-    async def update_last_message_extras(self, conversation_id: str, extras: dict) -> bool:
-        if not extras:
-            return False
-        key = self._key("conv", conversation_id, "messages")
-        try:
-            raw = await self._conn.lindex(key, -1)
-            if raw is None:
-                return False
-            message = json.loads(raw)
-            existing = message.get("additional_kwargs") or {}
-            existing.update(extras)
-            message["additional_kwargs"] = existing
-            await self._conn.lset(key, -1, json.dumps(message))
-            return True
-        except Exception as exc:
-            logging.warning(
-                "RedisStore: update_last_message_extras failed: %s",
-                exc,
-                extra={"conversation_id": conversation_id},
-            )
-            return False
-
-    async def get_current_agent(self, conversation_id: str) -> Optional[str]:
-        return await self._conn.get(self._key("conv", conversation_id, "current_agent"))
-
-    async def set_current_agent(self, conversation_id: str, agent_name: str) -> None:
-        key = self._key("conv", conversation_id, "current_agent")
-        await self._conn.set(key, agent_name, ex=self._config.conversation_ttl)
-
-    async def get_user_info(self, conversation_id: str) -> Optional[dict]:
-        raw = await self._conn.get(self._key("conv", conversation_id, "user_info"))
-        return json.loads(raw) if raw else None
-
-    async def set_user_info(self, conversation_id: str, info: dict) -> None:
-        key = self._key("conv", conversation_id, "user_info")
-        await self._conn.set(key, json.dumps(info), ex=self._config.conversation_ttl)
-
-    async def get_transfer_history(self, conversation_id: str) -> list[dict]:
-        raw = await self._conn.lrange(self._key("conv", conversation_id, "transfers"), 0, -1)
-        return [json.loads(item) for item in raw]
-
-    async def add_transfer(self, conversation_id: str, transfer: dict) -> None:
-        key = self._key("conv", conversation_id, "transfers")
-        async with self._conn.pipeline(transaction=True) as pipe:
-            pipe.rpush(key, json.dumps(transfer))
-            pipe.expire(key, self._config.conversation_ttl)
-            await pipe.execute()
-
     async def get_session(self, session_id: str) -> Optional[dict]:
         raw = await self._conn.get(self._key("session", session_id))
         return json.loads(raw) if raw else None
@@ -208,16 +148,3 @@ class RedisStore:
         data = json.loads(raw)
         data["title"] = title
         await self._conn.set(key, json.dumps(data), keepttl=True)
-
-    async def delete_conversation(self, session_id: str) -> None:
-        keys = [
-            self._key("conv", session_id, "messages"),
-            self._key("conv", session_id, "current_agent"),
-            self._key("conv", session_id, "user_info"),
-            self._key("conv", session_id, "transfers"),
-            self._key("session", session_id),
-        ]
-        async with self._conn.pipeline(transaction=True) as pipe:
-            for key in keys:
-                pipe.delete(key)
-            await pipe.execute()

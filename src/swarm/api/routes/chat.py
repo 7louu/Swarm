@@ -7,6 +7,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse, StreamingResponse
+from langchain_core.messages import AIMessage, HumanMessage
 
 from swarm.agents.errors import AgentExecutionError
 from swarm.api.auth.dependencies import get_current_user
@@ -22,6 +23,7 @@ from swarm.api.models.chat_models import (
     CreateSessionRequest,
     RenameSessionRequest,
 )
+from swarm.api.services.conversation import _trail_to_wire
 from swarm.database.models.user import User
 
 router = APIRouter(prefix="/chat")
@@ -137,25 +139,52 @@ async def get_history(
     current_user: User = Depends(get_current_user),
 ):
     await _validate_session_ownership(request, session_id, current_user)
-    redis_store = request.app.state.redis_store
 
-    raw_messages = await redis_store.get_messages(session_id)
-    current_agent = await redis_store.get_current_agent(session_id)
-
-    _type_map = {"human": "user", "ai": "assistant"}
-
-    messages = [
-        ChatHistoryMessage(
-            type=_type_map[raw_type],
-            content=msg.get("content", ""),
-            timestamp=msg.get("timestamp"),
-            agent_name=msg.get("name"),
-            disabled_agent=(msg.get("additional_kwargs") or {}).get("disabled_agent"),
-            trail=(msg.get("additional_kwargs") or {}).get("trail") if _type_map[raw_type] == "assistant" else None,
+    # Load conversation state from the LangGraph checkpointer
+    agent_graph = request.app.state.agent_graph
+    snap = await agent_graph.aget_state({"configurable": {"thread_id": session_id, "checkpoint_ns": ""}})
+    values = getattr(snap, "values", None) or {}
+    if not values:
+        return ChatHistoryResponse(
+            session_id=session_id,
+            messages=[],
+            current_agent=None,
         )
-        for msg in raw_messages
-        if (raw_type := msg.get("type", "")) in _type_map
-    ]
+
+    raw_messages: list = values.get("messages") or []
+    current_agent = values.get("current_agent")
+    agent_trail = values.get("agent_trail") or []
+    wire_trail = _trail_to_wire(agent_trail)
+
+    messages: list[ChatHistoryMessage] = []
+    for raw in raw_messages:
+        if isinstance(raw, HumanMessage):
+            wire_type = "user"
+        elif isinstance(raw, AIMessage):
+            wire_type = "assistant"
+        else:
+            # SystemMessage, ToolMessage, etc. are internal and never
+            # surfaced to the chat UI.
+            continue
+        extras = getattr(raw, "additional_kwargs", None) or {}
+        ts = extras.get("timestamp")
+        messages.append(
+            ChatHistoryMessage(
+                type=wire_type,
+                content=raw.content if isinstance(raw.content, str) else str(raw.content),
+                timestamp=ts,
+                agent_name=getattr(raw, "name", None),
+                disabled_agent=extras.get("disabled_agent") if wire_type == "assistant" else None,
+                trail=None,
+            )
+        )
+
+    # Surface the per-conversation trail on the most recent assistant
+    if wire_trail:
+        for msg in reversed(messages):
+            if msg.type == "assistant":
+                msg.trail = wire_trail
+                break
 
     return ChatHistoryResponse(
         session_id=session_id,
@@ -233,8 +262,21 @@ async def delete_session(
     await _validate_session_ownership(request, session_id, current_user)
     redis_store = request.app.state.redis_store
 
-    await redis_store.delete_conversation(session_id)
+    # Wipe Redis session metadata + the user's session-index entry.
+    await redis_store.delete_session(session_id)
     await redis_store.remove_user_session(str(current_user.id), session_id)
+
+    # Wipe LangGraph checkpointer state.
+    checkpointer = getattr(request.app.state, "checkpointer", None)
+    if checkpointer is not None:
+        try:
+            await checkpointer.adelete_thread(session_id)
+        except Exception as exc:
+            logging.warning(
+                "Chat delete_session: checkpointer adelete_thread failed: %s",
+                exc,
+                extra={"session_id": session_id},
+            )
 
     logging.info(
         "Chat session deleted: session_id=%s, user_id=%s",

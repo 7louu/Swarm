@@ -4,12 +4,13 @@ from datetime import datetime, timezone
 from typing import Optional
 from uuid import UUID
 
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
 from swarm.agents.errors import AgentExecutionError, AgentTimeoutError
 from swarm.agents.state import AgentState
 from swarm.agents.tool_registry import ToolRegistry
 from swarm.api.services.feature_flags import FeatureFlagService
+from swarm.database.models.message_log import MessageLog
 from swarm.database.models.user import UserRole
 from swarm.integrations.chatwoot.client import ChatwootClient
 from swarm.integrations.llm.base import BaseLLMService
@@ -62,61 +63,6 @@ class ConversationService:
         self.feature_flag_service = feature_flag_service
         self._chatwoot_system_user_id: Optional[UUID] = None
 
-    @staticmethod
-    def _dict_to_base_message(msg_dict: dict) -> BaseMessage:
-        msg_type = msg_dict.get("type", "").lower()
-        content = msg_dict.get("content", "")
-        name = msg_dict.get("name")
-        additional_kwargs = msg_dict.get("additional_kwargs", {})
-
-        if msg_type == "human":
-            return HumanMessage(content=content, name=name, additional_kwargs=additional_kwargs)
-        elif msg_type == "ai":
-            tool_calls = msg_dict.get("tool_calls", [])
-            return AIMessage(
-                content=content,
-                name=name,
-                tool_calls=tool_calls,
-                additional_kwargs=additional_kwargs,
-            )
-        elif msg_type == "system":
-            return SystemMessage(content=content, name=name, additional_kwargs=additional_kwargs)
-        elif msg_type == "tool":
-            tool_call_id = msg_dict.get("tool_call_id", "")
-            return ToolMessage(content=content, tool_call_id=tool_call_id, name=name)
-        else:
-            return HumanMessage(content=content, name=name, additional_kwargs=additional_kwargs)
-
-    @staticmethod
-    def _base_message_to_dict(msg: BaseMessage) -> dict:
-        msg_type_map = {
-            "human": "human",
-            "ai": "ai",
-            "system": "system",
-            "tool": "tool",
-        }
-        msg_type = msg_type_map.get(msg.type, msg.type)
-
-        result = {
-            "type": msg_type,
-            "content": msg.content,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        }
-
-        if hasattr(msg, "tool_calls") and msg.tool_calls:
-            result["tool_calls"] = msg.tool_calls
-
-        if hasattr(msg, "name") and msg.name:
-            result["name"] = msg.name
-
-        if hasattr(msg, "additional_kwargs") and msg.additional_kwargs:
-            result["additional_kwargs"] = msg.additional_kwargs
-
-        if hasattr(msg, "tool_call_id") and getattr(msg, "tool_call_id", None):
-            result["tool_call_id"] = msg.tool_call_id
-
-        return result
-
     async def _process_message(self, session_id: str, message: str, user_id: Optional[UUID] = None) -> dict:
         start_time = time.time()
 
@@ -124,28 +70,11 @@ class ConversationService:
             "ConversationService: started processing message",
             extra={"session_id": session_id, "message_length": len(message)},
         )
-        messages_dicts = await self.redis_store.get_messages(session_id)
-        history_count = len(messages_dicts)
-        messages: list[BaseMessage] = [self._dict_to_base_message(msg_dict) for msg_dict in messages_dicts]
-        user_message = HumanMessage(content=message)
-        messages.append(user_message)
 
-        # Persist the user message FIRST. Previously this happened after the
-        # graph ran, which meant a graph crash silently lost the user's turn
-        # from the conversation history.
-        await self.redis_store.add_message(session_id, self._base_message_to_dict(user_message))
-
-        current_agent = await self.redis_store.get_current_agent(session_id)
-
+        # LangGraph will load prior `messages`, `current_agent`, etc. via thread_id.
         state: AgentState = {
-            "messages": messages,
-            "current_agent": current_agent or "supervisor",
+            "messages": [HumanMessage(content=message)],
             "session_id": session_id,
-            "disabled_agent": None,
-            "next_agent": None,
-            "handoff_context": None,
-            "agent_trail": [],
-            "hop_count": 0,
         }
 
         config = {
@@ -167,7 +96,6 @@ class ConversationService:
         try:
             result = await self.agent_graph.ainvoke(state, config=config)
         except AgentExecutionError as exc:
-            await self._persist_system_error(session_id, exc.code, str(exc))
             elapsed = time.time() - start_time
             logging.error(
                 "ConversationService: agent execution failed: %s: %s",
@@ -177,22 +105,10 @@ class ConversationService:
             )
             raise
         except TimeoutError as exc:
-            await self._persist_system_error(session_id, "timeout", str(exc) or "Agent timed out")
             raise AgentTimeoutError(str(exc) or "Agent timed out") from exc
         except KeyError as exc:
-            # Missing configurable -> wiring bug, surface as agent_misconfigured.
-            await self._persist_system_error(
-                session_id,
-                "agent_misconfigured",
-                f"Missing configuration: {exc}",
-            )
             raise AgentExecutionError(f"Missing configuration: {exc}", code="agent_misconfigured") from exc
         except Exception as exc:
-            await self._persist_system_error(
-                session_id,
-                "agent_failed",
-                f"{type(exc).__name__}: {exc}",
-            )
             elapsed = time.time() - start_time
             logging.exception(
                 "ConversationService: unexpected agent error",
@@ -201,18 +117,7 @@ class ConversationService:
             raise AgentExecutionError(str(exc) or "Agent execution failed") from exc
 
         final_messages: list[BaseMessage] = result.get("messages", [])
-        # `history_count + 1` accounts for the user message we already
-        # persisted above; only persist messages produced by the graph.
-        new_messages = final_messages[history_count + 1 :]
-        last_msg_timestamp: Optional[str] = None
-        for msg in new_messages:
-            msg_dict = self._base_message_to_dict(msg)
-            await self.redis_store.add_message(session_id, msg_dict)
-            if isinstance(msg, AIMessage):
-                last_msg_timestamp = msg_dict.get("timestamp")
-
         final_agent = result.get("current_agent", "supervisor")
-        await self.redis_store.set_current_agent(session_id, final_agent)
 
         content = ""
         disabled_agent: Optional[str] = None
@@ -252,7 +157,7 @@ class ConversationService:
             "session_id": session_id,
             "transfer_occurred": transfer_occurred,
             "disabled_agent": disabled_agent,
-            "timestamp": last_msg_timestamp,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
     async def _stream_supervisor_mode(
@@ -290,7 +195,7 @@ class ConversationService:
                         reason = handoff_ctx.get("reason", "") or ""
                         last_supervisor_reason = reason
                         # Map FINISH -> "END" in the wire event for the UI;
-                        # internal sentinel naming stays in handoff_context.
+                        # internal naming stays in handoff_context.
                         to_agent_label = "END" if (next_agent in (None, "FINISH")) else str(next_agent)
                         yield {
                             "event": "supervisor_decision",
@@ -303,8 +208,10 @@ class ConversationService:
                         }
                         # Apology messages live on the supervisor update for
                         # disabled / hop_cap / unknown / supervisor_timeout.
+                        # Persistence is handled by the checkpointer (the
+                        # supervisor node already wrote them to state); we
+                        # only inspect them here for wire output.
                         for msg in node_update.get("messages") or []:
-                            await self.redis_store.add_message(session_id, self._base_message_to_dict(msg))
                             if isinstance(msg, AIMessage) and isinstance(msg.content, str):
                                 if msg.content.strip():
                                     last_content = msg.content
@@ -321,7 +228,6 @@ class ConversationService:
                         "data": {"agent": node_name},
                     }
                     for msg in node_update.get("messages") or []:
-                        await self.redis_store.add_message(session_id, self._base_message_to_dict(msg))
                         if isinstance(msg, AIMessage) and isinstance(msg.content, str) and msg.content.strip():
                             last_content = msg.content
                             last_agent = node_name
@@ -339,7 +245,6 @@ class ConversationService:
                                 },
                             }
         except AgentExecutionError as exc:
-            await self._persist_system_error(session_id, exc.code, str(exc))
             yield {
                 "event": "error",
                 "data": {"code": exc.code, "message": str(exc), "retriable": exc.retriable},
@@ -347,7 +252,6 @@ class ConversationService:
             return
         except TimeoutError as exc:
             detail = str(exc) or "Agent timed out"
-            await self._persist_system_error(session_id, "timeout", detail)
             yield {
                 "event": "error",
                 "data": {"code": "timeout", "message": detail, "retriable": True},
@@ -355,7 +259,6 @@ class ConversationService:
             return
         except KeyError as exc:
             detail = f"Missing configuration: {exc}"
-            await self._persist_system_error(session_id, "agent_misconfigured", detail)
             yield {
                 "event": "error",
                 "data": {
@@ -367,7 +270,6 @@ class ConversationService:
             return
         except Exception as exc:
             detail = f"{type(exc).__name__}: {exc}"
-            await self._persist_system_error(session_id, "agent_failed", detail)
             logging.exception(
                 "ConversationService: stream_web_message (supervisor) unexpected error",
                 extra={"session_id": session_id},
@@ -382,23 +284,33 @@ class ConversationService:
             }
             return
 
-        # Stable current_agent for Redis: prefer the last specialist that
-        # actually replied; fall back to "supervisor" for pure-apology turns.
+        # Stable current_agent: prefer the last specialist that actually
+        # replied; fall back to "supervisor" for pure-apology turns. The
+        # graph itself wrote `current_agent` to the checkpoint; this value
+        # is only used for the wire payload + the fallback persistence below.
         final_agent = last_specialist_agent or "supervisor"
-        await self.redis_store.set_current_agent(session_id, final_agent)
 
         # Empty-content fallback so the UI never renders an empty
-        # assistant bubble.
+        # assistant bubble. Persist via aupdate_state so the fallback
+        # survives reload (the graph never produced this message).
         if not last_content.strip():
             fallback = "I wasn't able to produce a response for that. Could you rephrase or add a bit more detail?"
             fallback_msg = AIMessage(content=fallback)
-            await self.redis_store.add_message(session_id, self._base_message_to_dict(fallback_msg))
+            try:
+                await self.agent_graph.aupdate_state(
+                    config,
+                    {"messages": [fallback_msg], "current_agent": final_agent},
+                )
+            except Exception as exc:
+                logging.warning(
+                    "ConversationService: failed to persist fallback message: %s",
+                    exc,
+                    extra={"session_id": session_id},
+                )
             last_content = fallback
             last_agent = final_agent
 
         wire_trail = _trail_to_wire(accumulated_trail)
-        if wire_trail:
-            await self.redis_store.update_last_message_extras(session_id, {"trail": wire_trail})
 
         yield {
             "event": "final",
@@ -431,29 +343,6 @@ class ConversationService:
             },
         }
 
-    async def _persist_system_error(self, session_id: str, code: str, detail: str) -> None:
-        """Persist a system error marker to Redis history.
-
-        Failure here is logged but never re-raised — losing the marker is
-        acceptable; what matters is that the original exception bubbles up.
-        """
-        try:
-            await self.redis_store.add_message(
-                session_id,
-                {
-                    "type": "system",
-                    "content": f"[error] {detail}",
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                    "additional_kwargs": {"error_code": code},
-                },
-            )
-        except Exception as exc:
-            logging.warning(
-                "ConversationService: failed to persist system error marker: %s",
-                exc,
-                extra={"session_id": session_id},
-            )
-
     async def _write_message_logs(
         self,
         *,
@@ -465,8 +354,6 @@ class ConversationService:
         latency_ms: int,
     ) -> None:
         try:
-            from swarm.database.models.message_log import MessageLog
-
             async with self.tool_registry.session_factory() as db_session:
                 db_session.add(
                     MessageLog(
@@ -508,13 +395,6 @@ class ConversationService:
 
         start_time = time.time()
 
-        messages_dicts = await self.redis_store.get_messages(session_id)
-        history_messages: list[BaseMessage] = [self._dict_to_base_message(m) for m in messages_dicts]
-        user_message = HumanMessage(content=message)
-        history_messages.append(user_message)
-
-        await self.redis_store.add_message(session_id, self._base_message_to_dict(user_message))
-
         yield {
             "event": "ack",
             "data": {
@@ -523,16 +403,12 @@ class ConversationService:
             },
         }
 
-        current_agent = await self.redis_store.get_current_agent(session_id)
+        # The checkpointer is the canonical store for prior turns; we feed
+        # only the new user turn here. LangGraph hydrates `messages`,
+        # `current_agent`, etc. via thread_id.
         state: AgentState = {
-            "messages": history_messages,
-            "current_agent": current_agent or "supervisor",
+            "messages": [HumanMessage(content=message)],
             "session_id": session_id,
-            "disabled_agent": None,
-            "next_agent": None,
-            "handoff_context": None,
-            "agent_trail": [],
-            "hop_count": 0,
         }
         config = {
             "configurable": {
@@ -561,12 +437,6 @@ class ConversationService:
             yield evt
 
     async def _resolve_chatwoot_system_user(self) -> Optional[UUID]:
-        """Resolve the system user that owns Chatwoot-generated artifacts.
-
-        Chatwoot conversations are operator-managed: artifacts created during
-        them are owned by the first super-admin account. The lookup is cached
-        on the service instance after the first call.
-        """
         if self._chatwoot_system_user_id is not None:
             return self._chatwoot_system_user_id
 
