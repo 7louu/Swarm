@@ -188,6 +188,14 @@ class TestProcessMessage:
         assert "llm_service" in configurable
 
     @pytest.mark.asyncio
+    async def test_passes_thread_id_for_checkpointer(self, service, mock_agent_graph):
+        await service._process_message("web:abc", "Hello")
+
+        configurable = mock_agent_graph.ainvoke.call_args[1]["config"]["configurable"]
+        assert configurable["thread_id"] == "web:abc"
+        assert configurable["checkpoint_ns"] == ""
+
+    @pytest.mark.asyncio
     async def test_error_propagates(self, service, mock_agent_graph):
         mock_agent_graph.ainvoke.side_effect = RuntimeError("Graph crashed")
 

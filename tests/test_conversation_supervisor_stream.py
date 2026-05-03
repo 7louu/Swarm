@@ -358,3 +358,26 @@ class TestSupervisorStream:
         service = _make_service(redis_store, chunks)
         await _collect(service.stream_web_message("web:t7", "How much?"))
         redis_store.update_last_message_extras.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_passes_thread_id_for_checkpointer(self, redis_store):
+        captured: dict = {}
+
+        async def _capturing_astream(state, *, config=None, **kwargs):
+            captured["config"] = config
+            for _ in []:
+                yield  # pragma: no cover
+
+        graph = MagicMock()
+        graph.astream = _capturing_astream
+        service = ConversationService(
+            redis_store=redis_store,
+            agent_graph=graph,
+            context_builder=MagicMock(),
+            supervisor_llm=MagicMock(),
+            tool_registry=MagicMock(),
+        )
+        await _collect(service.stream_web_message("web:thread-xyz", "hi"))
+        configurable = captured["config"]["configurable"]
+        assert configurable["thread_id"] == "web:thread-xyz"
+        assert configurable["checkpoint_ns"] == ""

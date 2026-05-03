@@ -1,5 +1,6 @@
 import logging
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
@@ -33,7 +34,7 @@ def route_from_supervisor(state: AgentState) -> str:
     return END
 
 
-def build_supervisor_graph() -> CompiledStateGraph:
+def build_supervisor_graph(checkpointer: BaseCheckpointSaver | None = None) -> CompiledStateGraph:
     graph = StateGraph(AgentState)
 
     graph.add_node("supervisor", supervisor_node)
@@ -57,6 +58,9 @@ def build_supervisor_graph() -> CompiledStateGraph:
         },
     )
 
-    compiled_graph = graph.compile()
-    logging.info("Supervisor StateGraph compiled successfully")
+    compiled_graph = graph.compile(checkpointer=checkpointer)
+    logging.info(
+        "Supervisor StateGraph compiled successfully (checkpointer=%s)",
+        "enabled" if checkpointer is not None else "disabled",
+    )
     return compiled_graph

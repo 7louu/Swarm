@@ -62,3 +62,16 @@ class TestBuildSupervisorGraph:
         assert "supervisor" in node_names
         for specialist in ("tech_support", "sales", "project_manager", "marketing"):
             assert specialist in node_names
+
+    def test_compiles_without_checkpointer_by_default(self):
+        graph = build_supervisor_graph()
+        assert graph.checkpointer is None
+
+    def test_forwards_checkpointer_to_compile(self):
+        from unittest.mock import MagicMock
+
+        from langgraph.checkpoint.base import BaseCheckpointSaver
+
+        checkpointer = MagicMock(spec=BaseCheckpointSaver)
+        graph = build_supervisor_graph(checkpointer=checkpointer)
+        assert graph.checkpointer is checkpointer

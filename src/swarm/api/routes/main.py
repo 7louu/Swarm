@@ -7,6 +7,7 @@ from arq.connections import RedisSettings, create_pool
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from langgraph.checkpoint.redis.aio import AsyncRedisSaver
 from sqlalchemy import text
 
 from swarm.agents.graph import build_supervisor_graph
@@ -107,6 +108,17 @@ async def lifespan(app: FastAPI):
         logging.warning("Qdrant unavailable at API startup: %s; running without RAG", exc)
         qdrant_service = None
     app.state.qdrant_service = qdrant_service
+    redis_url = f"redis://:{config.redis_password}@{config.redis_host}:{config.redis_port}"
+    try:
+        checkpointer: AsyncRedisSaver | None = AsyncRedisSaver(
+            redis_url=redis_url,
+            ttl={"default_ttl": 1440, "refresh_on_read": True},
+        )
+        await checkpointer.asetup()
+    except Exception as exc:
+        logging.warning("LangGraph checkpointer unavailable: %s; running without checkpointer", exc)
+        checkpointer = None
+    app.state.checkpointer = checkpointer
     supervisor_llm = make_chat_model("supervisor", llm_config, llm_service=app.state.llm_service)
     app.state.supervisor_llm = supervisor_llm
     context_builder = ContextBuilder(knowledge_loader, templates_dir=str(_package_root / "prompts"))
@@ -117,7 +129,7 @@ async def lifespan(app: FastAPI):
         linkedin_client=app.state.linkedin_client,
     )
     app.state.tool_registry = tool_registry
-    agent_graph = build_supervisor_graph()
+    agent_graph = build_supervisor_graph(checkpointer=checkpointer)
     app.state.agent_graph = agent_graph
     feature_flag_service = FeatureFlagService(session_factory=session_factory)
     app.state.feature_flag_service = feature_flag_service
@@ -139,6 +151,11 @@ async def lifespan(app: FastAPI):
     await app.state.telegram_client.close()
     if qdrant_service is not None:
         qdrant_service.close()
+    if checkpointer is not None and getattr(checkpointer, "_owns_its_client", False):
+        try:
+            await checkpointer._redis.aclose()
+        except Exception as exc:
+            logging.warning("Failed to close checkpointer Redis client: %s", exc)
     await db_engine.dispose()
     await app.state.redis_pool.aclose()
     await app.state.redis_store.close()

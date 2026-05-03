@@ -150,6 +150,8 @@ class ConversationService:
 
         config = {
             "configurable": {
+                "thread_id": session_id,
+                "checkpoint_ns": "",
                 "context_builder": self.context_builder,
                 "supervisor_llm": self.supervisor_llm,
                 "tool_registry": self.tool_registry,
@@ -534,6 +536,8 @@ class ConversationService:
         }
         config = {
             "configurable": {
+                "thread_id": session_id,
+                "checkpoint_ns": "",
                 "context_builder": self.context_builder,
                 "supervisor_llm": self.supervisor_llm,
                 "tool_registry": self.tool_registry,
