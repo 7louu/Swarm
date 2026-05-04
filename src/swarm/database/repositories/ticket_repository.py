@@ -7,8 +7,6 @@ will implement the same interface against the HubSpot API without requiring
 changes to the agent tools.
 """
 
-from __future__ import annotations
-
 from abc import ABC, abstractmethod
 from typing import Optional
 from uuid import UUID
