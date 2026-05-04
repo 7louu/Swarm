@@ -25,6 +25,7 @@ import type { ChatStreamPhase } from "@/features/chat/queries";
 import type { AgentName, ChatHistoryResponse } from "@/types";
 import type { ChatViewMessage } from "@/features/chat/types";
 import { useSkillsQuery } from "@/features/studio/queries";
+import { closeSessionWs } from "@/features/chat/lib/ws";
 
 interface ChatViewProps {
   sessionId: string | null;
@@ -64,6 +65,17 @@ export function ChatView({ sessionId }: ChatViewProps) {
     if (sessionId) {
       composerRef.current?.focus();
     }
+  }, [sessionId]);
+
+  // Close the WebSocket when the user navigates away from this session or
+  // switches to a different session. The pool keeps the connection alive
+  // across turns on the same page, but there is no reason to hold it open
+  // once this component unmounts or the active session changes.
+  useEffect(() => {
+    if (!sessionId) return;
+    return () => {
+      closeSessionWs(sessionId);
+    };
   }, [sessionId]);
 
   // Hydrate the stream phase to "interrupted" on first load if the session

@@ -324,7 +324,7 @@ async def _ws_run_turn(
             extra={"session_id": session_id},
         )
         raise
-    except Exception as exc:  # safety net; service emits its own `error`
+    except Exception:
         logging.exception(
             "WS chat: unexpected exception leaked from service",
             extra={"session_id": session_id},
@@ -334,7 +334,7 @@ async def _ws_run_turn(
             "error",
             {
                 "code": "agent_failed",
-                "message": str(exc) or "Streaming failed",
+                "message": "An unexpected error occurred. Please try again.",
                 "retriable": True,
             },
         )
