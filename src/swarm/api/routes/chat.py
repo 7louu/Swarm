@@ -1,33 +1,39 @@
 import asyncio
-import json
 import logging
 import re
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from langchain_core.messages import AIMessage, HumanMessage
 
-from swarm.agents.errors import AgentExecutionError
-from swarm.api.auth.dependencies import get_current_user
+from swarm.api.auth.dependencies import (
+    WS_POLICY_VIOLATION,
+    WsAuthError,
+    get_current_user,
+    get_current_user_ws,
+)
 from swarm.api.models.chat_models import (
-    ChatErrorPayload,
-    ChatErrorResponse,
     ChatHistoryMessage,
     ChatHistoryResponse,
-    ChatMessageRequest,
-    ChatMessageResponse,
     ChatSessionListResponse,
     ChatSessionResponse,
     CreateSessionRequest,
     PendingInterrupt,
     RenameSessionRequest,
-    ResumeRequest,
 )
 from swarm.api.services.conversation import _extract_pending_interrupt, _trail_to_wire
 from swarm.database.models.user import User
+from swarm.database.session import get_session
 
 router = APIRouter(prefix="/chat")
 
@@ -43,13 +49,12 @@ def _derive_title(message: str, max_length: int = 50) -> str:
     return truncated[:last_space] if last_space > 0 else truncated
 
 
-async def _validate_session_ownership(request: Request, session_id: str, user: User) -> dict:
+async def _check_session_ownership(redis_store, session_id: str, user: User) -> dict:
     if not _SESSION_ID_RE.match(session_id):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid session ID format",
         )
-    redis_store = request.app.state.redis_store
     session_data = await redis_store.get_session(session_id)
     if session_data is None:
         raise HTTPException(
@@ -62,6 +67,10 @@ async def _validate_session_ownership(request: Request, session_id: str, user: U
             detail="Access denied",
         )
     return session_data
+
+
+async def _validate_session_ownership(request: Request, session_id: str, user: User) -> dict:
+    return await _check_session_ownership(request.app.state.redis_store, session_id, user)
 
 
 @router.post(
@@ -206,63 +215,6 @@ async def get_history(
     )
 
 
-@router.post(
-    "/message",
-    response_model=ChatMessageResponse,
-    responses={
-        500: {"model": ChatErrorResponse},
-        502: {"model": ChatErrorResponse},
-        504: {"model": ChatErrorResponse},
-    },
-)
-async def send_message(
-    body: ChatMessageRequest,
-    request: Request,
-    current_user: User = Depends(get_current_user),
-):
-    session_data = await _validate_session_ownership(request, body.session_id, current_user)
-    redis_store = request.app.state.redis_store
-    conversation_service = request.app.state.conversation_service
-
-    session_title: Optional[str] = None
-    if session_data.get("title") is None:
-        session_title = _derive_title(body.message)
-        await redis_store.update_session_title(body.session_id, session_title)
-
-    try:
-        result = await conversation_service.handle_web_message(body.session_id, body.message, user_id=current_user.id)
-    except AgentExecutionError as exc:
-        logging.warning(
-            "Chat send_message: agent error code=%s session_id=%s",
-            exc.code,
-            body.session_id,
-        )
-        envelope = ChatErrorResponse(
-            error=ChatErrorPayload(
-                code=exc.code,
-                message=str(exc),
-                retriable=exc.retriable,
-            )
-        )
-        return JSONResponse(
-            status_code=exc.http_status,
-            content=envelope.model_dump(),
-        )
-
-    raw_ts = result.get("timestamp")
-    response_ts = datetime.fromisoformat(raw_ts) if raw_ts else datetime.now(timezone.utc)
-
-    return ChatMessageResponse(
-        agent_name=result["agent_name"],
-        content=result["content"],
-        session_id=result["session_id"],
-        timestamp=response_ts,
-        transfer_occurred=result["transfer_occurred"],
-        session_title=session_title,
-        disabled_agent=result.get("disabled_agent"),
-    )
-
-
 @router.delete(
     "/session/{session_id}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -320,126 +272,244 @@ async def rename_session(
     )
 
 
-def _format_sse(event_name: str, data: dict) -> bytes:
-    # Server-Sent Events frame: "event: <name>\ndata: <json>\n\n".
-    payload = json.dumps(data, separators=(",", ":"), default=str)
-    return f"event: {event_name}\ndata: {payload}\n\n".encode("utf-8")
+WS_HEARTBEAT_INTERVAL = 30.0
 
 
-@router.post("/stream")
-async def stream_message(
-    body: ChatMessageRequest,
-    request: Request,
-    current_user: User = Depends(get_current_user),
-):
-    session_data = await _validate_session_ownership(request, body.session_id, current_user)
-    redis_store = request.app.state.redis_store
-    conversation_service = request.app.state.conversation_service
+async def _ws_send(websocket: WebSocket, event: str, data: dict) -> None:
+    try:
+        await websocket.send_json({"event": event, "data": data})
+    except Exception as exc:
+        logging.debug("WS send failed (peer likely disconnected): %s", exc)
 
-    session_title: Optional[str] = None
-    if session_data.get("title") is None:
-        session_title = _derive_title(body.message)
-        await redis_store.update_session_title(body.session_id, session_title)
 
-    async def _event_source():
-        turn_registry = request.app.state.turn_registry
-        turn_registry.register(body.session_id, asyncio.current_task())
-        try:
-            if session_title is not None:
-                yield _format_sse(
-                    "session_title",
-                    {"session_id": body.session_id, "title": session_title},
-                )
-            async for event in conversation_service.stream_web_message(
-                body.session_id, body.message, user_id=current_user.id
-            ):
-                yield _format_sse(event["event"], event["data"])
-        except asyncio.CancelledError:
-            logging.info(
-                "Chat stream_message: turn cancelled",
-                extra={"session_id": body.session_id},
+async def _ws_heartbeat(websocket: WebSocket, interval: float) -> None:
+    try:
+        while True:
+            await asyncio.sleep(interval)
+            await websocket.send_json({"event": "ping", "data": {}})
+    except (asyncio.CancelledError, WebSocketDisconnect):
+        raise
+    except Exception as exc:
+        logging.debug("WS heartbeat ended: %s", exc)
+
+
+async def _ws_run_turn(
+    websocket: WebSocket,
+    *,
+    session_id: str,
+    user_id,
+    is_resume: bool,
+    content: str,
+    conversation_service,
+    turn_registry,
+    pending_session_title: Optional[str],
+) -> None:
+    turn_registry.register(session_id, asyncio.current_task())
+    try:
+        if pending_session_title is not None:
+            await _ws_send(
+                websocket,
+                "session_title",
+                {"session_id": session_id, "title": pending_session_title},
             )
-            raise
-        except Exception as exc:  # safety net; service emits its own error event
-            logging.exception(
-                "Chat stream_message: unexpected exception leaked from service",
-                extra={"session_id": body.session_id},
-            )
-            yield _format_sse(
-                "error",
-                {
-                    "code": "agent_failed",
-                    "message": str(exc) or "Streaming failed",
-                    "retriable": True,
-                },
-            )
-        finally:
-            turn_registry.deregister(body.session_id)
-
-    return StreamingResponse(
-        _event_source(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache, no-transform",
-            "X-Accel-Buffering": "no",
-            "Connection": "keep-alive",
-        },
-    )
-
-
-@router.post("/resume")
-async def resume_message(
-    body: ResumeRequest,
-    request: Request,
-    current_user: User = Depends(get_current_user),
-):
-    await _validate_session_ownership(request, body.session_id, current_user)
-    agent_graph = request.app.state.agent_graph
-    conversation_service = request.app.state.conversation_service
-
-    snap = await agent_graph.aget_state({"configurable": {"thread_id": body.session_id, "checkpoint_ns": ""}})
-    if _extract_pending_interrupt(snap) is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="No pending interrupt for this session",
+        if is_resume:
+            stream = conversation_service.resume_web_message(session_id, content, user_id=user_id)
+        else:
+            stream = conversation_service.stream_web_message(session_id, content, user_id=user_id)
+        async for event in stream:
+            await websocket.send_json({"event": event["event"], "data": event["data"]})
+    except asyncio.CancelledError:
+        logging.info(
+            "WS chat: turn cancelled",
+            extra={"session_id": session_id},
         )
+        raise
+    except Exception as exc:  # safety net; service emits its own `error`
+        logging.exception(
+            "WS chat: unexpected exception leaked from service",
+            extra={"session_id": session_id},
+        )
+        await _ws_send(
+            websocket,
+            "error",
+            {
+                "code": "agent_failed",
+                "message": str(exc) or "Streaming failed",
+                "retriable": True,
+            },
+        )
+    finally:
+        turn_registry.deregister(session_id)
 
-    async def _event_source():
-        turn_registry = request.app.state.turn_registry
-        turn_registry.register(body.session_id, asyncio.current_task())
-        try:
-            async for event in conversation_service.resume_web_message(
-                body.session_id, body.user_response, user_id=current_user.id
-            ):
-                yield _format_sse(event["event"], event["data"])
-        except asyncio.CancelledError:
-            logging.info(
-                "Chat resume_message: turn cancelled",
-                extra={"session_id": body.session_id},
-            )
-            raise
-        except Exception as exc:
-            logging.exception(
-                "Chat resume_message: unexpected exception leaked from service",
-                extra={"session_id": body.session_id},
-            )
-            yield _format_sse(
+
+@router.websocket("/ws/{session_id}")
+async def ws_chat(
+    websocket: WebSocket,
+    session_id: str,
+    db_session=Depends(get_session),
+) -> None:
+    # Auth + ownership BEFORE accept(). FastAPI delivers the handshake
+    # cookies via `websocket.cookies` regardless of accept timing.
+    if not _SESSION_ID_RE.match(session_id):
+        await websocket.close(code=WS_POLICY_VIOLATION, reason="Invalid session ID format")
+        return
+
+    redis_store = websocket.app.state.redis_store
+    conversation_service = websocket.app.state.conversation_service
+    turn_registry = websocket.app.state.turn_registry
+    agent_graph = websocket.app.state.agent_graph
+
+    try:
+        user = await get_current_user_ws(websocket, db_session)
+    except WsAuthError as exc:
+        await websocket.close(code=WS_POLICY_VIOLATION, reason=exc.reason)
+        return
+
+    try:
+        session_data = await _check_session_ownership(redis_store, session_id, user)
+    except HTTPException as exc:
+        await websocket.close(code=WS_POLICY_VIOLATION, reason=str(exc.detail))
+        return
+
+    await websocket.accept()
+    logging.info(
+        "WS chat: connected",
+        extra={"session_id": session_id, "user_id": str(user.id)},
+    )
+
+    heartbeat_task: Optional[asyncio.Task] = asyncio.create_task(_ws_heartbeat(websocket, WS_HEARTBEAT_INTERVAL))
+    turn_task: Optional[asyncio.Task] = None
+    # Mutable container so we can mutate the title across turns; first
+    # turn derives a title if none is set yet.
+    current_title: Optional[str] = session_data.get("title")
+
+    try:
+        while True:
+            try:
+                payload = await websocket.receive_json()
+            except WebSocketDisconnect:
+                raise
+            except Exception as exc:
+                # Malformed JSON or non-text frame; tell the client and
+                # keep the connection open.
+                await _ws_send(
+                    websocket,
+                    "error",
+                    {
+                        "code": "bad_payload",
+                        "message": f"Invalid frame: {exc}",
+                        "retriable": False,
+                    },
+                )
+                continue
+
+            msg_type = payload.get("type")
+
+            if msg_type == "pong":
+                continue
+
+            if msg_type == "stop":
+                if turn_task is not None and not turn_task.done():
+                    turn_task.cancel()
+                continue
+
+            if msg_type in ("message", "resume"):
+                # Supersede any in-flight turn (race-safety; the frontend
+                # should have awaited `done`/`error` before re-sending).
+                if turn_task is not None and not turn_task.done():
+                    turn_task.cancel()
+
+                if msg_type == "message":
+                    content = payload.get("content")
+                    if not isinstance(content, str) or not content.strip():
+                        await _ws_send(
+                            websocket,
+                            "error",
+                            {
+                                "code": "bad_payload",
+                                "message": "`content` must be a non-empty string",
+                                "retriable": False,
+                            },
+                        )
+                        continue
+                    pending_title: Optional[str] = None
+                    if current_title is None:
+                        pending_title = _derive_title(content)
+                        await redis_store.update_session_title(session_id, pending_title)
+                        current_title = pending_title
+                    is_resume = False
+                    turn_content = content
+                    pending_session_title = pending_title
+                else:
+                    user_response = payload.get("user_response")
+                    if not isinstance(user_response, str) or not user_response.strip():
+                        await _ws_send(
+                            websocket,
+                            "error",
+                            {
+                                "code": "bad_payload",
+                                "message": "`user_response` must be a non-empty string",
+                                "retriable": False,
+                            },
+                        )
+                        continue
+                    snap = await agent_graph.aget_state(
+                        {"configurable": {"thread_id": session_id, "checkpoint_ns": ""}}
+                    )
+                    if _extract_pending_interrupt(snap) is None:
+                        await _ws_send(
+                            websocket,
+                            "error",
+                            {
+                                "code": "no_pending_interrupt",
+                                "message": "No pending interrupt for this session",
+                                "retriable": False,
+                            },
+                        )
+                        continue
+                    is_resume = True
+                    turn_content = user_response
+                    pending_session_title = None
+
+                turn_task = asyncio.create_task(
+                    _ws_run_turn(
+                        websocket,
+                        session_id=session_id,
+                        user_id=user.id,
+                        is_resume=is_resume,
+                        content=turn_content,
+                        conversation_service=conversation_service,
+                        turn_registry=turn_registry,
+                        pending_session_title=pending_session_title,
+                    )
+                )
+                continue
+
+            await _ws_send(
+                websocket,
                 "error",
                 {
-                    "code": "agent_failed",
-                    "message": str(exc) or "Streaming failed",
-                    "retriable": True,
+                    "code": "bad_payload",
+                    "message": f"Unknown message type: {msg_type!r}",
+                    "retriable": False,
                 },
             )
-        finally:
-            turn_registry.deregister(body.session_id)
-
-    return StreamingResponse(
-        _event_source(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache, no-transform",
-            "X-Accel-Buffering": "no",
-            "Connection": "keep-alive",
-        },
-    )
+    except WebSocketDisconnect:
+        logging.info(
+            "WS chat: disconnected",
+            extra={"session_id": session_id, "user_id": str(user.id)},
+        )
+    except Exception:
+        logging.exception(
+            "WS chat: unexpected error",
+            extra={"session_id": session_id, "user_id": str(user.id)},
+        )
+    finally:
+        if heartbeat_task is not None and not heartbeat_task.done():
+            heartbeat_task.cancel()
+        if turn_task is not None and not turn_task.done():
+            turn_task.cancel()
+        try:
+            await websocket.close()
+        except Exception:
+            pass

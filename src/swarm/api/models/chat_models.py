@@ -12,40 +12,9 @@ class RenameSessionRequest(BaseModel):
     title: str = Field(min_length=1, max_length=100)
 
 
-class ChatMessageRequest(BaseModel):
-    session_id: str
-    message: str = Field(min_length=1, max_length=4000)
-
-
-class ResumeRequest(BaseModel):
-    session_id: str
-    user_response: str = Field(min_length=1, max_length=4000)
-
-
 class PendingInterrupt(BaseModel):
     question: str
     hop: Optional[int] = None
-
-
-class ChatErrorPayload(BaseModel):
-    code: str
-    message: str
-    retriable: bool = True
-
-
-class ChatErrorResponse(BaseModel):
-    ok: bool = False
-    error: ChatErrorPayload
-
-
-class ChatMessageResponse(BaseModel):
-    agent_name: str
-    content: str
-    session_id: str
-    timestamp: datetime
-    transfer_occurred: bool
-    session_title: Optional[str] = None
-    disabled_agent: Optional[str] = None
 
 
 class ChatSessionResponse(BaseModel):

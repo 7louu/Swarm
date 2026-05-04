@@ -12,7 +12,7 @@ import { MessageList } from "@/features/chat/components/message-list";
 import { ThinkingStrip } from "@/features/chat/components/thinking-strip";
 import { normalizeAgentName } from "@/features/chat/lib/message-utils";
 import {
-  cancelSseStream,
+  cancelWsStream,
   chatKeys,
   historyToViewMessages,
   useCreateSessionMutation,
@@ -132,7 +132,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
   }, []);
 
   const handleCancel = useCallback(() => {
-    cancelSseStream(sessionId);
+    cancelWsStream(sessionId);
   }, [sessionId]);
 
   const handleResume = useCallback(

@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, WebSocket, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -152,3 +152,40 @@ async def rate_limit_signup(request: Request) -> None:
             detail="Too many signup attempts. Try again later.",
             headers={"Retry-After": str(max(ttl, 1))},
         )
+
+
+# WebSocket close code 1008 is "policy violation" — used for auth failures.
+WS_POLICY_VIOLATION = 1008
+
+
+class WsAuthError(Exception):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+async def get_current_user_ws(websocket: WebSocket, session: AsyncSession) -> User:
+    cookie_name = get_auth_config().cookie_name
+    token = websocket.cookies.get(cookie_name)
+    if not token:
+        raise WsAuthError("Not authenticated")
+
+    try:
+        payload = decode_access_token(token)
+    except Exception as exc:
+        raise WsAuthError(f"Invalid token: {exc}") from exc
+
+    user_id = payload.get("sub")
+    if not user_id:
+        raise WsAuthError("Invalid token payload")
+
+    result = await session.execute(select(User).where(User.id == user_id))
+    user = result.scalars().first()
+    if user is None:
+        logging.warning("WS token references non-existent user: %s", user_id)
+        raise WsAuthError("User not found")
+    if not user.is_active:
+        logging.warning("WS deactivated user attempted access: %s", user_id)
+        raise WsAuthError("Account is deactivated")
+
+    return user

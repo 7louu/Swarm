@@ -93,7 +93,17 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
           )}
         >
           <div className={cn(!isDisabled && "text-foreground")}>
-            <MarkdownContent>{message.content}</MarkdownContent>
+            <MarkdownContent>
+              {message.provisional
+                ? message.streaming_content ?? ""
+                : message.content}
+            </MarkdownContent>
+            {message.provisional ? (
+              <span
+                aria-hidden="true"
+                className="ml-0.5 inline-block w-[2px] h-[1em] -mb-0.5 bg-current animate-pulse"
+              />
+            ) : null}
           </div>
           {isDisabled ? (
             <p className="mt-2 text-xs text-amber-900/80 dark:text-amber-200/80">
@@ -102,7 +112,7 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
             </p>
           ) : null}
           {/* Copy button — visible on hover/focus only, top-right corner. */}
-          {!isDisabled ? (
+          {!isDisabled && !message.provisional ? (
             <Button
               type="button"
               variant="ghost"

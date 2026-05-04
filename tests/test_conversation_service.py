@@ -151,37 +151,6 @@ class TestProcessMessage:
         assert result["content"] == ""
 
 
-class TestHandleWebMessage:
-    @pytest.mark.asyncio
-    async def test_delegates_to_process_message(self, service):
-        result = await service.handle_web_message("web:abc", "Hello")
-
-        assert result["agent_name"] == "tech_support"
-        assert result["content"] == "Hi there, how can I help?"
-        assert result["session_id"] == "web:abc"
-
-    @pytest.mark.asyncio
-    async def test_no_chatwoot_interaction(self, service, mock_chatwoot_client):
-        await service.handle_web_message("web:abc", "Hello")
-
-        mock_chatwoot_client.toggle_typing.assert_not_called()
-        mock_chatwoot_client.send_message.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_error_propagates_to_caller(self, service, mock_agent_graph):
-        mock_agent_graph.ainvoke.side_effect = KeyError("missing_key")
-
-        with pytest.raises(AgentExecutionError) as excinfo:
-            await service.handle_web_message("web:abc", "Hello")
-        assert excinfo.value.code == "agent_misconfigured"
-
-    @pytest.mark.asyncio
-    async def test_works_without_chatwoot_client(self, service_no_chatwoot):
-        result = await service_no_chatwoot.handle_web_message("web:abc", "Hello")
-
-        assert result["content"] == "Hi there, how can I help?"
-
-
 class TestHandleIncomingMessage:
     @pytest.mark.asyncio
     async def test_sends_response_via_chatwoot(self, service, mock_chatwoot_client):

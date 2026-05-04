@@ -154,3 +154,53 @@ async def test_groq_chat_model_bind_tools_forwards_openai_schema_via_self():
     assert captured["tools"] is not None
     assert captured["tools"][0]["type"] == "function"
     assert captured["tools"][0]["function"]["name"] == "search_kb"
+
+
+@pytest.mark.asyncio
+async def test_groq_chat_model_astream_yields_per_token_chunks():
+    """`_astream` should re-yield ChatGenerationChunk objects from the underlying ChatGroq client."""
+    from langchain_core.messages import AIMessageChunk
+    from langchain_core.outputs import ChatGenerationChunk
+
+    config = _groq_config()
+    model = make_chat_model("agent", config)
+
+    chunks_to_yield = [
+        ChatGenerationChunk(message=AIMessageChunk(content="Hel")),
+        ChatGenerationChunk(message=AIMessageChunk(content="lo")),
+        ChatGenerationChunk(message=AIMessageChunk(content="!")),
+    ]
+
+    async def fake_astream(messages, stop=None, run_manager=None, **kwargs):
+        for c in chunks_to_yield:
+            yield c
+
+    model._client._astream = fake_astream
+
+    received: list[str] = []
+    async for chunk in model._astream([HumanMessage(content="hi")]):
+        received.append(chunk.message.content)
+
+    assert received == ["Hel", "lo", "!"]
+
+
+@pytest.mark.asyncio
+async def test_groq_chat_model_astream_surfaces_429():
+    config = _groq_config()
+    model = make_chat_model("agent", config)
+
+    response = MagicMock()
+    response.status_code = 429
+    response.headers = {"retry-after": "5"}
+    err = Exception("rate limited")
+    err.response = response
+
+    async def raise_429(*args, **kwargs):
+        raise err
+        yield  # pragma: no cover - make this an async generator
+
+    model._client._astream = raise_429
+
+    with pytest.raises(RuntimeError, match="429"):
+        async for _ in model._astream([HumanMessage(content="hi")]):
+            pass
