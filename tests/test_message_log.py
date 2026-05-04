@@ -1,7 +1,5 @@
 """Unit tests for ConversationService message_log instrumentation."""
 
-from __future__ import annotations
-
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 

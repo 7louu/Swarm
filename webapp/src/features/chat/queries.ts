@@ -13,9 +13,9 @@ import type {
   ChatSessionListResponse,
   TrailEntry,
 } from "@/types";
-import { ApiResponseError, apiUrl } from "@/lib/api";
+import { ApiResponseError } from "@/lib/api";
 import { chatApi } from "./api";
-import { openSseStream } from "./lib/sse";
+import { openWsStream, sendStop, closeSessionWs } from "./lib/ws";
 import type { ChatViewMessage } from "./types";
 import { toViewMessage } from "./types";
 
@@ -53,7 +53,7 @@ export function useStreamPhase(sessionId: string | null) {
 
 /**
  * Read-only "saved" flash flag for a session. Briefly true (~2s) after a
- * `done` SSE event so the UI can surface a checkpoint indicator. Lives in
+ * `done` WS event so the UI can surface a checkpoint indicator. Lives in
  * the React Query cache rather than component state so multiple consumers
  * can subscribe and it survives sidebar/route re-renders.
  */
@@ -113,6 +113,7 @@ export function useDeleteSessionMutation() {
   return useMutation({
     mutationFn: (sessionId: string) => chatApi.deleteSession(sessionId),
     onSuccess: (_void, sessionId) => {
+      closeSessionWs(sessionId);
       qc.setQueryData<ChatSessionListResponse>(
         chatKeys.sessions(),
         (prev) => ({
@@ -128,6 +129,7 @@ export function useDeleteSessionMutation() {
 
 interface SendMessageContext {
   optimisticId: string;
+  provisionalId: string;
   sessionId: string;
 }
 
@@ -135,49 +137,51 @@ interface SendMessageContext {
 // indefinite "sending" spinners when something upstream is wedged.
 const SEND_TIMEOUT_MS = 90_000;
 
-// Per-session AbortController registry. Allows external cancel ("Stop"
-// button) to abort the in-flight SSE stream for a given conversation. A
+// Per-session AbortController registry. The Stop button aborts the in-flight
+// turn; the WS module sends a `stop` control frame when this fires. A
 // session can only have one active turn at a time; registering a new
-// controller while one is active aborts the previous stream.
-const activeSseControllers = new Map<string, AbortController>();
+// controller while one is active aborts the previous one.
+const activeTurnControllers = new Map<string, AbortController>();
 
-// Tracks sessions whose in-flight stream was aborted by the user (vs by the
-// 90s safety timeout). The mutation's `onError` consumer reads this once and
+// Tracks sessions whose in-flight turn was aborted by the user (vs the 90s
+// safety timeout). The mutation's `onError` consumer reads this once and
 // removes the entry.
 const userCancelledSessions = new Set<string>();
 
 /**
- * Abort the in-flight SSE stream for a session, if any.
- * Triggered by the "Stop" button. The mutation's onError handler then flips
- * the optimistic user bubble to status "cancelled".
+ * Cancel the in-flight WS turn for a session, if any. Sends a `stop`
+ * control frame over the WebSocket; the backend cancels the asyncio task
+ * and the stream terminates with no `done` event. The mutation's onError
+ * handler then flips the optimistic user bubble to status "cancelled".
  */
-export function cancelSseStream(sessionId: string | null | undefined): boolean {
+export function cancelWsStream(sessionId: string | null | undefined): boolean {
   if (!sessionId) return false;
-  const controller = activeSseControllers.get(sessionId);
+  const controller = activeTurnControllers.get(sessionId);
   if (!controller) return false;
   userCancelledSessions.add(sessionId);
+  sendStop(sessionId);
   controller.abort();
   return true;
 }
 
 /** True if a turn is currently being streamed for this session. */
-export function isSseActive(sessionId: string | null | undefined): boolean {
+export function isWsActive(sessionId: string | null | undefined): boolean {
   if (!sessionId) return false;
-  const controller = activeSseControllers.get(sessionId);
+  const controller = activeTurnControllers.get(sessionId);
   return Boolean(controller && !controller.signal.aborted);
 }
 
-interface SseStreamError extends Error {
+interface WsStreamError extends Error {
   code: string;
   retriable: boolean;
   status?: number;
 }
 
-function isStreamError(err: unknown): err is SseStreamError {
+function isStreamError(err: unknown): err is WsStreamError {
   return err instanceof Error && "code" in err;
 }
 
-interface SseTurnResult {
+interface WsTurnResult {
   agent_name: string;
   content: string;
   timestamp: string | null;
@@ -186,30 +190,33 @@ interface SseTurnResult {
 }
 
 /**
- * Run an SSE turn (send or resume) and update the React Query cache for
- * each event. Shared by `useSendMessageMutation` and `useResumeMutation`
+ * Run a WebSocket turn (send or resume) and update the React Query cache
+ * for each event. Shared by `useSendMessageMutation` and `useResumeMutation`
  * so both flows handle `session_title`, `ack`, `supervisor_decision`,
- * `agent_started`, `agent_message`, `final`, `done`, `interrupt`, and
- * `error` identically.
+ * `agent_started`, `token`, `agent_message`, `final`, `done`, `interrupt`,
+ * and `error` identically.
  *
- * Sets up the per-session AbortController, the 90s safety timeout, and
- * the saved-indicator flash on `done`. Throws `SseStreamError` on
- * server-side `error` events; the AbortController-driven timeout/cancel
- * surfaces as `DOMException("AbortError")` from the fetch reader.
+ * Sets up the per-session AbortController, the 90s safety timeout, the
+ * provisional streaming bubble (token accumulation), and the saved-indicator
+ * flash on `done`. Throws `WsStreamError` on server-side `error` events.
  */
-async function runSseTurn(
+async function runWsTurn(
   qc: ReturnType<typeof useQueryClient>,
   sessionId: string,
-  url: string,
-  body: Record<string, unknown>,
-): Promise<SseTurnResult> {
+  payload: Record<string, unknown>,
+  provisionalId: string,
+): Promise<WsTurnResult> {
   // If a previous turn is still streaming for this session (rare; e.g.
   // double-submit before the prior promise resolved), cancel it first.
-  activeSseControllers.get(sessionId)?.abort();
+  activeTurnControllers.get(sessionId)?.abort();
 
   const controller = new AbortController();
-  activeSseControllers.set(sessionId, controller);
+  activeTurnControllers.set(sessionId, controller);
   const timeoutId = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
+  const onAbort = () => {
+    sendStop(sessionId);
+  };
+  controller.signal.addEventListener("abort", onAbort, { once: true });
 
   let finalAgent = "";
   let finalContent = "";
@@ -217,11 +224,71 @@ async function runSseTurn(
   let finalTrail: TrailEntry[] = [];
   let transferOccurred = false;
   let lastTimestamp: string | null = null;
+  let streamingContent = "";
+  let provisionalAgent: AgentName | null = null;
+
+  // Provisional bubble: inserted on first `token` event, replaced by the
+  // canonical assistant message on `final` (or removed on error/interrupt).
+  const upsertProvisionalBubble = (agent: AgentName | null) => {
+    qc.setQueryData<ChatHistoryResponse>(
+      chatKeys.history(sessionId),
+      (prev) => {
+        if (!prev) return prev;
+        const exists = prev.messages.some(
+          (m) => m._client_id === provisionalId
+        );
+        if (exists) {
+          return {
+            ...prev,
+            messages: prev.messages.map((m) =>
+              m._client_id === provisionalId
+                ? {
+                    ...m,
+                    agent_name: agent,
+                    _streaming_content: streamingContent,
+                  }
+                : m
+            ),
+          };
+        }
+        return {
+          ...prev,
+          messages: [
+            ...prev.messages,
+            {
+              type: "assistant",
+              content: "",
+              timestamp: null,
+              agent_name: agent,
+              _client_id: provisionalId,
+              _provisional: true,
+              _streaming_content: streamingContent,
+            },
+          ],
+        };
+      }
+    );
+  };
+
+  const removeProvisionalBubble = () => {
+    qc.setQueryData<ChatHistoryResponse>(
+      chatKeys.history(sessionId),
+      (prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          messages: prev.messages.filter(
+            (m) => m._client_id !== provisionalId
+          ),
+        };
+      }
+    );
+  };
 
   try {
-    const stream = openSseStream({
-      url,
-      body,
+    const stream = openWsStream({
+      sessionId,
+      payload,
       signal: controller.signal,
     });
 
@@ -269,10 +336,21 @@ async function runSseTurn(
         }
         case "agent_started": {
           const agent = (data.agent as AgentName | null) ?? null;
+          provisionalAgent = agent;
           qc.setQueryData<ChatStreamPhase>(
             chatKeys.streamPhase(sessionId),
             { status: "agent_active", agent }
           );
+          break;
+        }
+        case "token": {
+          const chunk = (data.chunk as string) ?? "";
+          if (!chunk) break;
+          const evAgent: AgentName | null =
+            (data.agent as AgentName | null) ?? provisionalAgent;
+          provisionalAgent = evAgent;
+          streamingContent += chunk;
+          upsertProvisionalBubble(evAgent);
           break;
         }
         case "agent_message": {
@@ -299,29 +377,39 @@ async function runSseTurn(
           }
           transferOccurred = finalTrail.length > 1;
           lastTimestamp = new Date().toISOString();
+          // Replace any provisional streaming bubble with the canonical
+          // assistant message in a single cache write.
           qc.setQueryData<ChatHistoryResponse>(
             chatKeys.history(sessionId),
-            (prev) => ({
-              session_id: sessionId,
-              current_agent: finalAgent,
-              pending_interrupt: null,
-              messages: [
-                ...(prev?.messages ?? []),
-                {
-                  type: "assistant",
-                  content: finalContent,
-                  timestamp: lastTimestamp,
-                  agent_name: finalAgent,
-                  disabled_agent: finalDisabledAgent,
-                  // Stash trail on the history message via _trail private
-                  // field so toViewMessage can pick it up. History reload
-                  // (server fetch) will not have it (PR-A scope).
-                  _trail: finalTrail,
-                } as ChatHistoryResponse["messages"][number] & {
-                  _trail?: TrailEntry[];
-                },
-              ],
-            })
+            (prev) => {
+              const base = prev ?? {
+                session_id: sessionId,
+                current_agent: null,
+                messages: [],
+              };
+              const withoutProvisional = base.messages.filter(
+                (m) => m._client_id !== provisionalId
+              );
+              return {
+                ...base,
+                session_id: sessionId,
+                current_agent: finalAgent,
+                pending_interrupt: null,
+                messages: [
+                  ...withoutProvisional,
+                  {
+                    type: "assistant",
+                    content: finalContent,
+                    timestamp: lastTimestamp,
+                    agent_name: finalAgent,
+                    disabled_agent: finalDisabledAgent,
+                    _trail: finalTrail,
+                  } as ChatHistoryResponse["messages"][number] & {
+                    _trail?: TrailEntry[];
+                  },
+                ],
+              };
+            }
           );
           break;
         }
@@ -337,6 +425,9 @@ async function runSseTurn(
             chatKeys.streamPhase(sessionId),
             { status: "interrupted", question, hop }
           );
+          // Drop any in-flight provisional bubble so the HITL prompt is
+          // the last visible item in the transcript.
+          removeProvisionalBubble();
           // Mirror onto history so reload after a hard refresh keeps
           // the prompt visible (the backend also reads pending_interrupt
           // from the checkpoint snapshot).
@@ -363,9 +454,10 @@ async function runSseTurn(
           break;
         }
         case "error": {
+          removeProvisionalBubble();
           const err = new Error(
             (data.message as string) ?? "Agent stream failed"
-          ) as SseStreamError;
+          ) as WsStreamError;
           err.code = (data.code as string) ?? "agent_failed";
           err.retriable = (data.retriable as boolean) ?? true;
           throw err;
@@ -374,12 +466,16 @@ async function runSseTurn(
           break;
       }
     }
+  } catch (err) {
+    removeProvisionalBubble();
+    throw err;
   } finally {
     clearTimeout(timeoutId);
+    controller.signal.removeEventListener("abort", onAbort);
     // Only delete if this controller is still the active one. A second
     // submit may have replaced it; we don't want to clear someone else's.
-    if (activeSseControllers.get(sessionId) === controller) {
-      activeSseControllers.delete(sessionId);
+    if (activeTurnControllers.get(sessionId) === controller) {
+      activeTurnControllers.delete(sessionId);
     }
   }
 
@@ -400,11 +496,18 @@ export function useSendMessageMutation() {
     { sessionId: string; message: string },
     SendMessageContext
   >({
-    mutationFn: async ({ sessionId, message }) => {
-      const result = await runSseTurn(qc, sessionId, apiUrl("/api/chat/stream"), {
-        session_id: sessionId,
-        message,
-      });
+    mutationFn: async ({ sessionId, message }, ) => {
+      // The provisionalId for this turn is created in `onMutate` and
+      // surfaced via the per-session map below; we read and consume it.
+      const provisionalId = pendingProvisionalIds.get(sessionId)
+        ?? `prov-${crypto.randomUUID()}`;
+      pendingProvisionalIds.delete(sessionId);
+      const result = await runWsTurn(
+        qc,
+        sessionId,
+        { type: "message", content: message },
+        provisionalId,
+      );
       return {
         agent_name: result.agent_name,
         content: result.content,
@@ -420,6 +523,8 @@ export function useSendMessageMutation() {
       await qc.cancelQueries({ queryKey: chatKeys.history(sessionId) });
 
       const optimisticId = `opt-${crypto.randomUUID()}`;
+      const provisionalId = `prov-${crypto.randomUUID()}`;
+      pendingProvisionalIds.set(sessionId, provisionalId);
       const optimisticMsg: ChatViewMessage = {
         id: optimisticId,
         type: "user",
@@ -451,7 +556,7 @@ export function useSendMessageMutation() {
         status: "sending",
       });
 
-      return { optimisticId, sessionId };
+      return { optimisticId, provisionalId, sessionId };
     },
 
     onError: (err, { sessionId }, context) => {
@@ -517,7 +622,7 @@ export function useSendMessageMutation() {
 
     onSuccess: (_response, { sessionId }, context) => {
       // Mark the optimistic user bubble as sent. Assistant message and
-      // session title were already written by the SSE event handlers.
+      // session title were already written by the WS event handlers.
       qc.setQueryData<ChatHistoryResponse>(
         chatKeys.history(sessionId),
         (prev) => {
@@ -538,35 +643,46 @@ export function useSendMessageMutation() {
 
 interface ResumeContext {
   optimisticId: string;
+  provisionalId: string;
   sessionId: string;
 }
+
+// Map used to ferry a freshly-minted provisionalId from `onMutate` into
+// `mutationFn` (which doesn't see the context object directly).
+const pendingProvisionalIds = new Map<string, string>();
 
 /**
  * Resume a paused HITL conversation. The user provided a clarification in
  * response to the supervisor's interrupt question; this mutation appends
- * the response as an optimistic user bubble, calls `/api/chat/resume`,
- * and reuses the same SSE event loop as the send mutation. On success the
- * optimistic bubble is marked sent; on error it is marked failed/cancelled.
+ * the response as an optimistic user bubble, sends a `resume` frame on the
+ * session WebSocket, and reuses the same event loop as the send mutation.
  */
 export function useResumeMutation() {
   const qc = useQueryClient();
   return useMutation<
-    SseTurnResult,
+    WsTurnResult,
     Error,
     { sessionId: string; userResponse: string },
     ResumeContext
   >({
     mutationFn: async ({ sessionId, userResponse }) => {
-      return runSseTurn(qc, sessionId, apiUrl("/api/chat/resume"), {
-        session_id: sessionId,
-        user_response: userResponse,
-      });
+      const provisionalId = pendingProvisionalIds.get(sessionId)
+        ?? `prov-${crypto.randomUUID()}`;
+      pendingProvisionalIds.delete(sessionId);
+      return runWsTurn(
+        qc,
+        sessionId,
+        { type: "resume", user_response: userResponse },
+        provisionalId,
+      );
     },
 
     onMutate: async ({ sessionId, userResponse }) => {
       await qc.cancelQueries({ queryKey: chatKeys.history(sessionId) });
 
       const optimisticId = `opt-${crypto.randomUUID()}`;
+      const provisionalId = `prov-${crypto.randomUUID()}`;
+      pendingProvisionalIds.set(sessionId, provisionalId);
 
       // Optimistically append the user's clarification as a user bubble
       // and clear pending_interrupt so the HITL prompt hides immediately.
@@ -593,7 +709,7 @@ export function useResumeMutation() {
         status: "sending",
       });
 
-      return { optimisticId, sessionId };
+      return { optimisticId, provisionalId, sessionId };
     },
 
     onError: (err, { sessionId }, context) => {

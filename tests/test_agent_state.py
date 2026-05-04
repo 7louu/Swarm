@@ -4,8 +4,6 @@ Verifies the new supervisor-architecture fields are present and the
 agent_trail reducer behaves as append-only across concurrent updates.
 """
 
-from __future__ import annotations
-
 from swarm.agents.state import AgentState, TrailEntry, _append_trail
 
 

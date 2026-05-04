@@ -11,7 +11,7 @@ from swarm.database.models.content_draft import ContentPlatform, ContentStatus
 class ContentDraftResponse(BaseModel):
     id: uuid.UUID
     owner_id: Optional[uuid.UUID] = None
-    event_id: uuid.UUID
+    event_id: Optional[uuid.UUID] = None
     platform: ContentPlatform
     content: str
     hashtags: list[str]

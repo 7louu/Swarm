@@ -4,8 +4,6 @@ Simplified v1: platform-wide on/off toggles backed by the `feature_flag` table,
 with a short in-process TTL cache to avoid hitting the DB on every router call.
 """
 
-from __future__ import annotations
-
 import logging
 import time
 from typing import Optional

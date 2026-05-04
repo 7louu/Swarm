@@ -1,7 +1,5 @@
 """Tests for the supervisor_node orchestrator."""
 
-from __future__ import annotations
-
 from unittest import mock
 from unittest.mock import AsyncMock, MagicMock
 

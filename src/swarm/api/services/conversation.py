@@ -62,9 +62,9 @@ class ConversationService:
         tool_registry: "ToolRegistry",
         llm_service: Optional[BaseLLMService] = None,
         llm_config: Optional[LLMIntegrationConfig] = None,
-        qdrant_service: Optional["QdrantService"] = None,
+        qdrant_service: Optional[QdrantService] = None,
         chatwoot_client: Optional[ChatwootClient] = None,
-        feature_flag_service: Optional["FeatureFlagService"] = None,
+        feature_flag_service: Optional[FeatureFlagService] = None,
     ):
         self.redis_store = redis_store
         self.agent_graph = agent_graph
@@ -191,10 +191,45 @@ class ConversationService:
         last_disabled_agent: Optional[str] = None
         last_specialist_agent: Optional[str] = None
         last_supervisor_reason: str = ""
+        # Tracks which specialist nodes have emitted at least one streaming
+        # token chunk on this turn. Used to (a) emit `agent_started` on the
+        # first token instead of waiting for the node to finish, and (b)
+        # avoid a double `agent_started` from the `updates` arm fallback.
+        token_seen: set[str] = set()
 
         try:
-            async for chunk in self.agent_graph.astream(stream_input, config=config, stream_mode="updates"):
-                # `chunk` is `{node_name: update_dict}` per super-step.
+            # Mixed stream mode:
+            #   - "messages" yields (AIMessageChunk, metadata) per LLM token
+            #   - "updates"  yields {node_name: update_dict} per super-step
+            # When a list of modes is passed, each item is a (mode, payload)
+            # tuple instead of a bare payload.
+            async for mode, chunk in self.agent_graph.astream(
+                stream_input, config=config, stream_mode=["updates", "messages"]
+            ):
+                if mode == "messages":
+                    # `chunk` is (AIMessageChunk, metadata). The supervisor's
+                    # streaming JSON output is internal; only specialist
+                    # tokens are surfaced to the UI.
+                    msg_chunk, meta = chunk
+                    node_name = (meta or {}).get("langgraph_node")
+                    if node_name in (None, "supervisor"):
+                        continue
+                    content = getattr(msg_chunk, "content", "")
+                    if not isinstance(content, str) or not content:
+                        continue
+                    if node_name not in token_seen:
+                        token_seen.add(node_name)
+                        yield {
+                            "event": "agent_started",
+                            "data": {"agent": node_name},
+                        }
+                    yield {
+                        "event": "token",
+                        "data": {"agent": node_name, "chunk": content},
+                    }
+                    continue
+
+                # mode == "updates": chunk is {node_name: update_dict}
                 for node_name, node_update in chunk.items():
                     if not isinstance(node_update, dict):
                         # LangGraph may yield non-dict markers for some
@@ -238,10 +273,15 @@ class ConversationService:
 
                     # Specialist node update. The Command's `update` dict
                     # surfaces as `node_update` in stream_mode="updates".
-                    yield {
-                        "event": "agent_started",
-                        "data": {"agent": node_name},
-                    }
+                    # `agent_started` is normally emitted on the first
+                    # streaming token (above). Emit here only as fallback
+                    # for nodes that produced output without streaming.
+                    if node_name not in token_seen:
+                        token_seen.add(node_name)
+                        yield {
+                            "event": "agent_started",
+                            "data": {"agent": node_name},
+                        }
                     for msg in node_update.get("messages") or []:
                         if isinstance(msg, AIMessage) and isinstance(msg.content, str) and msg.content.strip():
                             last_content = msg.content
@@ -423,9 +463,6 @@ class ConversationService:
                 exc,
                 extra={"session_id": session_id},
             )
-
-    async def handle_web_message(self, session_id: str, message: str, user_id: Optional[UUID] = None) -> dict:
-        return await self._process_message(session_id, message, user_id=user_id)
 
     async def stream_web_message(
         self,

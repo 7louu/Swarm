@@ -1,7 +1,5 @@
-from __future__ import annotations
-
 import logging
-from typing import Any, List, Literal, Optional
+from typing import Any, AsyncIterator, List, Literal, Optional
 
 from langchain_core.callbacks import (
     AsyncCallbackManagerForLLMRun,
@@ -9,7 +7,7 @@ from langchain_core.callbacks import (
 )
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
-from langchain_core.outputs import ChatResult
+from langchain_core.outputs import ChatGenerationChunk, ChatResult
 from langchain_core.runnables import Runnable
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from langchain_groq import ChatGroq
@@ -80,6 +78,20 @@ class GroqChatModel(BaseChatModel):
     ) -> ChatResult:
         try:
             return await self._client._agenerate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        except Exception as exc:
+            self._maybe_reraise_rate_limit(exc)
+            raise
+
+    async def _astream(
+        self,
+        messages: List[BaseMessage],
+        stop: Optional[List[str]] = None,
+        run_manager: Optional[AsyncCallbackManagerForLLMRun] = None,
+        **kwargs: Any,
+    ) -> AsyncIterator[ChatGenerationChunk]:
+        try:
+            async for chunk in self._client._astream(messages, stop=stop, run_manager=run_manager, **kwargs):
+                yield chunk
         except Exception as exc:
             self._maybe_reraise_rate_limit(exc)
             raise

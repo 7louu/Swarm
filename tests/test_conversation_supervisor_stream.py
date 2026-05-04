@@ -19,11 +19,19 @@ def _async_iter(items):
     LangGraph's ``astream`` is invoked as ``self.agent_graph.astream(state, ...)``
     and is expected to return an async iterator (NOT a coroutine that resolves
     to one). Using a plain function keeps the call shape correct.
+
+    With ``stream_mode=["updates", "messages"]`` LangGraph yields
+    ``(mode, chunk)`` tuples. For convenience, bare dicts are auto-wrapped
+    as ``("updates", chunk)`` so existing fixtures stay readable; tuples
+    are passed through untouched (used for ``"messages"`` test cases).
     """
 
     async def _gen(*_args, **_kwargs):
         for it in items:
-            yield it
+            if isinstance(it, tuple) and len(it) == 2:
+                yield it
+            else:
+                yield ("updates", it)
 
     return _gen
 
@@ -369,3 +377,105 @@ class TestSupervisorStream:
         configurable = captured["config"]["configurable"]
         assert configurable["thread_id"] == "web:thread-xyz"
         assert configurable["checkpoint_ns"] == ""
+
+    @pytest.mark.asyncio
+    async def test_token_streaming_emits_token_events_and_starts_on_first_token(self, redis_store):
+        """Per-token streaming via stream_mode=['updates','messages'].
+
+        For specialist nodes, `agent_started` should fire on the first
+        token (not after the node update), and each non-empty
+        AIMessageChunk should produce a `token` event. Supervisor token
+        chunks must be filtered out.
+        """
+        from langchain_core.messages import AIMessageChunk
+
+        chunks = [
+            (
+                "updates",
+                {
+                    "supervisor": {
+                        "next_agent": "sales",
+                        "handoff_context": {"from_agent": None, "reason": "intent_sales"},
+                        "agent_trail": [{"agent": "sales", "reason": "intent_sales"}],
+                        "hop_count": 1,
+                        "current_agent": "supervisor",
+                    }
+                },
+            ),
+            # Supervisor token chunk: must be ignored.
+            (
+                "messages",
+                (AIMessageChunk(content='{"next'), {"langgraph_node": "supervisor"}),
+            ),
+            # Specialist tokens stream in order.
+            ("messages", (AIMessageChunk(content="Hel"), {"langgraph_node": "sales"})),
+            ("messages", (AIMessageChunk(content="lo"), {"langgraph_node": "sales"})),
+            # Empty chunk: must be skipped.
+            ("messages", (AIMessageChunk(content=""), {"langgraph_node": "sales"})),
+            ("messages", (AIMessageChunk(content="!"), {"langgraph_node": "sales"})),
+            (
+                "updates",
+                {
+                    "sales": {
+                        "messages": [AIMessage(content="Hello!")],
+                        "current_agent": "sales",
+                        "handoff_context": {"reason": "specialist_done"},
+                        "next_agent": None,
+                    }
+                },
+            ),
+        ]
+        service = _make_service(redis_store, chunks)
+        events = await _collect(service.stream_web_message("web:tok1", "hi"))
+        names = [e["event"] for e in events]
+
+        # agent_started fires once on the FIRST token; the updates-arm
+        # fallback should NOT re-emit it.
+        assert names.count("agent_started") == 1
+        # First agent_started must come BEFORE the first token event.
+        assert names.index("agent_started") < names.index("token")
+        # Three non-empty tokens.
+        token_events = [e for e in events if e["event"] == "token"]
+        assert [t["data"]["chunk"] for t in token_events] == ["Hel", "lo", "!"]
+        assert all(t["data"]["agent"] == "sales" for t in token_events)
+        # Final still emitted from the updates arm.
+        finals = [e for e in events if e["event"] == "final"]
+        assert finals[0]["data"]["content"] == "Hello!"
+
+    @pytest.mark.asyncio
+    async def test_agent_started_fallback_when_no_tokens(self, redis_store):
+        """If a specialist produces an update without any prior token chunks,
+        `agent_started` must still be emitted from the updates arm."""
+        chunks = [
+            (
+                "updates",
+                {
+                    "supervisor": {
+                        "next_agent": "sales",
+                        "handoff_context": {"from_agent": None, "reason": "intent_sales"},
+                        "agent_trail": [{"agent": "sales", "reason": "intent_sales"}],
+                        "hop_count": 1,
+                        "current_agent": "supervisor",
+                    }
+                },
+            ),
+            (
+                "updates",
+                {
+                    "sales": {
+                        "messages": [AIMessage(content="No streaming.")],
+                        "current_agent": "sales",
+                        "handoff_context": {"reason": "specialist_done"},
+                        "next_agent": None,
+                    }
+                },
+            ),
+        ]
+        service = _make_service(redis_store, chunks)
+        events = await _collect(service.stream_web_message("web:tok2", "hi"))
+        names = [e["event"] for e in events]
+        assert names.count("agent_started") == 1
+        # No tokens.
+        assert "token" not in names
+        # agent_started precedes agent_message.
+        assert names.index("agent_started") < names.index("agent_message")

@@ -24,6 +24,11 @@ export interface ChatViewMessage {
   // Length 0 or 1 = trivial single-agent turn (no chip rendered).
   // Length >= 2 = collaboration; chip + collapsible panel are rendered.
   trail?: TrailEntry[];
+  // Provisional flag: set while tokens are still streaming for this bubble.
+  // The view should render `streaming_content` with a blinking cursor and
+  // suppress the copy button.
+  provisional?: boolean;
+  streaming_content?: string;
 }
 
 export function toViewMessage(
@@ -44,5 +49,7 @@ export function toViewMessage(
     errorMessage: msg._error_message,
 
     trail: msg._trail ?? msg.trail ?? undefined,
+    provisional: msg._provisional,
+    streaming_content: msg._streaming_content,
   };
 }

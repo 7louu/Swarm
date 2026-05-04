@@ -102,6 +102,10 @@ export interface ChatHistoryMessage {
   _status?: "sending" | "sent" | "failed" | "cancelled";
   _error_code?: string;
   _error_message?: string;
+  // Provisional assistant bubble streamed token-by-token. While set, the
+  // `content` field is empty and `_streaming_content` accumulates tokens.
+  _provisional?: boolean;
+  _streaming_content?: string;
 }
 
 export interface ChatErrorEnvelope {

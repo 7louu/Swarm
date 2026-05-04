@@ -6,8 +6,6 @@ substitute a tiny fake AsyncClient that satisfies the only methods the
 service uses (`post`, `get`) and the async context-manager protocol.
 """
 
-from __future__ import annotations
-
 import asyncio
 import json
 from typing import Any, Callable

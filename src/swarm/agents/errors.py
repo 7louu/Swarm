@@ -1,6 +1,3 @@
-from __future__ import annotations
-
-
 class AgentExecutionError(Exception):
     code: str = "agent_failed"
     http_status: int = 500

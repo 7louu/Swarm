@@ -1,7 +1,5 @@
 """Tests for build_supervisor_graph and route_from_supervisor."""
 
-from __future__ import annotations
-
 import pytest
 from langgraph.graph import END
 

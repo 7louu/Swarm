@@ -5,8 +5,6 @@ structured tool_call that PR 3's agent_utils will detect. PR 2 just verifies
 their schema, validation, and ToolResponse shape.
 """
 
-from __future__ import annotations
-
 import pytest
 
 from swarm.agents.handoff_tools import (

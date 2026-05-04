@@ -4,8 +4,6 @@ The registry is side-effect-free: tests are pure data assertions plus the
 small `resolve_agent_name` / `get_display_name` helpers.
 """
 
-from __future__ import annotations
-
 from swarm.agents.registry import (
     AGENT_REGISTRY,
     FINISH,
