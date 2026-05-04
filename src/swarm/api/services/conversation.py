@@ -62,9 +62,9 @@ class ConversationService:
         tool_registry: "ToolRegistry",
         llm_service: Optional[BaseLLMService] = None,
         llm_config: Optional[LLMIntegrationConfig] = None,
-        qdrant_service: Optional["QdrantService"] = None,
+        qdrant_service: Optional[QdrantService] = None,
         chatwoot_client: Optional[ChatwootClient] = None,
-        feature_flag_service: Optional["FeatureFlagService"] = None,
+        feature_flag_service: Optional[FeatureFlagService] = None,
     ):
         self.redis_store = redis_store
         self.agent_graph = agent_graph
