@@ -78,6 +78,17 @@ class ConversationService:
         self.feature_flag_service = feature_flag_service
         self._chatwoot_system_user_id: Optional[UUID] = None
 
+    def _run_observability(self, session_id: str, user_id: Optional[UUID], *, surface: str) -> dict[str, Any]:
+        backend = self.llm_config.local_llm_backend if self.llm_config is not None else "unknown"
+        tags = [f"backend:{backend}", f"surface:{surface}", f"session:{session_id[:8]}"]
+        metadata = {
+            "session_id": session_id,
+            "user_id": str(user_id) if user_id is not None else None,
+            "thread_id": session_id,
+            "swarm.surface": surface,
+        }
+        return {"run_name": "swarm.chat.turn", "tags": tags, "metadata": metadata}
+
     async def _process_message(self, session_id: str, message: str, user_id: Optional[UUID] = None) -> dict:
         start_time = time.time()
 
@@ -105,7 +116,8 @@ class ConversationService:
                 "llm_config": self.llm_config,
                 "user_id": user_id,
                 "feature_flag_service": self.feature_flag_service,
-            }
+            },
+            **self._run_observability(session_id, user_id, surface="rest"),
         }
 
         try:
@@ -501,7 +513,8 @@ class ConversationService:
                 "llm_config": self.llm_config,
                 "user_id": user_id,
                 "feature_flag_service": self.feature_flag_service,
-            }
+            },
+            **self._run_observability(session_id, user_id, surface="ws"),
         }
 
         async for evt in self._stream_supervisor_mode(
@@ -543,7 +556,8 @@ class ConversationService:
                 "llm_config": self.llm_config,
                 "user_id": user_id,
                 "feature_flag_service": self.feature_flag_service,
-            }
+            },
+            **self._run_observability(session_id, user_id, surface="ws_resume"),
         }
 
         # Append the user's clarification to the checkpoint state so it is

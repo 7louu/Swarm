@@ -7,8 +7,9 @@ from swarm.database.config import get_config
 from swarm.database.session import engine, session_factory
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.linkedin.config import get_linkedin_config
-from swarm.integrations.llm.config import LLMIntegrationConfig
+from swarm.integrations.llm.config import LangSmithConfig, LLMIntegrationConfig
 from swarm.integrations.llm.factory import make_llm_service
+from swarm.integrations.llm.langsmith_observability import init_langsmith
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.integrations.qdrant.config import get_qdrant_config
 from swarm.integrations.qdrant.ingestion import DocumentIngester
@@ -23,6 +24,7 @@ from swarm.workers.tasks.linkedin_publishing import linkedin_publishing
 
 
 async def on_startup(ctx):
+    init_langsmith(LangSmithConfig())
     ctx["db_session"] = session_factory
     ctx["db_engine"] = engine
     ctx["llm_service"] = make_llm_service(LLMIntegrationConfig())

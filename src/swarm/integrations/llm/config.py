@@ -49,3 +49,12 @@ class OpenRouterConfig(BaseSettings):
     openrouter_timeout: int = Field(default=30, validation_alias="SWARM_OPENROUTER_TIMEOUT")
 
     model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
+
+
+class LangSmithConfig(BaseSettings):
+    tracing_enabled: bool = Field(validation_alias="LANGSMITH_TRACING")
+    api_key: Optional[str] = Field(validation_alias="LANGSMITH_API_KEY")
+    project: str = Field(validation_alias="LANGSMITH_PROJECT")
+    endpoint: Optional[str] = Field(validation_alias="LANGSMITH_ENDPOINT")
+
+    model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)

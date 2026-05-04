@@ -44,9 +44,9 @@ from swarm.integrations.email.service import EmailService
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.linkedin.config import get_linkedin_config
 from swarm.integrations.llm.chat_model_factory import make_chat_model
-from swarm.integrations.llm.config import LLMIntegrationConfig
+from swarm.integrations.llm.config import LangSmithConfig, LLMIntegrationConfig
 from swarm.integrations.llm.factory import make_llm_service
-from swarm.integrations.llm.local_qwen_chat_model import LocalQwenChatModel  # noqa: F401  (kept for back-compat)
+from swarm.integrations.llm.langsmith_observability import init_langsmith
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.integrations.qdrant.config import get_qdrant_config
 from swarm.integrations.telegram.client import TelegramClient
@@ -60,6 +60,7 @@ from swarm.prompts.context_builder import ContextBuilder
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _package_root = Path(__file__).resolve().parent.parent.parent
+    init_langsmith(LangSmithConfig())
     db_engine = engine
     config = get_config()
     app.state.redis_pool = await create_pool(

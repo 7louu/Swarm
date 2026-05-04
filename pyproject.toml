@@ -16,6 +16,7 @@ dependencies = [
     "langchain-groq",
     "langgraph-checkpoint",
     "langgraph-checkpoint-redis",
+    "langsmith",
     "pillow>=7.1.0",
     "protobuf>=3.20",
     "packaging>=16.8",

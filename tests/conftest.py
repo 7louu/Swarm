@@ -27,6 +27,9 @@ os.environ.setdefault("SWARM_GROQ_SUPERVISOR_MODEL", "llama-3.1-8b-instant")
 os.environ.setdefault("SWARM_GROQ_TEMPERATURE", "0.7")
 os.environ.setdefault("SWARM_GROQ_MAX_TOKENS", "1024")
 os.environ.setdefault("SWARM_GROQ_REQUEST_TIMEOUT", "30.0")
+os.environ.setdefault("LANGCHAIN_TRACING_V2", "false")
+# Belt-and-suspenders: force tracing off regardless of what .env contains.
+os.environ["LANGCHAIN_TRACING_V2"] = "false"
 
 from unittest.mock import MagicMock
 
