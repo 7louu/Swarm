@@ -20,7 +20,7 @@ class TestInitLangsmith:
             enabled = init_langsmith(config)
 
         assert enabled is False
-        assert any("LANGCHAIN_API_KEY" in rec.message for rec in caplog.records)
+        assert any("LANGSMITH_API_KEY" in rec.message for rec in caplog.records)
 
     def test_enabled_returns_true(self):
         config = LangSmithConfig(

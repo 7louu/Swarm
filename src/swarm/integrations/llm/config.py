@@ -52,9 +52,9 @@ class OpenRouterConfig(BaseSettings):
 
 
 class LangSmithConfig(BaseSettings):
-    tracing_enabled: bool = Field(validation_alias="LANGSMITH_TRACING")
-    api_key: Optional[str] = Field(validation_alias="LANGSMITH_API_KEY")
-    project: str = Field(validation_alias="LANGSMITH_PROJECT")
-    endpoint: Optional[str] = Field(validation_alias="LANGSMITH_ENDPOINT")
+    tracing_enabled: bool = Field(default=False, validation_alias="LANGSMITH_TRACING_V2")
+    api_key: Optional[str] = Field(default=None, validation_alias="LANGSMITH_API_KEY")
+    project: str = Field(default="Swarm", validation_alias="LANGSMITH_PROJECT")
+    endpoint: Optional[str] = Field(default=None, validation_alias="LANGSMITH_ENDPOINT")
 
     model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)
