@@ -18,7 +18,7 @@ from swarm.tools.marketing_tools import (
     PublishDraftTool,
     UpdateDraftTool,
 )
-from swarm.tools.project_tools import CreateProjectTool, CreateTaskTool, ListTasksTool, UpdateTaskTool
+from swarm.tools.project_tools import CreateProjectTool, CreateTaskTool, ListProjectsTool, ListTasksTool, UpdateTaskTool
 from swarm.tools.ticket_tools import CreateTicketTool, EscalateTicketTool, ListTicketsTool, UpdateTicketTool
 
 
@@ -56,6 +56,7 @@ class ToolRegistry:
 
     def get_pm_tools(self, session, user_id: Optional[UUID] = None) -> list:
         return [
+            ListProjectsTool(session=session, user_id=user_id, atlassian_client=self.atlassian_client),
             CreateProjectTool(session=session, user_id=user_id, atlassian_client=self.atlassian_client),
             CreateTaskTool(session=session, user_id=user_id, atlassian_client=self.atlassian_client),
             UpdateTaskTool(session=session, user_id=user_id, atlassian_client=self.atlassian_client),
@@ -94,7 +95,9 @@ class ToolRegistry:
         return self._describe([CreateLeadTool, UpdateLeadTool, QualifyLeadTool, KnowledgeSearchTool])
 
     def describe_pm_tools(self) -> list[dict[str, str]]:
-        return self._describe([CreateProjectTool, CreateTaskTool, UpdateTaskTool, ListTasksTool, KnowledgeSearchTool])
+        return self._describe(
+            [ListProjectsTool, CreateProjectTool, CreateTaskTool, UpdateTaskTool, ListTasksTool, KnowledgeSearchTool]
+        )
 
     def describe_marketing_tools(self) -> list[dict[str, str]]:
         return self._describe(

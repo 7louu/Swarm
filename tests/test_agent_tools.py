@@ -750,9 +750,9 @@ class TestToolRegistry:
         registry = ToolRegistry(session_factory=MagicMock(), qdrant_service=None)
         tools = registry.get_pm_tools(session=mock_session, user_id=TEST_USER_ID)
 
-        assert len(tools) == 5
+        assert len(tools) == 6
         tool_names = {t.name for t in tools}
-        expected = {"create_project", "create_task", "update_task", "list_tasks", "knowledge_search"}
+        expected = {"list_projects", "create_project", "create_task", "update_task", "list_tasks", "knowledge_search"}
         assert tool_names == expected
 
     def test_tool_registry_injects_session(self, mock_session):

@@ -7,6 +7,11 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from swarm.database.models.jira_credential import JiraCredential
+from swarm.database.repositories.task_repository import JiraNotConnectedError
+from swarm.integrations.atlassian.client import AtlassianApiError
+from swarm.integrations.atlassian.mappers import project_to_dto
+
 
 @dataclass
 class JiraLead:
@@ -55,8 +60,6 @@ class JiraProjectRepository:
         after: Optional[str] = None,
         limit: int = 50,
     ) -> tuple[list[ProjectDTO], Optional[str]]:
-        from swarm.integrations.atlassian.mappers import project_to_dto
-
         start_at = _decode_cursor(after)
         payload = await self._client.search_projects(
             cloud_id,
@@ -72,9 +75,6 @@ class JiraProjectRepository:
         return results, next_cursor
 
     async def get(self, cloud_id: str, project_id_or_key: str) -> Optional[ProjectDTO]:
-        from swarm.integrations.atlassian.client import AtlassianApiError
-        from swarm.integrations.atlassian.mappers import project_to_dto
-
         try:
             payload = await self._client.get_project(cloud_id, self._token, project_id_or_key)
         except AtlassianApiError as exc:
@@ -89,21 +89,20 @@ class JiraProjectRepository:
         *,
         key: str,
         name: str,
-        lead_account_id: str,
+        lead_account_id: Optional[str] = None,
         description: Optional[str] = None,
         project_type_key: str = "software",
         project_template_key: str = "com.pyxis.greenhopper.jira:gh-simplified-kanban-classic",
     ) -> ProjectDTO:
-        from swarm.integrations.atlassian.mappers import project_to_dto
-
         body: dict = {
             "key": key.upper(),
             "name": name,
-            "leadAccountId": lead_account_id,
             "projectTypeKey": project_type_key,
             "projectTemplateKey": project_template_key,
             "assigneeType": "PROJECT_LEAD",
         }
+        if lead_account_id:
+            body["leadAccountId"] = lead_account_id
         if description:
             body["description"] = description
         created = await self._client.create_project(cloud_id, self._token, body)
@@ -120,8 +119,6 @@ class JiraProjectRepository:
         name: Optional[str] = None,
         description: Optional[str] = None,
     ) -> Optional[ProjectDTO]:
-        from swarm.integrations.atlassian.mappers import project_to_dto
-
         body: dict = {}
         if name is not None:
             body["name"] = name
@@ -140,12 +137,8 @@ async def make_project_repository(
     session: AsyncSession,
     atlassian_client,
 ) -> "tuple[JiraProjectRepository, list[dict]]":
-    from swarm.database.repositories.task_repository import JiraNotConnectedError
-
     if atlassian_client is None:
         raise JiraNotConnectedError("Atlassian integration is not configured on this server.")
-
-    from swarm.database.models.jira_credential import JiraCredential
 
     result = await session.execute(
         select(JiraCredential).where(

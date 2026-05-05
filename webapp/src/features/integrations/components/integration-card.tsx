@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import type { Integration } from "../api";
 import {
   useDisconnectIntegrationMutation,
+  useStartAtlassianAuthMutation,
   useStartHubspotAuthMutation,
   useStartLinkedinAuthMutation,
 } from "../queries";
@@ -48,13 +49,15 @@ export function IntegrationCard({
 
   const startAuth = useStartLinkedinAuthMutation();
   const startHubspotAuth = useStartHubspotAuthMutation();
+  const startAtlassianAuth = useStartAtlassianAuthMutation();
   const disconnect = useDisconnectIntegrationMutation();
 
   const isLive = integration.status === "live";
   const isConnected = integration.connection.connected;
   const isLinkedin = integration.id === "linkedin";
   const isHubspot = integration.id === "hubspot";
-  const supportsConnect = isLinkedin || isHubspot;
+  const isAtlassian = integration.id === "atlassian";
+  const supportsConnect = isLinkedin || isHubspot || isAtlassian;
 
   const handleConnect = async () => {
     if (!supportsConnect) return;
@@ -63,9 +66,14 @@ export function IntegrationCard({
       (typeof window !== "undefined"
         ? window.location.pathname + window.location.search
         : "/studio/integrations");
-    const { auth_url } = isHubspot
-      ? await startHubspotAuth.mutateAsync(target)
-      : await startAuth.mutateAsync(target);
+    let auth_url: string;
+    if (isHubspot) {
+      ({ auth_url } = await startHubspotAuth.mutateAsync(target));
+    } else if (isAtlassian) {
+      ({ auth_url } = await startAtlassianAuth.mutateAsync(target));
+    } else {
+      ({ auth_url } = await startAuth.mutateAsync(target));
+    }
     window.location.href = auth_url;
   };
 
@@ -203,9 +211,15 @@ export function IntegrationCard({
             <Button
               size="sm"
               onClick={handleConnect}
-              disabled={startAuth.isPending || startHubspotAuth.isPending}
+              disabled={
+                startAuth.isPending ||
+                startHubspotAuth.isPending ||
+                startAtlassianAuth.isPending
+              }
             >
-              {startAuth.isPending || startHubspotAuth.isPending ? (
+              {startAuth.isPending ||
+              startHubspotAuth.isPending ||
+              startAtlassianAuth.isPending ? (
                 <>
                   <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
                   Connecting

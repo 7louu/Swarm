@@ -50,9 +50,9 @@ class CreateProjectInput(BaseModel):
         max_length=10,
     )
     name: str = Field(description="Project name.", min_length=1, max_length=255)
-    lead_account_id: str = Field(
-        description="Atlassian accountId of the user who will be project lead. "
-        "Defaults to the current user's accountId."
+    lead_account_id: Optional[str] = Field(
+        default=None,
+        description="Atlassian accountId of the project lead. Leave blank to default to the connected user.",
     )
     description: Optional[str] = Field(default=None, description="Project description.", max_length=2000)
     cloud_id: Optional[str] = Field(
@@ -73,7 +73,7 @@ class CreateProjectTool(SwarmBaseTool):
         self,
         key: str,
         name: str,
-        lead_account_id: str,
+        lead_account_id: Optional[str] = None,
         description: Optional[str] = None,
         cloud_id: Optional[str] = None,
     ) -> ToolResponse:
@@ -107,6 +107,64 @@ class CreateProjectTool(SwarmBaseTool):
             return self._build_error_response(_NOT_CONNECTED_MESSAGE)
         except Exception as e:
             return self._build_error_response(f"Failed to create project: {e}")
+
+
+class ListProjectsInput(BaseModel):
+    query: Optional[str] = Field(default=None, description="Optional text to filter projects by name or key.")
+    limit: int = Field(default=20, description="Maximum results to return.", ge=1, le=100)
+    cloud_id: Optional[str] = Field(
+        default=None,
+        description="Atlassian cloud_id (site). Defaults to the user's first connected site.",
+    )
+
+
+class ListProjectsTool(SwarmBaseTool):
+    name: str = "list_projects"
+    description: str = "List Jira projects the connected user has access to."
+    args_schema: Type[BaseModel] = ListProjectsInput
+    tags: list = ["jira_read", "project_management"]
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    async def _arun(
+        self,
+        query: Optional[str] = None,
+        limit: int = 20,
+        cloud_id: Optional[str] = None,
+    ) -> ToolResponse:
+        if self.session is None:
+            return self._build_error_response("Database session not initialized.")
+        missing_user = self._require_user_id()
+        if missing_user is not None:
+            return missing_user
+
+        try:
+            repo, sites = await _build_project_repo(self)
+            resolved = _resolve_cloud_id(sites, cloud_id)
+            if resolved is None:
+                return self._build_error_response("No accessible Atlassian site for the requested cloud_id.")
+
+            projects, next_cursor = await repo.list(resolved, query=query, limit=limit)
+            return self._build_success_response(
+                data={
+                    "projects": [
+                        {
+                            "key": p.key,
+                            "name": p.name,
+                            "lead": p.lead.display_name if p.lead else None,
+                            "cloud_id": p.cloud_id,
+                        }
+                        for p in projects
+                    ],
+                    "total": len(projects),
+                    "next_cursor": next_cursor,
+                },
+                has_more=next_cursor is not None,
+            )
+        except JiraNotConnectedError:
+            return self._build_error_response(_NOT_CONNECTED_MESSAGE)
+        except Exception as e:
+            return self._build_error_response(f"Failed to list projects: {e}")
 
 
 class CreateTaskInput(BaseModel):

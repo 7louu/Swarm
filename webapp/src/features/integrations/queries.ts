@@ -47,3 +47,10 @@ export function useStartHubspotAuthMutation() {
       integrationsApi.startHubspotAuth(returnTo),
   });
 }
+
+export function useStartAtlassianAuthMutation() {
+  return useMutation({
+    mutationFn: (returnTo: string) =>
+      integrationsApi.startAtlassianAuth(returnTo),
+  });
+}
