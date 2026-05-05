@@ -4,7 +4,6 @@ import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   Activity,
-  ClipboardList,
   FileText,
   MessagesSquare,
   Users,
@@ -64,13 +63,6 @@ function AnalyticsBody() {
           value={overview.data?.tool_calls_7d ?? 0}
           accent="var(--agent-pm)"
           icon={<Wrench className="h-4 w-4" />}
-          loading={overview.isLoading}
-        />
-        <KpiCard
-          label="Open tickets"
-          value={overview.data?.open_tickets ?? 0}
-          accent="var(--agent-marketing)"
-          icon={<ClipboardList className="h-4 w-4" />}
           loading={overview.isLoading}
         />
         <KpiCard

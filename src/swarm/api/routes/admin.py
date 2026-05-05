@@ -471,7 +471,6 @@ async def analytics_overview(
         session,
         select(func.count()).select_from(ToolCallLog).where(ToolCallLog.created_at >= cutoff),
     )
-    open_tickets = 0
     pending_drafts = await _scalar_count(
         session,
         select(func.count()).select_from(ContentDraft).where(ContentDraft.status == ContentStatus.PENDING),
@@ -482,7 +481,6 @@ async def analytics_overview(
         users_active_7d=users_active_7d,
         messages_7d=messages_7d,
         tool_calls_7d=tool_calls_7d,
-        open_tickets=open_tickets,
         pending_drafts=pending_drafts,
     )
     _cache_set(cache_key, response)

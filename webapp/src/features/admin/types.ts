@@ -35,7 +35,6 @@ export interface AnalyticsOverview {
   users_active_7d: number;
   messages_7d: number;
   tool_calls_7d: number;
-  open_tickets: number;
   pending_drafts: number;
 }
 

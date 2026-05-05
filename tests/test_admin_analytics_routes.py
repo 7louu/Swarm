@@ -136,7 +136,6 @@ async def test_overview_returns_kpis():
         "users_active_7d": 5,
         "messages_7d": 120,
         "tool_calls_7d": 40,
-        "open_tickets": 0,
         "pending_drafts": 2,
     }
 

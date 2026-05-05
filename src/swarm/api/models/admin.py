@@ -46,7 +46,6 @@ class AnalyticsOverviewResponse(BaseModel):
     users_active_7d: int
     messages_7d: int
     tool_calls_7d: int
-    open_tickets: int
     pending_drafts: int
 
 

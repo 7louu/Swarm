@@ -1,1 +1,1 @@
-"""Repository abstractions for swappable data backends."""
+"""Concrete HubSpot-backed repository implementations."""
