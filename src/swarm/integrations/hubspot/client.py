@@ -17,7 +17,7 @@ class HubspotClient:
     AUTH_URL = "https://app.hubspot.com/oauth/authorize"
     TOKEN_URL = "https://api.hubapi.com/oauth/v1/token"
     API_BASE = "https://api.hubapi.com"
-    DEFAULT_SCOPES = ("oauth", "tickets")
+    DEFAULT_SCOPES = ("oauth", "tickets", "crm.objects.contacts.read", "crm.objects.contacts.write")
 
     def __init__(self, client_id: str, client_secret: str, redirect_uri: str):
         self.client_id = client_id
@@ -162,6 +162,59 @@ class HubspotClient:
         if after:
             body["after"] = after
         return await self._request("POST", "/crm/v3/objects/tickets/search", access_token, json=body)
+
+    # ----- Contacts (Leads) -----
+
+    async def create_contact(self, access_token: str, properties: dict) -> dict:
+        return await self._request("POST", "/crm/v3/objects/contacts", access_token, json={"properties": properties})
+
+    async def get_contact(self, access_token: str, contact_id: str, properties: list[str]) -> dict:
+        return await self._request(
+            "GET",
+            f"/crm/v3/objects/contacts/{contact_id}",
+            access_token,
+            params={"properties": ",".join(properties)},
+        )
+
+    async def update_contact(self, access_token: str, contact_id: str, properties: dict) -> dict:
+        return await self._request(
+            "PATCH",
+            f"/crm/v3/objects/contacts/{contact_id}",
+            access_token,
+            json={"properties": properties},
+        )
+
+    async def list_contacts(
+        self,
+        access_token: str,
+        *,
+        properties: list[str],
+        limit: int = 20,
+        after: Optional[str] = None,
+    ) -> dict:
+        params: dict = {"limit": limit, "properties": ",".join(properties)}
+        if after:
+            params["after"] = after
+        return await self._request("GET", "/crm/v3/objects/contacts", access_token, params=params)
+
+    async def search_contacts(
+        self,
+        access_token: str,
+        *,
+        filter_groups: list[dict],
+        properties: list[str],
+        limit: int = 20,
+        after: Optional[str] = None,
+    ) -> dict:
+        body: dict = {
+            "filterGroups": filter_groups,
+            "properties": properties,
+            "limit": limit,
+            "sorts": [{"propertyName": "createdate", "direction": "DESCENDING"}],
+        }
+        if after:
+            body["after"] = after
+        return await self._request("POST", "/crm/v3/objects/contacts/search", access_token, json=body)
 
     async def close(self) -> None:
         await self.http_client.aclose()

@@ -1,4 +1,3 @@
-from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from enum import Enum
@@ -41,56 +40,7 @@ class HubspotNotConnectedError(Exception):
     """Raised when the requesting user has no active HubSpot credential."""
 
 
-class TicketRepository(ABC):
-    @abstractmethod
-    async def create(
-        self,
-        *,
-        title: str,
-        description: str,
-        priority: TicketPriority,
-    ) -> TicketDTO: ...
-
-    @abstractmethod
-    async def get(self, ticket_id: str) -> Optional[TicketDTO]: ...
-
-    @abstractmethod
-    async def list(
-        self,
-        *,
-        status: Optional[TicketStatus] = None,
-        assigned_to: Optional[str] = None,
-        text_query: Optional[str] = None,
-        limit: int = 20,
-        after: Optional[str] = None,
-    ) -> tuple[list[TicketDTO], Optional[str]]: ...
-
-    @abstractmethod
-    async def update(
-        self,
-        ticket_id: str,
-        *,
-        status: Optional[TicketStatus] = None,
-        priority: Optional[TicketPriority] = None,
-        notes_to_append: Optional[str] = None,
-    ) -> Optional[TicketDTO]: ...
-
-    @abstractmethod
-    async def escalate(
-        self,
-        ticket_id: str,
-        *,
-        reason: str,
-    ) -> Optional[TicketDTO]: ...
-
-
-class HubspotTicketRepository(TicketRepository):
-    """Concrete `TicketRepository` backed by HubSpot CRM v3.
-
-    A repository instance is bound to a single user's `access_token`; do
-    not share across users.
-    """
-
+class HubspotTicketRepository:
     def __init__(self, hubspot_client, access_token: str):
         # `hubspot_client` is `HubspotClient`
         self._client = hubspot_client

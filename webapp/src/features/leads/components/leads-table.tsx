@@ -1,13 +1,14 @@
 "use client";
 
-import { Target } from "lucide-react";
+import { Plug, Target } from "lucide-react";
+import Link from "next/link";
 
+import { Button } from "@/components/ui/button";
 import {
   EntityList,
   type EntityColumn,
 } from "@/features/workspace/components/entity-list";
 import { EmptyState } from "@/features/workspace/components/empty-state";
-import { PaginationBar } from "@/features/workspace/components/pagination-bar";
 import {
   StatusBadge,
   toneForLeadStatus,
@@ -42,13 +43,46 @@ interface LeadsTableProps {
   onRowClick?: (lead: Lead) => void;
 }
 
+function isIntegrationRequiredError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { status?: number; data?: { error?: string } };
+  return e.status === 409 && e.data?.error === "integration_required";
+}
+
 export function LeadsTable({ onRowClick }: LeadsTableProps = {}) {
   const { filters, toQueryString, setFilters } = useWorkspaceFilters();
   const qs = toQueryString();
   const { user } = useAuth();
   const isAdmin = isAdminRole(user?.role);
 
-  const { data, isLoading, error } = useLeadsQuery(qs);
+  const {
+    data,
+    isLoading,
+    error,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useLeadsQuery(qs);
+
+  const items = data?.pages.flatMap((p) => p.items) ?? [];
+
+  if (isIntegrationRequiredError(error)) {
+    return (
+      <EmptyState
+        icon={Plug}
+        title="Connect HubSpot to view leads"
+        description="Leads are stored as HubSpot Contacts. Connect your HubSpot account from Studio > Integrations to start managing leads."
+        action={
+          <Link
+            href="/studio/integrations"
+            className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow hover:bg-primary/90"
+          >
+            Open Integrations
+          </Link>
+        }
+      />
+    );
+  }
 
   const columns: EntityColumn<Lead>[] = [
     {
@@ -79,16 +113,6 @@ export function LeadsTable({ onRowClick }: LeadsTableProps = {}) {
       ),
     },
     {
-      key: "owner",
-      header: "Owner",
-      adminOnly: true,
-      cell: (l) => (
-        <span className="text-muted-foreground">
-          {l.owner?.display_name ?? l.owner?.email ?? "-"}
-        </span>
-      ),
-    },
-    {
       key: "updated_at",
       header: "Updated",
       sortKey: "updated_at",
@@ -101,7 +125,7 @@ export function LeadsTable({ onRowClick }: LeadsTableProps = {}) {
   return (
     <EntityList<Lead>
       columns={columns}
-      rows={data?.items}
+      rows={items}
       getRowId={(l) => l.id}
       getRowHref={(l) => `/workspace/leads/${l.id}`}
       onRowClick={onRowClick}
@@ -144,12 +168,18 @@ export function LeadsTable({ onRowClick }: LeadsTableProps = {}) {
         </div>
       )}
       footer={
-        <PaginationBar
-          page={filters.page}
-          pageSize={filters.page_size}
-          total={data?.total ?? 0}
-          hasMore={data?.has_more ?? false}
-        />
+        hasNextPage ? (
+          <div className="flex justify-center p-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => fetchNextPage()}
+              disabled={isFetchingNextPage}
+            >
+              {isFetchingNextPage ? "Loading..." : "Load more"}
+            </Button>
+          </div>
+        ) : null
       }
     />
   );

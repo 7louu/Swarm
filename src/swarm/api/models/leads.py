@@ -1,16 +1,13 @@
-import uuid
 from datetime import datetime
 from typing import Optional
 
 from pydantic import BaseModel, ConfigDict
 
-from swarm.api.models.workspace_common import OwnerSummary, PaginatedResponse
-from swarm.database.models.lead import LeadSource, LeadStatus
+from swarm.database.repositories.lead_repository import LeadSource, LeadStatus
 
 
 class LeadResponse(BaseModel):
-    id: uuid.UUID
-    owner_id: uuid.UUID
+    id: str
     name: str
     email: Optional[str] = None
     company: Optional[str] = None
@@ -21,15 +18,31 @@ class LeadResponse(BaseModel):
     notes: Optional[str] = None
     created_at: datetime
     updated_at: datetime
-    owner: Optional[OwnerSummary] = None
     model_config = ConfigDict(from_attributes=True)
 
 
-class LeadListResponse(PaginatedResponse[LeadResponse]):
-    pass
+class LeadListResponse(BaseModel):
+    items: list[LeadResponse]
+    next_cursor: Optional[str] = None
+    has_more: bool = False
+
+
+class CreateLeadRequest(BaseModel):
+    name: str
+    email: Optional[str] = None
+    company: Optional[str] = None
+    linkedin_url: Optional[str] = None
+    phone: Optional[str] = None
+    source: LeadSource = LeadSource.OTH
+    notes: Optional[str] = None
 
 
 class UpdateLeadRequest(BaseModel):
     status: Optional[LeadStatus] = None
-    source: Optional[LeadSource] = None
-    notes: Optional[str] = None
+    notes_to_append: Optional[str] = None
+
+
+class IntegrationRequiredResponse(BaseModel):
+    error: str = "integration_required"
+    provider: str = "hubspot"
+    message: str

@@ -22,7 +22,7 @@ import {
   useLeadQuery,
   useUpdateLeadMutation,
 } from "@/features/leads/queries";
-import type { LeadSource, LeadStatus } from "@/types/workspace";
+import type { LeadStatus } from "@/types/workspace";
 
 const STATUSES: LeadStatus[] = [
   "new",
@@ -30,13 +30,6 @@ const STATUSES: LeadStatus[] = [
   "qualified",
   "converted",
   "lost",
-];
-const SOURCES: LeadSource[] = [
-  "linkedin",
-  "website",
-  "referral",
-  "event",
-  "other",
 ];
 
 export function LeadDetail({ id }: { id: string }) {
@@ -72,6 +65,9 @@ export function LeadDetail({ id }: { id: string }) {
         <div className="text-sm text-muted-foreground">
           {lead.email ?? "-"} &middot; {lead.company ?? "no company"}
         </div>
+        <div className="text-xs text-muted-foreground">
+          Source: {humanize(lead.source)}
+        </div>
       </div>
 
       {lead.notes ? (
@@ -103,32 +99,11 @@ export function LeadDetail({ id }: { id: string }) {
           </Select>
         </div>
         <div className="grid gap-2">
-          <Label>Source</Label>
-          <Select
-            value={lead.source}
-            onValueChange={(value) =>
-              update.mutate({ source: value as LeadSource })
-            }
-            disabled={update.isPending}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SOURCES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {humanize(s)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="grid gap-2">
-          <Label>Notes</Label>
+          <Label>Append note</Label>
           <Textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder={lead.notes ?? "Replace notes..."}
+            placeholder="Add a follow-up note..."
           />
           <div className="flex justify-end">
             <Button
@@ -136,12 +111,12 @@ export function LeadDetail({ id }: { id: string }) {
               disabled={!notes.trim() || update.isPending}
               onClick={() =>
                 update.mutate(
-                  { notes: notes.trim() },
+                  { notes_to_append: notes.trim() },
                   { onSuccess: () => setNotes("") }
                 )
               }
             >
-              Save notes
+              Append note
             </Button>
           </div>
         </div>

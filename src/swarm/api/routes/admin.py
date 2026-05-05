@@ -33,7 +33,6 @@ from swarm.api.models.admin import (
 from swarm.api.services.audit import record_audit
 from swarm.database.models.audit_log import AuditLog
 from swarm.database.models.content_draft import ContentDraft, ContentStatus
-from swarm.database.models.lead import Lead
 from swarm.database.models.message_log import MessageLog
 from swarm.database.models.project import Project
 from swarm.database.models.tool_call_log import ToolCallLog
@@ -597,7 +596,6 @@ async def analytics_artifacts(
         return StatusBreakdown(entity=label, items=items)
 
     breakdowns = [
-        await _breakdown(Lead, Lead.status, "leads"),
         await _breakdown(ContentDraft, ContentDraft.status, "drafts"),
         await _breakdown(Project, Project.status, "projects"),
     ]

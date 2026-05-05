@@ -16,10 +16,10 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from swarm.api.auth.security import create_access_token, hash_password
-from swarm.database.models.lead import Lead, LeadSource, LeadStatus
 from swarm.database.models.project import Project, ProjectStatus
 from swarm.database.models.task import Task, TaskPriority, TaskStatus
 from swarm.database.models.user import User, UserRole
+from swarm.database.repositories.lead_repository import LeadDTO, LeadSource, LeadStatus
 from swarm.database.repositories.ticket_repository import (
     HubspotNotConnectedError,
     TicketDTO,
@@ -113,11 +113,10 @@ def _make_ticket_dto(*, ticket_id: str = "100", title: str = "T") -> TicketDTO:
     )
 
 
-def _make_lead(owner_id: uuid.UUID) -> Lead:
-    return Lead(
-        id=uuid.uuid4(),
-        owner_id=owner_id,
-        name="Jane Doe",
+def _make_lead_dto(*, lead_id: str = "200", name: str = "Jane Doe") -> LeadDTO:
+    return LeadDTO(
+        id=lead_id,
+        name=name,
         email="jane@example.com",
         company=None,
         status=LeadStatus.NEW,
@@ -336,44 +335,163 @@ class TestTickets:
 # ---------------------------------------------------------------------------
 
 
+class _FakeLeadRepo:
+    def __init__(
+        self,
+        *,
+        get_result=None,
+        list_result=([], None),
+        update_result=None,
+        create_result=None,
+    ):
+        self._get = get_result
+        self._list = list_result
+        self._update = update_result
+        self._create = create_result or _make_lead_dto()
+
+    async def get(self, lead_id):
+        return self._get
+
+    async def list(self, *, status=None, source=None, text_query=None, limit=20, after=None):
+        return self._list
+
+    async def create(self, *, name, email, company, source, notes=None, linkedin_url=None, phone=None):
+        return self._create
+
+    async def update(self, lead_id, *, status=None, notes_to_append=None):
+        return self._update
+
+    async def qualify(self, lead_id, *, reason):
+        return self._update
+
+
+def _patch_lead_repo(monkeypatch, repo_or_exc):
+    """Patch make_lead_repository to return a fake repo or raise an error."""
+
+    async def _factory(user_id, session, hubspot_client):
+        if isinstance(repo_or_exc, Exception):
+            raise repo_or_exc
+        return repo_or_exc
+
+    monkeypatch.setattr("swarm.api.routes.leads.make_lead_repository", _factory)
+
+
+def _lead_app(router, session):
+    from swarm.database.session import get_session
+
+    app = FastAPI()
+    app.include_router(router, prefix="/api")
+    app.dependency_overrides[get_session] = lambda: session
+    app.state.hubspot_client = None
+    return app
+
+
 class TestLeads:
     @pytest.mark.asyncio
     async def test_list_requires_auth(self):
         from swarm.api.routes.leads import router
 
         session = _build_session(None, [])
-        app = _build_app(router, session)
+        app = _lead_app(router, session)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
             r = await ac.get("/api/leads")
         assert r.status_code == 401
 
     @pytest.mark.asyncio
-    async def test_list_returns_envelope(self):
+    async def test_list_returns_cursor_envelope(self, monkeypatch):
         from swarm.api.routes.leads import router
 
         user = _make_user()
-        leads = [_make_lead(user.id)]
-        session = _build_session(user, [_scalar_one(1), _scalars_all(leads)])
-        app = _build_app(router, session)
+        leads = [_make_lead_dto(lead_id=str(i)) for i in range(3)]
+        _patch_lead_repo(monkeypatch, _FakeLeadRepo(list_result=(leads, None)))
+        session = _build_session(user, [])
+        app = _lead_app(router, session)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-            r = await ac.get("/api/leads", headers=_token(user))
+            r = await ac.get("/api/leads?limit=5", headers=_token(user))
         assert r.status_code == 200
         body = r.json()
-        assert body["total"] == 1
-        assert body["items"][0]["email"] == "jane@example.com"
+        assert set(body.keys()) == {"items", "next_cursor", "has_more"}
+        assert len(body["items"]) == 3
+        assert body["has_more"] is False
+        assert body["next_cursor"] is None
 
     @pytest.mark.asyncio
-    async def test_detail_cross_user_404(self):
+    async def test_list_returns_409_when_hubspot_not_connected(self, monkeypatch):
         from swarm.api.routes.leads import router
 
         user = _make_user()
-        other = _make_user()
-        lead = _make_lead(other.id)
-        session = _build_session(user, [_scalars_first(lead)])
-        app = _build_app(router, session)
+        _patch_lead_repo(monkeypatch, HubspotNotConnectedError())
+        session = _build_session(user, [])
+        app = _lead_app(router, session)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-            r = await ac.get(f"/api/leads/{lead.id}", headers=_token(user))
+            r = await ac.get("/api/leads", headers=_token(user))
+        assert r.status_code == 409
+        body = r.json()
+        assert body["detail"]["error"] == "integration_required"
+        assert body["detail"]["provider"] == "hubspot"
+
+    @pytest.mark.asyncio
+    async def test_detail_not_found(self, monkeypatch):
+        from swarm.api.routes.leads import router
+
+        user = _make_user()
+        _patch_lead_repo(monkeypatch, _FakeLeadRepo(get_result=None))
+        session = _build_session(user, [])
+        app = _lead_app(router, session)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            r = await ac.get("/api/leads/123", headers=_token(user))
         assert r.status_code == 404
+
+    @pytest.mark.asyncio
+    async def test_detail_ok(self, monkeypatch):
+        from swarm.api.routes.leads import router
+
+        user = _make_user()
+        lead = _make_lead_dto(lead_id="123")
+        _patch_lead_repo(monkeypatch, _FakeLeadRepo(get_result=lead))
+        session = _build_session(user, [])
+        app = _lead_app(router, session)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            r = await ac.get("/api/leads/123", headers=_token(user))
+        assert r.status_code == 200
+        assert r.json()["id"] == "123"
+
+    @pytest.mark.asyncio
+    async def test_patch_status_change(self, monkeypatch):
+        from swarm.api.routes.leads import router
+
+        user = _make_user()
+        updated = _make_lead_dto(lead_id="123")
+        updated.status = LeadStatus.CONTACTED
+        _patch_lead_repo(monkeypatch, _FakeLeadRepo(update_result=updated))
+        session = _build_session(user, [])
+        app = _lead_app(router, session)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            r = await ac.patch(
+                "/api/leads/123",
+                json={"status": "contacted"},
+                headers=_token(user),
+            )
+        assert r.status_code == 200
+        assert r.json()["status"] == "contacted"
+
+    @pytest.mark.asyncio
+    async def test_create_lead(self, monkeypatch):
+        from swarm.api.routes.leads import router
+
+        user = _make_user()
+        created = _make_lead_dto(lead_id="555", name="New Lead")
+        _patch_lead_repo(monkeypatch, _FakeLeadRepo(create_result=created))
+        session = _build_session(user, [])
+        app = _lead_app(router, session)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            r = await ac.post(
+                "/api/leads",
+                json={"name": "New Lead", "email": "new@example.com"},
+                headers=_token(user),
+            )
+        assert r.status_code == 201
+        assert r.json()["id"] == "555"
 
 
 # ---------------------------------------------------------------------------

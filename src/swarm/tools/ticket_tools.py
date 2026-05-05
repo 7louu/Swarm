@@ -6,8 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from swarm.database.repositories.ticket_repository import (
     HubspotNotConnectedError,
+    HubspotTicketRepository,
     TicketPriority,
-    TicketRepository,
     TicketStatus,
     make_ticket_repository,
 )
@@ -17,7 +17,7 @@ from swarm.tools.response import ToolResponse
 _NOT_CONNECTED_MESSAGE = "HubSpot is not connected. Open Studio > Integrations and connect HubSpot to manage tickets."
 
 
-async def _build_repo(tool: SwarmBaseTool) -> TicketRepository:
+async def _build_repo(tool: SwarmBaseTool) -> HubspotTicketRepository:
     return await make_ticket_repository(tool.user_id, tool.session, tool.hubspot_client)
 
 

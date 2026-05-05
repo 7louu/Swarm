@@ -1,15 +1,24 @@
-"""CRM tools for sales agents."""
+"""CRM tools for sales agents (HubSpot Contacts-backed)."""
 
 from typing import Optional, Type
-from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 
-from swarm.database.models.lead import Lead, LeadSource, LeadStatus
+from swarm.database.repositories.lead_repository import (
+    HubspotLeadRepository,
+    LeadSource,
+    LeadStatus,
+    make_lead_repository,
+)
+from swarm.database.repositories.ticket_repository import HubspotNotConnectedError
 from swarm.tools.base import SwarmBaseTool
 from swarm.tools.response import ToolResponse
+
+_NOT_CONNECTED_MESSAGE = "HubSpot is not connected. Open Studio > Integrations and connect HubSpot to manage leads."
+
+
+async def _build_repo(tool: SwarmBaseTool) -> HubspotLeadRepository:
+    return await make_lead_repository(tool.user_id, tool.session, tool.hubspot_client)
 
 
 class CreateLeadInput(BaseModel):
@@ -24,9 +33,9 @@ class CreateLeadInput(BaseModel):
 
 class CreateLeadTool(SwarmBaseTool):
     name: str = "create_lead"
-    description: str = "Create a new CRM lead. Status is auto-assigned to 'new'."
+    description: str = "Create a new lead in HubSpot. Status is auto-assigned to 'new'."
     args_schema: Type[BaseModel] = CreateLeadInput
-    tags: list = ["database_write", "crm"]
+    tags: list = ["hubspot_write", "crm"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -45,22 +54,17 @@ class CreateLeadTool(SwarmBaseTool):
             return missing_user
 
         try:
-            lead = Lead(
-                owner_id=self.user_id,
+            repo = await _build_repo(self)
+            lead = await repo.create(
                 name=name,
                 email=email,
                 company=company,
                 source=source,
-                status=LeadStatus.NEW,
                 notes=notes,
             )
-            self.session.add(lead)
-            await self.session.commit()
-            await self.session.refresh(lead)
-
             return self._build_success_response(
                 data={
-                    "lead_id": str(lead.id),
+                    "lead_id": lead.id,
                     "name": lead.name,
                     "email": lead.email,
                     "company": lead.company,
@@ -68,16 +72,14 @@ class CreateLeadTool(SwarmBaseTool):
                     "source": lead.source.value,
                 }
             )
-        except IntegrityError as e:
-            await self.session.rollback()
-            return self._build_error_response(f"Constraint violation creating lead: {str(e.orig)}")
+        except HubspotNotConnectedError:
+            return self._build_error_response(_NOT_CONNECTED_MESSAGE)
         except Exception as e:
-            await self.session.rollback()
-            return self._build_error_response(f"Failed to create lead: {str(e)}")
+            return self._build_error_response(f"Failed to create lead: {e}")
 
 
 class UpdateLeadInput(BaseModel):
-    lead_id: UUID = Field(description="The lead ID to update.")
+    lead_id: str = Field(description="The HubSpot contact (lead) ID to update.")
     status: Optional[LeadStatus] = Field(
         default=None, description="New status: new, contacted, qualified, converted, lost."
     )
@@ -86,14 +88,14 @@ class UpdateLeadInput(BaseModel):
 
 class UpdateLeadTool(SwarmBaseTool):
     name: str = "update_lead"
-    description: str = "Update an existing CRM lead status and/or add notes."
+    description: str = "Update an existing HubSpot lead status and/or add notes."
     args_schema: Type[BaseModel] = UpdateLeadInput
-    tags: list = ["database_write", "crm"]
+    tags: list = ["hubspot_write", "crm"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     async def _arun(
-        self, lead_id: UUID, status: Optional[LeadStatus] = None, notes: Optional[str] = None
+        self, lead_id: str, status: Optional[LeadStatus] = None, notes: Optional[str] = None
     ) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
@@ -102,41 +104,28 @@ class UpdateLeadTool(SwarmBaseTool):
             return missing_user
 
         try:
-            stmt = select(Lead).where(Lead.id == lead_id, Lead.owner_id == self.user_id)
-            result = await self.session.execute(stmt)
-            lead = result.scalars().first()
-
+            repo = await _build_repo(self)
+            lead = await repo.update(lead_id, status=status, notes_to_append=notes)
             if lead is None:
                 return self._build_error_response(f"Lead not found: {lead_id}")
 
-            if status is not None:
-                lead.status = status
-
-            if notes is not None:
-                lead.notes = (lead.notes or "") + f"\n{notes}"
-
-            await self.session.commit()
-            await self.session.refresh(lead)
-
             return self._build_success_response(
                 data={
-                    "lead_id": str(lead.id),
+                    "lead_id": lead.id,
                     "name": lead.name,
                     "status": lead.status.value,
                     "email": lead.email,
                     "company": lead.company,
                 }
             )
-        except IntegrityError as e:
-            await self.session.rollback()
-            return self._build_error_response(f"Constraint violation updating lead: {str(e.orig)}")
+        except HubspotNotConnectedError:
+            return self._build_error_response(_NOT_CONNECTED_MESSAGE)
         except Exception as e:
-            await self.session.rollback()
-            return self._build_error_response(f"Failed to update lead: {str(e)}")
+            return self._build_error_response(f"Failed to update lead: {e}")
 
 
 class QualifyLeadInput(BaseModel):
-    lead_id: UUID = Field(description="The lead ID to qualify.")
+    lead_id: str = Field(description="The HubSpot contact (lead) ID to qualify.")
     notes: str = Field(description="Qualification notes.", min_length=1, max_length=2000)
 
 
@@ -144,11 +133,11 @@ class QualifyLeadTool(SwarmBaseTool):
     name: str = "qualify_lead"
     description: str = "Qualify a lead by setting status to 'qualified' and adding qualification notes."
     args_schema: Type[BaseModel] = QualifyLeadInput
-    tags: list = ["database_write", "crm"]
+    tags: list = ["hubspot_write", "crm"]
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    async def _arun(self, lead_id: UUID, notes: str) -> ToolResponse:
+    async def _arun(self, lead_id: str, notes: str) -> ToolResponse:
         if self.session is None:
             return self._build_error_response("Database session not initialized.")
         missing_user = self._require_user_id()
@@ -156,30 +145,20 @@ class QualifyLeadTool(SwarmBaseTool):
             return missing_user
 
         try:
-            stmt = select(Lead).where(Lead.id == lead_id, Lead.owner_id == self.user_id)
-            result = await self.session.execute(stmt)
-            lead = result.scalars().first()
-
+            repo = await _build_repo(self)
+            lead = await repo.qualify(lead_id, reason=notes)
             if lead is None:
                 return self._build_error_response(f"Lead not found: {lead_id}")
 
-            lead.status = LeadStatus.QUALIFIED
-            lead.notes = (lead.notes or "") + f"\n[QUALIFIED] {notes}"
-
-            await self.session.commit()
-            await self.session.refresh(lead)
-
             return self._build_success_response(
                 data={
-                    "lead_id": str(lead.id),
+                    "lead_id": lead.id,
                     "name": lead.name,
                     "status": lead.status.value,
                     "qualification_notes": notes,
                 }
             )
-        except IntegrityError as e:
-            await self.session.rollback()
-            return self._build_error_response(f"Constraint violation qualifying lead: {str(e.orig)}")
+        except HubspotNotConnectedError:
+            return self._build_error_response(_NOT_CONNECTED_MESSAGE)
         except Exception as e:
-            await self.session.rollback()
-            return self._build_error_response(f"Failed to qualify lead: {str(e)}")
+            return self._build_error_response(f"Failed to qualify lead: {e}")

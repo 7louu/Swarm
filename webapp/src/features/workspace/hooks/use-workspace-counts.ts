@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 
 import { draftsApi } from "@/features/drafts/api";
 import { eventsApi } from "@/features/events/api";
-import { leadsApi } from "@/features/leads/api";
 import { projectsApi } from "@/features/projects/api";
 
 export type WorkspaceSection =
@@ -19,15 +18,14 @@ export type WorkspaceCounts = Record<WorkspaceSection, number | null>;
 const QS = "page=1&page_size=1";
 
 async function fetchCounts(): Promise<WorkspaceCounts> {
-  const [leads, projects, drafts, events] = await Promise.all([
-    leadsApi.list(QS).catch(() => null),
+  const [projects, drafts, events] = await Promise.all([
     projectsApi.list(QS).catch(() => null),
     draftsApi.list(QS).catch(() => null),
     eventsApi.list(QS).catch(() => null),
   ]);
   return {
     tickets: null,
-    leads: leads?.total ?? null,
+    leads: null,
     projects: projects?.total ?? null,
     drafts: drafts?.total ?? null,
     events: events?.total ?? null,

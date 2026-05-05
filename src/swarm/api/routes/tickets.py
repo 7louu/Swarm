@@ -15,8 +15,8 @@ from swarm.api.models.tickets import (
 from swarm.database.models.user import User
 from swarm.database.repositories.ticket_repository import (
     HubspotNotConnectedError,
+    HubspotTicketRepository,
     TicketPriority,
-    TicketRepository,
     TicketStatus,
     make_ticket_repository,
 )
@@ -32,7 +32,7 @@ def _integration_required_error() -> HTTPException:
     return HTTPException(status_code=409, detail=payload.model_dump())
 
 
-async def _get_repo(request: Request, current_user: User, session: AsyncSession) -> TicketRepository:
+async def _get_repo(request: Request, current_user: User, session: AsyncSession) -> HubspotTicketRepository:
     try:
         return await make_ticket_repository(current_user.id, session, request.app.state.hubspot_client)
     except HubspotNotConnectedError:

@@ -1,12 +1,14 @@
 "use client";
 
 import {
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 
 import type {
+  CreateLeadRequest,
   Lead,
   LeadListResponse,
   UpdateLeadRequest,
@@ -20,9 +22,12 @@ export const leadKeys = {
 };
 
 export function useLeadsQuery(qs: string) {
-  return useQuery<LeadListResponse>({
+  return useInfiniteQuery<LeadListResponse>({
     queryKey: leadKeys.list(qs),
-    queryFn: () => leadsApi.list(qs),
+    queryFn: ({ pageParam }) =>
+      leadsApi.list(qs, pageParam as string | undefined),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
   });
 }
 
@@ -40,6 +45,16 @@ export function useUpdateLeadMutation(id: string) {
     mutationFn: (body: UpdateLeadRequest) => leadsApi.update(id, body),
     onSuccess: (lead) => {
       qc.setQueryData(leadKeys.detail(id), lead);
+      qc.invalidateQueries({ queryKey: leadKeys.all });
+    },
+  });
+}
+
+export function useCreateLeadMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateLeadRequest) => leadsApi.create(body),
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: leadKeys.all });
     },
   });

@@ -7,9 +7,9 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from swarm.database.models.lead import Lead, LeadSource, LeadStatus
 from swarm.database.models.project import Project, ProjectStatus
 from swarm.database.models.task import Task, TaskPriority, TaskStatus
+from swarm.database.repositories.lead_repository import LeadDTO, LeadSource, LeadStatus
 from swarm.database.repositories.ticket_repository import (
     HubspotNotConnectedError,
     TicketDTO,
@@ -97,7 +97,7 @@ def _dto(
 
 
 class FakeTicketRepository:
-    """Minimal in-memory fake of `TicketRepository` for tool unit tests."""
+    """Minimal in-memory fake of HubspotTicketRepository for tool unit tests."""
 
     def __init__(
         self,
@@ -307,30 +307,79 @@ class TestEscalateTicketTool:
 # ============================================================================
 
 
+def _lead_dto(
+    *,
+    id: str = "200",
+    name: str = "John Doe",
+    email: str | None = "john@example.com",
+    company: str | None = "ACME Corp",
+    status: LeadStatus = LeadStatus.NEW,
+    source: LeadSource = LeadSource.OTH,
+    notes: str | None = None,
+) -> LeadDTO:
+    return LeadDTO(
+        id=id,
+        name=name,
+        email=email,
+        company=company,
+        status=status,
+        source=source,
+        notes=notes,
+    )
+
+
+class FakeLeadRepository:
+    """Minimal in-memory fake of HubspotLeadRepository for tool unit tests."""
+
+    def __init__(
+        self,
+        *,
+        create_result: LeadDTO | None = None,
+        update_result: LeadDTO | None = None,
+        qualify_result: LeadDTO | None = None,
+    ):
+        self._create_result = create_result
+        self._update_result = update_result
+        self._qualify_result = qualify_result
+        self.create_calls: list[dict] = []
+        self.update_calls: list[dict] = []
+        self.qualify_calls: list[dict] = []
+
+    async def create(self, *, name, email, company, source, notes=None, linkedin_url=None, phone=None):
+        self.create_calls.append({"name": name, "email": email, "company": company, "source": source, "notes": notes})
+        return self._create_result or _lead_dto(name=name, email=email, company=company, source=source)
+
+    async def update(self, lead_id, *, status=None, notes_to_append=None):
+        self.update_calls.append({"lead_id": lead_id, "status": status, "notes": notes_to_append})
+        return self._update_result
+
+    async def qualify(self, lead_id, *, reason):
+        self.qualify_calls.append({"lead_id": lead_id, "reason": reason})
+        return self._qualify_result
+
+
+@pytest.fixture
+def patch_lead_repo(monkeypatch):
+    """Patch `make_lead_repository` in crm_tools to return a fake repo (or raise)."""
+
+    def _install(repo):
+        async def _factory(user_id, session, hubspot_client):
+            if isinstance(repo, Exception):
+                raise repo
+            return repo
+
+        monkeypatch.setattr("swarm.tools.crm_tools.make_lead_repository", _factory)
+
+    return _install
+
+
 class TestCreateLeadTool:
     """Tests for CreateLeadTool."""
 
-    async def test_create_lead_success(self, mock_session):
-        """Test successful lead creation with default status NEW."""
+    async def test_create_lead_success(self, mock_session, patch_lead_repo):
+        repo = FakeLeadRepository()
+        patch_lead_repo(repo)
         tool = CreateLeadTool(session=mock_session, user_id=TEST_USER_ID)
-
-        test_lead = Lead(
-            id=uuid.uuid4(),
-            name="John Doe",
-            email="john@example.com",
-            company="ACME Corp",
-            source=LeadSource.LNKD,
-            status=LeadStatus.NEW,
-        )
-
-        mock_session.add = MagicMock()
-        mock_session.commit = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        async def refresh_lead(obj):
-            obj.id = test_lead.id
-
-        mock_session.refresh.side_effect = refresh_lead
 
         response = await tool._arun(
             name="John Doe", email="john@example.com", company="ACME Corp", source=LeadSource.LNKD
@@ -340,9 +389,9 @@ class TestCreateLeadTool:
         assert response.data["name"] == "John Doe"
         assert response.data["status"] == "new"
         assert response.data["source"] == "linkedin"
+        assert repo.create_calls[0]["name"] == "John Doe"
 
     async def test_create_lead_no_session(self):
-        """Test lead creation fails without session."""
         tool = CreateLeadTool(session=None)
 
         response = await tool._arun(name="Test", email="test@example.com", company="Test Corp", source=LeadSource.WEB)
@@ -350,8 +399,16 @@ class TestCreateLeadTool:
         assert response.success is False
         assert "Database session not initialized" in response.error
 
+    async def test_create_lead_hubspot_not_connected(self, mock_session, patch_lead_repo):
+        patch_lead_repo(HubspotNotConnectedError())
+        tool = CreateLeadTool(session=mock_session, user_id=TEST_USER_ID)
+
+        response = await tool._arun(name="Test", source=LeadSource.OTH)
+
+        assert response.success is False
+        assert "HubSpot is not connected" in response.error
+
     def test_create_lead_invalid_email_rejected(self):
-        """Test that an invalid email raises a ValidationError on the input schema."""
         from swarm.tools.crm_tools import CreateLeadInput
 
         with pytest.raises(ValidationError):
@@ -361,30 +418,24 @@ class TestCreateLeadTool:
 class TestUpdateLeadTool:
     """Tests for UpdateLeadTool."""
 
-    async def test_update_lead_success(self, mock_session, lead_id):
-        """Test successful lead update."""
+    async def test_update_lead_success(self, mock_session, patch_lead_repo):
+        repo = FakeLeadRepository(update_result=_lead_dto(id="42", status=LeadStatus.CONTACTED))
+        patch_lead_repo(repo)
         tool = UpdateLeadTool(session=mock_session, user_id=TEST_USER_ID)
 
-        test_lead = Lead(
-            id=lead_id, name="John Doe", email="john@example.com", status=LeadStatus.NEW, notes="Initial notes"
-        )
-
-        mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=test_lead))
-        mock_session.commit = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        response = await tool._arun(lead_id=lead_id, status=LeadStatus.CONTACTED, notes="Contacted via email")
+        response = await tool._arun(lead_id="42", status=LeadStatus.CONTACTED, notes="Contacted via email")
 
         assert response.success is True
         assert response.data["status"] == "contacted"
+        assert repo.update_calls[0]["lead_id"] == "42"
+        assert repo.update_calls[0]["notes"] == "Contacted via email"
 
-    async def test_update_lead_not_found(self, mock_session, lead_id):
-        """Test updating nonexistent lead."""
+    async def test_update_lead_not_found(self, mock_session, patch_lead_repo):
+        repo = FakeLeadRepository(update_result=None)
+        patch_lead_repo(repo)
         tool = UpdateLeadTool(session=mock_session, user_id=TEST_USER_ID)
 
-        mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=None))
-
-        response = await tool._arun(lead_id=lead_id, status=LeadStatus.QUALIFIED)
+        response = await tool._arun(lead_id="99", status=LeadStatus.QUALIFIED)
 
         assert response.success is False
         assert "Lead not found" in response.error
@@ -393,29 +444,24 @@ class TestUpdateLeadTool:
 class TestQualifyLeadTool:
     """Tests for QualifyLeadTool."""
 
-    async def test_qualify_lead_success(self, mock_session, lead_id):
-        """Test successful lead qualification."""
+    async def test_qualify_lead_success(self, mock_session, patch_lead_repo):
+        repo = FakeLeadRepository(qualify_result=_lead_dto(id="42", status=LeadStatus.QUALIFIED))
+        patch_lead_repo(repo)
         tool = QualifyLeadTool(session=mock_session, user_id=TEST_USER_ID)
 
-        test_lead = Lead(id=lead_id, name="John Doe", email="john@example.com", status=LeadStatus.CONTACTED)
-
-        mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=test_lead))
-        mock_session.commit = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        response = await tool._arun(lead_id=lead_id, notes="Budget approved, decision maker confirmed")
+        response = await tool._arun(lead_id="42", notes="Budget approved, decision maker confirmed")
 
         assert response.success is True
         assert response.data["status"] == "qualified"
         assert response.data["qualification_notes"] == "Budget approved, decision maker confirmed"
+        assert repo.qualify_calls[0]["reason"] == "Budget approved, decision maker confirmed"
 
-    async def test_qualify_lead_not_found(self, mock_session, lead_id):
-        """Test qualifying nonexistent lead."""
+    async def test_qualify_lead_not_found(self, mock_session, patch_lead_repo):
+        repo = FakeLeadRepository(qualify_result=None)
+        patch_lead_repo(repo)
         tool = QualifyLeadTool(session=mock_session, user_id=TEST_USER_ID)
 
-        mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=None))
-
-        response = await tool._arun(lead_id=lead_id, notes="Test notes")
+        response = await tool._arun(lead_id="99", notes="Test notes")
 
         assert response.success is False
         assert "Lead not found" in response.error

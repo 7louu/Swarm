@@ -62,24 +62,37 @@ export type LeadSource = "linkedin" | "website" | "referral" | "event" | "other"
 
 export interface Lead {
   id: string;
-  owner_id: string;
   name: string;
   email: string | null;
   company: string | null;
+  linkedin_url: string | null;
+  phone: string | null;
   status: LeadStatus;
   source: LeadSource;
   notes: string | null;
   created_at: string;
   updated_at: string;
-  owner: OwnerSummary | null;
 }
 
-export type LeadListResponse = PaginatedResponse<Lead>;
+export interface LeadListResponse {
+  items: Lead[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
+export interface CreateLeadRequest {
+  name: string;
+  email?: string;
+  company?: string;
+  linkedin_url?: string;
+  phone?: string;
+  source?: LeadSource;
+  notes?: string;
+}
 
 export interface UpdateLeadRequest {
   status?: LeadStatus;
-  source?: LeadSource;
-  notes?: string;
+  notes_to_append?: string;
 }
 
 // -- Projects --

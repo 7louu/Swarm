@@ -231,7 +231,6 @@ async def test_tools_handles_empty():
 async def test_artifacts_returns_breakdowns():
     session = AsyncMock()
     session.execute.side_effect = [
-        _rows_result([MagicMock(status="new", count=2)]),
         _rows_result([MagicMock(status="pending_approval", count=1)]),
         _rows_result([MagicMock(status="active", count=4)]),
     ]
@@ -243,8 +242,8 @@ async def test_artifacts_returns_breakdowns():
     assert resp.status_code == 200
     body = resp.json()
     entities = [b["entity"] for b in body["breakdowns"]]
-    assert entities == ["leads", "drafts", "projects"]
-    leads = body["breakdowns"][0]
-    assert leads["items"] == [
-        {"status": "new", "count": 2},
+    assert entities == ["drafts", "projects"]
+    drafts = body["breakdowns"][0]
+    assert drafts["items"] == [
+        {"status": "pending_approval", "count": 1},
     ]

@@ -45,9 +45,9 @@ class ToolRegistry:
 
     def get_sales_tools(self, session, user_id: Optional[UUID] = None) -> list:
         return [
-            CreateLeadTool(session=session, user_id=user_id),
-            UpdateLeadTool(session=session, user_id=user_id),
-            QualifyLeadTool(session=session, user_id=user_id),
+            CreateLeadTool(session=session, user_id=user_id, hubspot_client=self.hubspot_client),
+            UpdateLeadTool(session=session, user_id=user_id, hubspot_client=self.hubspot_client),
+            QualifyLeadTool(session=session, user_id=user_id, hubspot_client=self.hubspot_client),
             KnowledgeSearchTool(qdrant_service=self.qdrant_service),
         ]
 
