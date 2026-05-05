@@ -95,55 +95,95 @@ export interface UpdateLeadRequest {
   notes_to_append?: string;
 }
 
-// -- Projects --
-export type ProjectStatus = "active" | "on_hold" | "completed" | "archived";
+// -- Projects (Jira-backed) --
+export interface JiraLead {
+  account_id: string;
+  display_name: string | null;
+  avatar_url: string | null;
+}
 
 export interface Project {
   id: string;
-  owner_id: string;
+  key: string;
   name: string;
   description: string | null;
-  status: ProjectStatus;
-  created_at: string;
-  updated_at: string;
-  task_count: number;
-  owner: OwnerSummary | null;
+  cloud_id: string;
+  lead: JiraLead | null;
+  project_type_key: string | null;
+  issue_count: number | null;
+  created_at: string | null;
+  updated_at: string | null;
 }
 
-export type ProjectListResponse = PaginatedResponse<Project>;
+export interface ProjectListResponse {
+  items: Project[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
+export interface CreateProjectRequest {
+  key: string;
+  name: string;
+  lead_account_id: string;
+  description?: string;
+  project_type_key?: string;
+  project_template_key?: string;
+}
 
 export interface UpdateProjectRequest {
   name?: string;
   description?: string;
-  status?: ProjectStatus;
+  lead_account_id?: string;
 }
 
-// -- Tasks --
-export type TaskStatus = "todo" | "in_progress" | "done" | "blocked";
+// -- Tasks (Jira-backed) --
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
+export type TaskStatusCategory = "new" | "indeterminate" | "done" | "undefined";
+
+export interface JiraAssignee {
+  account_id: string;
+  display_name: string | null;
+  avatar_url: string | null;
+}
 
 export interface Task {
   id: string;
-  owner_id: string;
-  project_id: string;
+  key: string;
+  project_key: string;
+  cloud_id: string;
   title: string;
   description: string | null;
-  status: TaskStatus;
+  status_name: string;
+  status_category: TaskStatusCategory;
   priority: TaskPriority;
-  assigned_to: string | null;
+  assignee: JiraAssignee | null;
   due_date: string | null;
-  created_at: string;
-  updated_at: string;
-  owner: OwnerSummary | null;
+  created_at: string | null;
+  updated_at: string | null;
 }
 
-export type TaskListResponse = PaginatedResponse<Task>;
+export interface TaskListResponse {
+  items: Task[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
+
+export interface CreateTaskRequest {
+  title: string;
+  description?: string;
+  priority?: TaskPriority;
+  assignee_account_id?: string;
+  due_date?: string;
+}
 
 export interface UpdateTaskRequest {
-  status?: TaskStatus;
+  title?: string;
+  description?: string;
   priority?: TaskPriority;
-  assigned_to?: string | null;
+  assignee_account_id?: string | null;
   due_date?: string | null;
+  status_name?: string;
+  notes_to_append?: string;
 }
 
 // -- Drafts --

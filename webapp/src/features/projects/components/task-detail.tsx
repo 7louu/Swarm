@@ -16,29 +16,27 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   StatusBadge,
   toneForPriority,
-  toneForTaskStatus,
+  toneForTaskStatusCategory,
 } from "@/features/workspace/components/status-badge";
-import {
-  formatDate,
-  humanize,
-  isAdminRole,
-} from "@/features/workspace/lib/utils";
+import { formatDate, humanize } from "@/features/workspace/lib/utils";
 import {
   useTaskQuery,
   useUpdateTaskMutation,
 } from "@/features/projects/queries";
-import { useAuth } from "@/hooks/use-auth";
-import type { TaskPriority, TaskStatus } from "@/types/workspace";
+import type { TaskPriority } from "@/types/workspace";
 
-const STATUSES: TaskStatus[] = ["todo", "in_progress", "done", "blocked"];
 const PRIORITIES: TaskPriority[] = ["low", "medium", "high", "urgent"];
 
-export function TaskDetail({ id }: { id: string }) {
-  const { data: task, isLoading, isError } = useTaskQuery(id);
-  const update = useUpdateTaskMutation(id);
-  const { user } = useAuth();
-  const isAdmin = isAdminRole(user?.role);
-  const [assignedTo, setAssignedTo] = useState("");
+export function TaskDetail({
+  idOrKey,
+  cloudId,
+}: {
+  idOrKey: string;
+  cloudId?: string;
+}) {
+  const { data: task, isLoading, isError } = useTaskQuery(idOrKey, cloudId);
+  const update = useUpdateTaskMutation(idOrKey, cloudId);
+  const [statusName, setStatusName] = useState("");
 
   if (isLoading) {
     return (
@@ -55,11 +53,16 @@ export function TaskDetail({ id }: { id: string }) {
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-6">
       <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-xs text-muted-foreground">
+            {task.key}
+          </span>
+        </div>
         <h1 className="text-2xl font-semibold">{task.title}</h1>
         <div className="flex items-center gap-2">
           <StatusBadge
-            label={humanize(task.status)}
-            tone={toneForTaskStatus(task.status)}
+            label={task.status_name}
+            tone={toneForTaskStatusCategory(task.status_category)}
           />
           <StatusBadge
             label={humanize(task.priority)}
@@ -79,25 +82,30 @@ export function TaskDetail({ id }: { id: string }) {
 
       <div className="grid gap-4 rounded-md border p-4">
         <div className="grid gap-2">
-          <Label>Status</Label>
-          <Select
-            value={task.status}
-            onValueChange={(value) =>
-              update.mutate({ status: value as TaskStatus })
-            }
-            disabled={update.isPending}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STATUSES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {humanize(s)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Label>Transition status</Label>
+          <div className="flex gap-2">
+            <Input
+              placeholder={`e.g. ${task.status_name}`}
+              value={statusName}
+              onChange={(e) => setStatusName(e.target.value)}
+            />
+            <Button
+              type="button"
+              disabled={!statusName.trim() || update.isPending}
+              onClick={() =>
+                update.mutate(
+                  { status_name: statusName.trim() },
+                  { onSuccess: () => setStatusName("") }
+                )
+              }
+            >
+              Transition
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Enter the target Jira workflow status (e.g. &quot;In Progress&quot;,
+            &quot;Done&quot;).
+          </p>
         </div>
         <div className="grid gap-2">
           <Label>Priority</Label>
@@ -120,34 +128,9 @@ export function TaskDetail({ id }: { id: string }) {
             </SelectContent>
           </Select>
         </div>
-        {isAdmin ? (
-          <div className="grid gap-2">
-            <Label>Reassign (admin only)</Label>
-            <div className="flex gap-2">
-              <Input
-                placeholder={task.assigned_to ?? "email or name"}
-                value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
-              />
-              <Button
-                type="button"
-                disabled={!assignedTo.trim() || update.isPending}
-                onClick={() =>
-                  update.mutate(
-                    { assigned_to: assignedTo.trim() },
-                    { onSuccess: () => setAssignedTo("") }
-                  )
-                }
-              >
-                Assign
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="text-sm text-muted-foreground">
-            Assigned to: {task.assigned_to ?? "unassigned"}
-          </div>
-        )}
+        <div className="text-sm text-muted-foreground">
+          Assignee: {task.assignee?.display_name ?? "unassigned"}
+        </div>
       </div>
     </div>
   );

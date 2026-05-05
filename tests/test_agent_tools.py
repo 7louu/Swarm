@@ -7,9 +7,16 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from swarm.database.models.project import Project, ProjectStatus
-from swarm.database.models.task import Task, TaskPriority, TaskStatus
 from swarm.database.repositories.lead_repository import LeadDTO, LeadSource, LeadStatus
+from swarm.database.repositories.project_repository import (
+    JiraLead,
+    ProjectDTO,
+)
+from swarm.database.repositories.task_repository import (
+    JiraNotConnectedError,
+    TaskDTO,
+    TaskPriority,
+)
 from swarm.database.repositories.ticket_repository import (
     HubspotNotConnectedError,
     TicketDTO,
@@ -468,239 +475,240 @@ class TestQualifyLeadTool:
 
 
 # ============================================================================
-# PROJECT TOOLS TESTS
+# PROJECT TOOLS TESTS (Jira-backed)
 # ============================================================================
 
 
+def _project_dto(*, project_id: str = "p1", key: str = "PROJ", name: str = "P") -> ProjectDTO:
+    return ProjectDTO(
+        id=project_id,
+        key=key,
+        name=name,
+        description=None,
+        cloud_id="cloud-1",
+        lead=JiraLead(account_id="acct-1", display_name="Lead"),
+    )
+
+
+def _task_dto(
+    *,
+    task_id: str = "t1",
+    key: str = "PROJ-1",
+    project_key: str = "PROJ",
+    title: str = "T",
+    priority: TaskPriority = TaskPriority.MEDIUM,
+    status_name: str = "To Do",
+) -> TaskDTO:
+    return TaskDTO(
+        id=task_id,
+        key=key,
+        project_key=project_key,
+        title=title,
+        description=None,
+        status_name=status_name,
+        status_category="new",
+        priority=priority,
+        cloud_id="cloud-1",
+    )
+
+
+class FakeProjectRepository:
+    def __init__(self, *, create_result=None):
+        self._create = create_result or _project_dto()
+
+    async def create(self, cloud_id, **_kwargs):
+        return self._create
+
+
+class FakeTaskRepository:
+    def __init__(
+        self,
+        *,
+        get_result=None,
+        list_result=([], None),
+        create_result=None,
+        update_result=None,
+        transition_result=None,
+        transition_error: Exception | None = None,
+    ):
+        self._get = get_result
+        self._list = list_result
+        self._create = create_result or _task_dto()
+        self._update = update_result
+        self._transition = transition_result
+        self._transition_error = transition_error
+
+    async def get(self, cloud_id, issue_id_or_key):
+        return self._get
+
+    async def list_for_project(self, cloud_id, project_key, **_kwargs):
+        return self._list
+
+    async def create(self, cloud_id, **_kwargs):
+        return self._create
+
+    async def update(self, cloud_id, issue_id_or_key, **_kwargs):
+        return self._update
+
+    async def transition(self, cloud_id, issue_id_or_key, *, target_status_name):
+        if self._transition_error is not None:
+            raise self._transition_error
+        return self._transition
+
+
+_FAKE_SITES = [{"cloud_id": "cloud-1", "name": "Acme"}]
+
+
+def _fake_atlassian_client():
+    from swarm.integrations.atlassian.client import AtlassianClient
+
+    return MagicMock(spec=AtlassianClient)
+
+
+@pytest.fixture
+def patch_project_repo(monkeypatch):
+    def _apply(repo_or_exc, sites=_FAKE_SITES):
+        async def _factory(user_id, session, atlassian_client):
+            if isinstance(repo_or_exc, Exception):
+                raise repo_or_exc
+            return repo_or_exc, sites
+
+        monkeypatch.setattr("swarm.tools.project_tools.make_project_repository", _factory)
+
+    return _apply
+
+
+@pytest.fixture
+def patch_task_tools_repo(monkeypatch):
+    def _apply(repo_or_exc, sites=_FAKE_SITES):
+        async def _factory(user_id, session, atlassian_client):
+            if isinstance(repo_or_exc, Exception):
+                raise repo_or_exc
+            return repo_or_exc, sites
+
+        monkeypatch.setattr("swarm.tools.project_tools.make_task_repository", _factory)
+
+    return _apply
+
+
 class TestCreateProjectTool:
-    """Tests for CreateProjectTool."""
-
-    async def test_create_project_success(self, mock_session):
-        """Test successful project creation with default status ACTIVE."""
-        tool = CreateProjectTool(session=mock_session, user_id=TEST_USER_ID)
-
-        test_project = Project(
-            id=uuid.uuid4(), name="Website Redesign", description="New marketing website", status=ProjectStatus.ACTIVE
-        )
-
-        mock_session.add = MagicMock()
-        mock_session.commit = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        async def refresh_project(obj):
-            obj.id = test_project.id
-
-        mock_session.refresh.side_effect = refresh_project
-
-        response = await tool._arun(name="Website Redesign", description="New marketing website")
-
+    @pytest.mark.asyncio
+    async def test_create_project_success(self, mock_session, patch_project_repo):
+        patch_project_repo(FakeProjectRepository(create_result=_project_dto(key="NEW", name="New")))
+        tool = CreateProjectTool(session=mock_session, user_id=TEST_USER_ID, atlassian_client=_fake_atlassian_client())
+        response = await tool._arun(key="NEW", name="New", lead_account_id="acct-1")
         assert response.success is True
-        assert response.data["name"] == "Website Redesign"
-        assert response.data["status"] == "active"
+        assert response.data["key"] == "NEW"
+        assert response.data["name"] == "New"
 
+    @pytest.mark.asyncio
+    async def test_create_project_atlassian_not_connected(self, mock_session, patch_project_repo):
+        patch_project_repo(JiraNotConnectedError())
+        tool = CreateProjectTool(session=mock_session, user_id=TEST_USER_ID, atlassian_client=_fake_atlassian_client())
+        response = await tool._arun(key="NEW", name="New", lead_account_id="acct-1")
+        assert response.success is False
+        assert "Atlassian is not connected" in response.error
+
+    @pytest.mark.asyncio
     async def test_create_project_no_session(self):
-        """Test project creation fails without session."""
-        tool = CreateProjectTool(session=None)
-
-        response = await tool._arun(name="Test Project", description="Test")
-
+        tool = CreateProjectTool(session=None, user_id=TEST_USER_ID, atlassian_client=_fake_atlassian_client())
+        response = await tool._arun(key="NEW", name="New", lead_account_id="acct-1")
         assert response.success is False
         assert "Database session not initialized" in response.error
 
 
 class TestCreateTaskTool:
-    """Tests for CreateTaskTool."""
-
     @pytest.mark.asyncio
-    async def test_create_task_success_with_fk_validation(self, mock_session, project_id):
-        """Test successful task creation with FK validation."""
-        tool = CreateTaskTool(session=mock_session, user_id=TEST_USER_ID)
-
-        test_project = Project(id=project_id, name="Website Redesign", status=ProjectStatus.ACTIVE)
-
-        # Mock project query (FK validation) - should return the project
-        mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=test_project))
-        mock_session.add = MagicMock()
-        mock_session.commit = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        # Simulate task being refreshed after insert
-        async def refresh_mock(obj):
-            if isinstance(obj, Task):
-                obj.id = uuid.uuid4()
-
-        mock_session.refresh.side_effect = refresh_mock
-
+    async def test_create_task_success(self, mock_session, patch_task_tools_repo):
+        patch_task_tools_repo(FakeTaskRepository(create_result=_task_dto(key="PROJ-5", title="Design")))
+        tool = CreateTaskTool(session=mock_session, user_id=TEST_USER_ID, atlassian_client=_fake_atlassian_client())
         response = await tool._arun(
-            project_id=project_id,
-            title="Design homepage",
-            description="Create mockups",
+            project_key="PROJ",
+            title="Design",
+            description="Mockups",
             priority=TaskPriority.HIGH,
         )
-
         assert response.success is True
-        assert response.data["title"] == "Design homepage"
-        assert response.data["status"] == "todo"
-        # Verify FK validation was performed (execute called for project query)
-        assert mock_session.execute.called
+        assert response.data["task_key"] == "PROJ-5"
+        assert response.data["title"] == "Design"
 
-    async def test_create_task_project_not_found(self, mock_session, project_id):
-        """Test task creation fails when project doesn't exist (FK validation)."""
-        tool = CreateTaskTool(session=mock_session, user_id=TEST_USER_ID)
-
-        mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=None))
-
+    @pytest.mark.asyncio
+    async def test_create_task_atlassian_not_connected(self, mock_session, patch_task_tools_repo):
+        patch_task_tools_repo(JiraNotConnectedError())
+        tool = CreateTaskTool(session=mock_session, user_id=TEST_USER_ID, atlassian_client=_fake_atlassian_client())
         response = await tool._arun(
-            project_id=project_id, title="Design homepage", description="Create mockups", priority=TaskPriority.HIGH
+            project_key="PROJ",
+            title="Design",
+            description="Mockups",
+            priority=TaskPriority.HIGH,
         )
-
         assert response.success is False
-        assert "Project not found" in response.error
+        assert "Atlassian is not connected" in response.error
 
 
 class TestUpdateTaskTool:
-    """Tests for UpdateTaskTool."""
-
-    async def test_update_task_success(self, mock_session, task_id):
-        """Test successful task update."""
-        tool = UpdateTaskTool(session=mock_session, user_id=TEST_USER_ID)
-
-        test_task = Task(
-            id=task_id,
-            project_id=uuid.uuid4(),
-            title="Design homepage",
-            description="Create mockups",
-            status=TaskStatus.TODO,
-        )
-
-        mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=test_task))
-        mock_session.commit = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        response = await tool._arun(task_id=task_id, status=TaskStatus.IN_PROGRESS, notes="Started design work")
-
+    @pytest.mark.asyncio
+    async def test_update_task_priority_success(self, mock_session, patch_task_tools_repo):
+        updated = _task_dto(key="PROJ-1", priority=TaskPriority.HIGH)
+        patch_task_tools_repo(FakeTaskRepository(update_result=updated))
+        tool = UpdateTaskTool(session=mock_session, user_id=TEST_USER_ID, atlassian_client=_fake_atlassian_client())
+        response = await tool._arun(task_key="PROJ-1", priority=TaskPriority.HIGH)
         assert response.success is True
-        assert response.data["status"] == "in_progress"
+        assert response.data["priority"] == "high"
 
-    async def test_update_task_not_found(self, mock_session, task_id):
-        """Test updating nonexistent task."""
-        tool = UpdateTaskTool(session=mock_session, user_id=TEST_USER_ID)
+    @pytest.mark.asyncio
+    async def test_update_task_invalid_transition(self, mock_session, patch_task_tools_repo):
+        from swarm.integrations.atlassian.client import JiraTransitionError
 
-        mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=None))
+        repo = FakeTaskRepository(
+            transition_error=JiraTransitionError(
+                "Status 'Closed' is not a valid transition for this issue.",
+                available=["In Progress", "Done"],
+            )
+        )
+        patch_task_tools_repo(repo)
+        tool = UpdateTaskTool(session=mock_session, user_id=TEST_USER_ID, atlassian_client=_fake_atlassian_client())
+        response = await tool._arun(task_key="PROJ-1", status_name="Closed")
+        assert response.success is False
+        assert "Invalid transition" in response.error
+        assert "In Progress" in response.error
 
-        response = await tool._arun(task_id=task_id, status=TaskStatus.DONE)
-
+    @pytest.mark.asyncio
+    async def test_update_task_not_found(self, mock_session, patch_task_tools_repo):
+        # No status_name and no field updates -> repo.get is called and returns None.
+        patch_task_tools_repo(FakeTaskRepository(get_result=None))
+        tool = UpdateTaskTool(session=mock_session, user_id=TEST_USER_ID, atlassian_client=_fake_atlassian_client())
+        response = await tool._arun(task_key="PROJ-99")
         assert response.success is False
         assert "Task not found" in response.error
 
 
 class TestListTasksTool:
-    """Tests for ListTasksTool."""
-
-    async def test_list_tasks_all(self, mock_session):
-        """Test listing all tasks."""
-        tool = ListTasksTool(session=mock_session, user_id=TEST_USER_ID)
-
-        project_id = uuid.uuid4()
-        tasks = [
-            Task(
-                id=uuid.uuid4(),
-                project_id=project_id,
-                title="Task 1",
-                description="D1",
-                status=TaskStatus.TODO,
-            ),
-            Task(
-                id=uuid.uuid4(),
-                project_id=project_id,
-                title="Task 2",
-                description="D2",
-                status=TaskStatus.IN_PROGRESS,
-            ),
-        ]
-
-        mock_session.execute = AsyncMock(return_value=create_mock_result(all_results=tasks))
-
-        response = await tool._arun()
-
+    @pytest.mark.asyncio
+    async def test_list_tasks_success(self, mock_session, patch_task_tools_repo):
+        tasks = [_task_dto(task_id=str(i), key=f"PROJ-{i}") for i in range(2)]
+        patch_task_tools_repo(FakeTaskRepository(list_result=(tasks, None)))
+        tool = ListTasksTool(session=mock_session, user_id=TEST_USER_ID, atlassian_client=_fake_atlassian_client())
+        response = await tool._arun(project_key="PROJ", limit=20)
         assert response.success is True
-        assert response.data["total"] == 2
         assert len(response.data["tasks"]) == 2
 
-    async def test_list_tasks_filter_by_project(self, mock_session):
-        """Test listing tasks filtered by project."""
-        tool = ListTasksTool(session=mock_session, user_id=TEST_USER_ID)
-
-        project_id = uuid.uuid4()
-        tasks = [
-            Task(
-                id=uuid.uuid4(),
-                project_id=project_id,
-                title="Task 1",
-                description="D1",
-                status=TaskStatus.TODO,
-            ),
-        ]
-
-        mock_session.execute = AsyncMock(return_value=create_mock_result(all_results=tasks))
-
-        response = await tool._arun(project_id=project_id)
-
+    @pytest.mark.asyncio
+    async def test_list_tasks_filter_by_status(self, mock_session, patch_task_tools_repo):
+        tasks = [_task_dto(task_id="1", key="PROJ-1", status_name="Done")]
+        patch_task_tools_repo(FakeTaskRepository(list_result=(tasks, None)))
+        tool = ListTasksTool(session=mock_session, user_id=TEST_USER_ID, atlassian_client=_fake_atlassian_client())
+        response = await tool._arun(project_key="PROJ", status="Done", limit=20)
         assert response.success is True
-        assert response.data["total"] == 1
-        assert response.data["tasks"][0]["project_id"] == str(project_id)
+        assert len(response.data["tasks"]) == 1
 
-    async def test_list_tasks_filter_by_status(self, mock_session):
-        """Test listing tasks filtered by status."""
-        tool = ListTasksTool(session=mock_session, user_id=TEST_USER_ID)
-
-        tasks = [
-            Task(
-                id=uuid.uuid4(),
-                project_id=uuid.uuid4(),
-                title="Task 1",
-                description="D1",
-                status=TaskStatus.DONE,
-            ),
-        ]
-
-        mock_session.execute = AsyncMock(return_value=create_mock_result(all_results=tasks))
-
-        response = await tool._arun(status=TaskStatus.DONE)
-
-        assert response.success is True
-        assert response.data["total"] == 1
-
-    async def test_list_tasks_has_more_true(self, mock_session):
-        """Test that fetching more than limit sets has_more=True."""
-        tool = ListTasksTool(session=mock_session, user_id=TEST_USER_ID)
-
-        project_id = uuid.uuid4()
-        tasks = [
-            Task(id=uuid.uuid4(), project_id=project_id, title=f"T{i}", description="D", status=TaskStatus.TODO)
-            for i in range(3)
-        ]
-        mock_session.execute = AsyncMock(return_value=create_mock_result(all_results=tasks))
-
-        response = await tool._arun(limit=2)
-
-        assert response.success is True
-        assert response.has_more is True
-        assert response.data["total"] == 2
-
-    async def test_list_tasks_has_more_false(self, mock_session):
-        """Test that fetching at or below limit sets has_more=False."""
-        tool = ListTasksTool(session=mock_session, user_id=TEST_USER_ID)
-
-        tasks = [
-            Task(id=uuid.uuid4(), project_id=uuid.uuid4(), title="T1", description="D", status=TaskStatus.TODO),
-        ]
-        mock_session.execute = AsyncMock(return_value=create_mock_result(all_results=tasks))
-
-        response = await tool._arun(limit=2)
-
-        assert response.success is True
-        assert response.has_more is False
+    @pytest.mark.asyncio
+    async def test_list_tasks_atlassian_not_connected(self, mock_session, patch_task_tools_repo):
+        patch_task_tools_repo(JiraNotConnectedError())
+        tool = ListTasksTool(session=mock_session, user_id=TEST_USER_ID, atlassian_client=_fake_atlassian_client())
+        response = await tool._arun(project_key="PROJ", limit=20)
+        assert response.success is False
+        assert "Atlassian is not connected" in response.error
 
 
 # ============================================================================
@@ -742,9 +750,9 @@ class TestToolRegistry:
         registry = ToolRegistry(session_factory=MagicMock(), qdrant_service=None)
         tools = registry.get_pm_tools(session=mock_session, user_id=TEST_USER_ID)
 
-        assert len(tools) == 5
+        assert len(tools) == 6
         tool_names = {t.name for t in tools}
-        expected = {"create_project", "create_task", "update_task", "list_tasks", "knowledge_search"}
+        expected = {"list_projects", "create_project", "create_task", "update_task", "list_tasks", "knowledge_search"}
         assert tool_names == expected
 
     def test_tool_registry_injects_session(self, mock_session):

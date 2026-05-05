@@ -3,6 +3,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from swarm.integrations.atlassian.client import AtlassianClient
 from swarm.integrations.hubspot.client import HubspotClient
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.qdrant.client import QdrantService
@@ -17,7 +18,7 @@ from swarm.tools.marketing_tools import (
     PublishDraftTool,
     UpdateDraftTool,
 )
-from swarm.tools.project_tools import CreateProjectTool, CreateTaskTool, ListTasksTool, UpdateTaskTool
+from swarm.tools.project_tools import CreateProjectTool, CreateTaskTool, ListProjectsTool, ListTasksTool, UpdateTaskTool
 from swarm.tools.ticket_tools import CreateTicketTool, EscalateTicketTool, ListTicketsTool, UpdateTicketTool
 
 
@@ -28,11 +29,13 @@ class ToolRegistry:
         qdrant_service: Optional[QdrantService] = None,
         linkedin_client: Optional[LinkedinClient] = None,
         hubspot_client: Optional[HubspotClient] = None,
+        atlassian_client: Optional[AtlassianClient] = None,
     ):
         self.session_factory = session_factory
         self.qdrant_service = qdrant_service
         self.linkedin_client = linkedin_client
         self.hubspot_client = hubspot_client
+        self.atlassian_client = atlassian_client
 
     def get_tech_support_tools(self, session, user_id: Optional[UUID] = None) -> list:
         return [
@@ -53,10 +56,11 @@ class ToolRegistry:
 
     def get_pm_tools(self, session, user_id: Optional[UUID] = None) -> list:
         return [
-            CreateProjectTool(session=session, user_id=user_id),
-            CreateTaskTool(session=session, user_id=user_id),
-            UpdateTaskTool(session=session, user_id=user_id),
-            ListTasksTool(session=session, user_id=user_id),
+            ListProjectsTool(session=session, user_id=user_id, atlassian_client=self.atlassian_client),
+            CreateProjectTool(session=session, user_id=user_id, atlassian_client=self.atlassian_client),
+            CreateTaskTool(session=session, user_id=user_id, atlassian_client=self.atlassian_client),
+            UpdateTaskTool(session=session, user_id=user_id, atlassian_client=self.atlassian_client),
+            ListTasksTool(session=session, user_id=user_id, atlassian_client=self.atlassian_client),
             KnowledgeSearchTool(qdrant_service=self.qdrant_service),
         ]
 
@@ -91,7 +95,9 @@ class ToolRegistry:
         return self._describe([CreateLeadTool, UpdateLeadTool, QualifyLeadTool, KnowledgeSearchTool])
 
     def describe_pm_tools(self) -> list[dict[str, str]]:
-        return self._describe([CreateProjectTool, CreateTaskTool, UpdateTaskTool, ListTasksTool, KnowledgeSearchTool])
+        return self._describe(
+            [ListProjectsTool, CreateProjectTool, CreateTaskTool, UpdateTaskTool, ListTasksTool, KnowledgeSearchTool]
+        )
 
     def describe_marketing_tools(self) -> list[dict[str, str]]:
         return self._describe(

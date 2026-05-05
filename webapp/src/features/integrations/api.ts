@@ -46,4 +46,8 @@ export const integrationsApi = {
     api.get<IntegrationAuthUrlResponse>(
       `/api/hubspot/auth?return_to=${encodeURIComponent(returnTo)}`
     ),
+  startAtlassianAuth: (returnTo: string) =>
+    api.get<IntegrationAuthUrlResponse>(
+      `/api/atlassian/auth?return_to=${encodeURIComponent(returnTo)}`
+    ),
 };

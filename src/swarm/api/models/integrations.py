@@ -10,17 +10,22 @@ from swarm.integrations.registry import (
 )
 
 
-class IntegrationConnection(BaseModel):
-    """Per-user connection state for a live integration."""
+class IntegrationSite(BaseModel):
+    cloud_id: str
+    url: Optional[str] = None
+    name: Optional[str] = None
+    avatar_url: Optional[str] = None
+    scopes: list[str] = []
 
+
+class IntegrationConnection(BaseModel):
     connected: bool
     account_name: Optional[str] = None
     connected_at: Optional[datetime] = None
+    sites: Optional[list[IntegrationSite]] = None
 
 
 class IntegrationResponse(BaseModel):
-    """A single provider with static metadata + the current user's connection state."""
-
     id: str
     name: str
     category: IntegrationCategory

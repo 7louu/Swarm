@@ -44,7 +44,7 @@ function renderBody(section: Section, id: string) {
     case "leads":
       return <LeadDetail id={id} />;
     case "projects":
-      return <ProjectDetail id={id} />;
+      return <ProjectDetail idOrKey={id} />;
     case "drafts":
       return <DraftDetail id={id} />;
     case "events":

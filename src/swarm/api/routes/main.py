@@ -15,6 +15,7 @@ from swarm.agents.tool_registry import ToolRegistry
 from swarm.api.routes import admin as admin_routes
 from swarm.api.routes import (
     agents,
+    atlassian,
     auth,
     chat,
     chatwoot_webhook,
@@ -38,6 +39,8 @@ from swarm.api.services.feature_flags import FeatureFlagService
 from swarm.api.services.turn_registry import TurnRegistry
 from swarm.database.config import get_config
 from swarm.database.session import engine, session_factory
+from swarm.integrations.atlassian.client import AtlassianClient
+from swarm.integrations.atlassian.config import get_atlassian_config
 from swarm.integrations.chatwoot.client import ChatwootClient
 from swarm.integrations.chatwoot.config import get_chatwoot_config
 from swarm.integrations.email.config import get_email_config
@@ -95,6 +98,19 @@ async def lifespan(app: FastAPI):
             exc,
         )
         app.state.hubspot_client = None
+    try:
+        atlassian_config = get_atlassian_config()
+        app.state.atlassian_client = AtlassianClient(
+            atlassian_config.client_id,
+            atlassian_config.client_secret,
+            atlassian_config.redirect_uri,
+        )
+    except Exception as exc:
+        logging.warning(
+            "Atlassian config missing/invalid; Jira integration disabled until env is set: %s",
+            exc,
+        )
+        app.state.atlassian_client = None
     telegram_config = get_telegram_config()
     app.state.telegram_client = TelegramClient(bot_token=telegram_config.bot_token, chat_id=telegram_config.chat_id)
     if telegram_config.auto_register_webhook:
@@ -146,6 +162,7 @@ async def lifespan(app: FastAPI):
         qdrant_service=qdrant_service,
         linkedin_client=app.state.linkedin_client,
         hubspot_client=app.state.hubspot_client,
+        atlassian_client=app.state.atlassian_client,
     )
     app.state.tool_registry = tool_registry
     agent_graph = build_supervisor_graph(checkpointer=checkpointer)
@@ -171,6 +188,8 @@ async def lifespan(app: FastAPI):
     await app.state.linkedin_client.close()
     if app.state.hubspot_client is not None:
         await app.state.hubspot_client.close()
+    if app.state.atlassian_client is not None:
+        await app.state.atlassian_client.close()
     await app.state.telegram_client.close()
     if qdrant_service is not None:
         qdrant_service.close()
@@ -266,6 +285,7 @@ app.include_router(drafts.router, prefix="/api", tags=["Drafts"])
 app.include_router(publish.router, prefix="/api", tags=["Publish"])
 app.include_router(linkedin.router, prefix="/api", tags=["LinkedIn"])
 app.include_router(hubspot.router, prefix="/api", tags=["HubSpot"])
+app.include_router(atlassian.router, prefix="/api", tags=["Atlassian"])
 app.include_router(telegram.router, prefix="/api", tags=["Telegram"])
 app.include_router(integrations.router, prefix="/api", tags=["Integrations"])
 app.include_router(agents.router, prefix="/api", tags=["Agents"])

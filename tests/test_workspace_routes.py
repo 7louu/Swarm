@@ -3,7 +3,6 @@
 Covers:
 - Owner-based scoping (regular user cannot read another user's rows; admin can).
 - Pagination envelope shape returned by list endpoints.
-- Admin-only reassignment rule on PATCH (tickets / tasks).
 - Nested projects -> tasks visibility check (project-level 404 short-circuits).
 """
 
@@ -16,10 +15,17 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from swarm.api.auth.security import create_access_token, hash_password
-from swarm.database.models.project import Project, ProjectStatus
-from swarm.database.models.task import Task, TaskPriority, TaskStatus
 from swarm.database.models.user import User, UserRole
 from swarm.database.repositories.lead_repository import LeadDTO, LeadSource, LeadStatus
+from swarm.database.repositories.project_repository import (
+    JiraLead,
+    ProjectDTO,
+)
+from swarm.database.repositories.task_repository import (
+    JiraNotConnectedError,
+    TaskDTO,
+    TaskPriority,
+)
 from swarm.database.repositories.ticket_repository import (
     HubspotNotConnectedError,
     TicketDTO,
@@ -127,31 +133,34 @@ def _make_lead_dto(*, lead_id: str = "200", name: str = "Jane Doe") -> LeadDTO:
     )
 
 
-def _make_project(owner_id: uuid.UUID) -> Project:
-    return Project(
-        id=uuid.uuid4(),
-        owner_id=owner_id,
-        name="P",
+def _make_project_dto(*, project_id: str = "p1", key: str = "PROJ", name: str = "P") -> ProjectDTO:
+    return ProjectDTO(
+        id=project_id,
+        key=key,
+        name=name,
         description=None,
-        status=ProjectStatus.ACTIVE,
-        created_at=_NOW,
-        updated_at=_NOW,
+        cloud_id="cloud-1",
+        lead=JiraLead(account_id="acct-1", display_name="Lead Person"),
     )
 
 
-def _make_task(owner_id: uuid.UUID, project_id: uuid.UUID | None = None) -> Task:
-    return Task(
-        id=uuid.uuid4(),
-        owner_id=owner_id,
-        project_id=project_id or uuid.uuid4(),
-        title="T",
+def _make_task_dto(
+    *,
+    task_id: str = "t1",
+    key: str = "PROJ-1",
+    project_key: str = "PROJ",
+    title: str = "T",
+) -> TaskDTO:
+    return TaskDTO(
+        id=task_id,
+        key=key,
+        project_key=project_key,
+        title=title,
         description=None,
-        status=TaskStatus.TODO,
+        status_name="To Do",
+        status_category="new",
         priority=TaskPriority.MEDIUM,
-        assigned_to=None,
-        due_date=None,
-        created_at=_NOW,
-        updated_at=_NOW,
+        cloud_id="cloud-1",
     )
 
 
@@ -495,8 +504,107 @@ class TestLeads:
 
 
 # ---------------------------------------------------------------------------
-# Projects (+ nested tasks)
+# Projects (Jira-backed)
 # ---------------------------------------------------------------------------
+
+
+class _FakeProjectRepo:
+    def __init__(
+        self,
+        *,
+        get_result=None,
+        list_result=([], None),
+        create_result=None,
+        update_result=None,
+    ):
+        self._get = get_result
+        self._list = list_result
+        self._create = create_result or _make_project_dto()
+        self._update = update_result
+
+    async def get(self, cloud_id, project_id_or_key):
+        return self._get
+
+    async def list(self, cloud_id, *, query=None, after=None, limit=20):
+        return self._list
+
+    async def create(self, cloud_id, **_kwargs):
+        return self._create
+
+    async def update(self, cloud_id, project_id_or_key, **_kwargs):
+        return self._update
+
+
+class _FakeTaskRepo:
+    def __init__(
+        self,
+        *,
+        get_result=None,
+        list_result=([], None),
+        create_result=None,
+        update_result=None,
+        transition_result=None,
+    ):
+        self._get = get_result
+        self._list = list_result
+        self._create = create_result or _make_task_dto()
+        self._update = update_result
+        self._transition = transition_result
+
+    async def get(self, cloud_id, issue_id_or_key):
+        return self._get
+
+    async def list_for_project(self, cloud_id, project_key, **_kwargs):
+        return self._list
+
+    async def create(self, cloud_id, **_kwargs):
+        return self._create
+
+    async def update(self, cloud_id, issue_id_or_key, **_kwargs):
+        return self._update
+
+    async def transition(self, cloud_id, issue_id_or_key, *, target_status_name):
+        return self._transition
+
+
+_DEFAULT_SITES = [{"cloud_id": "cloud-1", "name": "Acme", "url": "https://acme.atlassian.net"}]
+
+
+def _patch_project_repo(monkeypatch, repo_or_exc, sites=_DEFAULT_SITES):
+    async def _factory(user_id, session, atlassian_client):
+        if isinstance(repo_or_exc, Exception):
+            raise repo_or_exc
+        return repo_or_exc, sites
+
+    monkeypatch.setattr("swarm.api.routes.projects.make_project_repository", _factory)
+
+
+def _patch_task_repo_for_projects(monkeypatch, repo_or_exc, sites=_DEFAULT_SITES):
+    async def _factory(user_id, session, atlassian_client):
+        if isinstance(repo_or_exc, Exception):
+            raise repo_or_exc
+        return repo_or_exc, sites
+
+    monkeypatch.setattr("swarm.api.routes.projects.make_task_repository", _factory)
+
+
+def _patch_task_repo(monkeypatch, repo_or_exc, sites=_DEFAULT_SITES):
+    async def _factory(user_id, session, atlassian_client):
+        if isinstance(repo_or_exc, Exception):
+            raise repo_or_exc
+        return repo_or_exc, sites
+
+    monkeypatch.setattr("swarm.api.routes.tasks.make_task_repository", _factory)
+
+
+def _project_app(router, session):
+    from swarm.database.session import get_session
+
+    app = FastAPI()
+    app.include_router(router, prefix="/api")
+    app.dependency_overrides[get_session] = lambda: session
+    app.state.atlassian_client = object()
+    return app
 
 
 class TestProjects:
@@ -505,43 +613,107 @@ class TestProjects:
         from swarm.api.routes.projects import router
 
         session = _build_session(None, [])
-        app = _build_app(router, session)
+        app = _project_app(router, session)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
             r = await ac.get("/api/projects")
         assert r.status_code == 401
 
     @pytest.mark.asyncio
-    async def test_nested_tasks_project_404_for_non_owner(self):
-        """If the user cannot see the project, they must not see its tasks."""
+    async def test_list_returns_cursor_envelope(self, monkeypatch):
         from swarm.api.routes.projects import router
 
         user = _make_user()
-        other = _make_user()
-        project = _make_project(other.id)
-        # First execute after auth fetches the project; scope filter on
-        # owner_id means the query returns nothing for non-admins.
-        session = _build_session(user, [_scalars_first(None)])
-        app = _build_app(router, session)
+        projects = [_make_project_dto(project_id=str(i), key=f"P{i}") for i in range(3)]
+        _patch_project_repo(monkeypatch, _FakeProjectRepo(list_result=(projects, None)))
+        session = _build_session(user, [])
+        app = _project_app(router, session)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-            r = await ac.get(f"/api/projects/{project.id}/tasks", headers=_token(user))
+            r = await ac.get("/api/projects?limit=5", headers=_token(user))
+        assert r.status_code == 200
+        body = r.json()
+        assert set(body.keys()) == {"items", "next_cursor", "has_more"}
+        assert len(body["items"]) == 3
+        assert body["has_more"] is False
+        assert body["next_cursor"] is None
+
+    @pytest.mark.asyncio
+    async def test_list_returns_409_when_atlassian_not_connected(self, monkeypatch):
+        from swarm.api.routes.projects import router
+
+        user = _make_user()
+        _patch_project_repo(monkeypatch, JiraNotConnectedError())
+        session = _build_session(user, [])
+        app = _project_app(router, session)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            r = await ac.get("/api/projects", headers=_token(user))
+        assert r.status_code == 409
+        body = r.json()
+        assert body["detail"]["error"] == "integration_required"
+        assert body["detail"]["provider"] == "atlassian"
+
+    @pytest.mark.asyncio
+    async def test_detail_not_found(self, monkeypatch):
+        from swarm.api.routes.projects import router
+
+        user = _make_user()
+        _patch_project_repo(monkeypatch, _FakeProjectRepo(get_result=None))
+        session = _build_session(user, [])
+        app = _project_app(router, session)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            r = await ac.get("/api/projects/PROJ", headers=_token(user))
         assert r.status_code == 404
 
     @pytest.mark.asyncio
-    async def test_detail_cross_user_404(self):
+    async def test_detail_ok(self, monkeypatch):
         from swarm.api.routes.projects import router
 
         user = _make_user()
-        other = _make_user()
-        project = _make_project(other.id)
-        session = _build_session(user, [_scalars_first(project)])
-        app = _build_app(router, session)
+        project = _make_project_dto(project_id="42", key="PROJ")
+        _patch_project_repo(monkeypatch, _FakeProjectRepo(get_result=project))
+        session = _build_session(user, [])
+        app = _project_app(router, session)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-            r = await ac.get(f"/api/projects/{project.id}", headers=_token(user))
-        assert r.status_code == 404
+            r = await ac.get("/api/projects/PROJ", headers=_token(user))
+        assert r.status_code == 200
+        assert r.json()["key"] == "PROJ"
+
+    @pytest.mark.asyncio
+    async def test_nested_tasks_returns_envelope(self, monkeypatch):
+        from swarm.api.routes.projects import router
+
+        user = _make_user()
+        tasks = [_make_task_dto(task_id=str(i), key=f"PROJ-{i}") for i in range(2)]
+        _patch_task_repo_for_projects(monkeypatch, _FakeTaskRepo(list_result=(tasks, None)))
+        session = _build_session(user, [])
+        app = _project_app(router, session)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            r = await ac.get("/api/projects/PROJ/tasks", headers=_token(user))
+        assert r.status_code == 200
+        body = r.json()
+        assert set(body.keys()) == {"items", "next_cursor", "has_more"}
+        assert len(body["items"]) == 2
+
+    @pytest.mark.asyncio
+    async def test_create_project(self, monkeypatch):
+        from swarm.api.routes.projects import router
+
+        user = _make_user()
+        created = _make_project_dto(project_id="99", key="NEW", name="New")
+        _patch_project_repo(monkeypatch, _FakeProjectRepo(create_result=created))
+        session = _build_session(user, [])
+        app = _project_app(router, session)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            r = await ac.post(
+                "/api/projects",
+                json={"key": "NEW", "name": "New", "lead_account_id": "acct-1"},
+                headers=_token(user),
+            )
+        assert r.status_code == 201
+        assert r.json()["key"] == "NEW"
 
 
 # ---------------------------------------------------------------------------
-# Tasks
+# Tasks (Jira-backed)
 # ---------------------------------------------------------------------------
 
 
@@ -551,39 +723,105 @@ class TestTasks:
         from swarm.api.routes.tasks import router
 
         session = _build_session(None, [])
-        app = _build_app(router, session)
+        app = _project_app(router, session)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-            r = await ac.get(f"/api/tasks/{uuid.uuid4()}")
+            r = await ac.get("/api/tasks/PROJ-1")
         assert r.status_code == 401
 
     @pytest.mark.asyncio
-    async def test_detail_cross_user_404(self):
+    async def test_detail_not_found(self, monkeypatch):
         from swarm.api.routes.tasks import router
 
         user = _make_user()
-        other = _make_user()
-        task = _make_task(other.id)
-        session = _build_session(user, [_scalars_first(task)])
-        app = _build_app(router, session)
+        _patch_task_repo(monkeypatch, _FakeTaskRepo(get_result=None))
+        session = _build_session(user, [])
+        app = _project_app(router, session)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-            r = await ac.get(f"/api/tasks/{task.id}", headers=_token(user))
+            r = await ac.get("/api/tasks/PROJ-1", headers=_token(user))
         assert r.status_code == 404
 
     @pytest.mark.asyncio
-    async def test_patch_reassign_forbidden_for_user(self):
+    async def test_detail_ok(self, monkeypatch):
         from swarm.api.routes.tasks import router
 
         user = _make_user()
-        task = _make_task(user.id)
-        session = _build_session(user, [_scalars_first(task)])
-        app = _build_app(router, session)
+        task = _make_task_dto(task_id="t1", key="PROJ-1")
+        _patch_task_repo(monkeypatch, _FakeTaskRepo(get_result=task))
+        session = _build_session(user, [])
+        app = _project_app(router, session)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-            r = await ac.patch(
-                f"/api/tasks/{task.id}",
-                json={"assigned_to": "x@example.com"},
+            r = await ac.get("/api/tasks/PROJ-1", headers=_token(user))
+        assert r.status_code == 200
+        assert r.json()["key"] == "PROJ-1"
+
+    @pytest.mark.asyncio
+    async def test_create_task_under_project(self, monkeypatch):
+        from swarm.api.routes.tasks import router
+
+        user = _make_user()
+        created = _make_task_dto(task_id="555", key="PROJ-5", title="New")
+        _patch_task_repo(monkeypatch, _FakeTaskRepo(create_result=created))
+        session = _build_session(user, [])
+        app = _project_app(router, session)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            r = await ac.post(
+                "/api/projects/PROJ/tasks",
+                json={
+                    "title": "New",
+                    "description": "desc",
+                    "priority": "medium",
+                },
                 headers=_token(user),
             )
-        assert r.status_code == 403
+        assert r.status_code == 201
+        assert r.json()["key"] == "PROJ-5"
+
+    @pytest.mark.asyncio
+    async def test_patch_priority_change(self, monkeypatch):
+        from swarm.api.routes.tasks import router
+
+        user = _make_user()
+        updated = _make_task_dto(task_id="t1", key="PROJ-1")
+        updated.priority = TaskPriority.HIGH
+        _patch_task_repo(monkeypatch, _FakeTaskRepo(update_result=updated))
+        session = _build_session(user, [])
+        app = _project_app(router, session)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            r = await ac.patch(
+                "/api/tasks/PROJ-1",
+                json={"priority": "high"},
+                headers=_token(user),
+            )
+        assert r.status_code == 200
+        assert r.json()["priority"] == "high"
+
+    @pytest.mark.asyncio
+    async def test_patch_invalid_status_returns_400(self, monkeypatch):
+        from swarm.api.routes.tasks import router
+        from swarm.integrations.atlassian.client import JiraTransitionError
+
+        user = _make_user()
+
+        class _RepoRaisingTransition(_FakeTaskRepo):
+            async def transition(self, cloud_id, issue_id_or_key, *, target_status_name):
+                raise JiraTransitionError(
+                    "Status 'Closed' is not a valid transition for this issue.",
+                    available=["In Progress", "Done"],
+                )
+
+        _patch_task_repo(monkeypatch, _RepoRaisingTransition())
+        session = _build_session(user, [])
+        app = _project_app(router, session)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            r = await ac.patch(
+                "/api/tasks/PROJ-1",
+                json={"status_name": "Closed"},
+                headers=_token(user),
+            )
+        assert r.status_code == 400
+        body = r.json()
+        assert body["detail"]["error"] == "invalid_transition"
+        assert body["detail"]["available"] == ["In Progress", "Done"]
 
 
 # ---------------------------------------------------------------------------

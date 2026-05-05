@@ -1,198 +1,193 @@
 import logging
-import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from swarm.api.auth.dependencies import get_current_user
 from swarm.api.models.projects import (
+    CreateProjectRequest,
+    IntegrationRequiredResponse,
     ProjectListResponse,
     ProjectResponse,
     UpdateProjectRequest,
 )
 from swarm.api.models.tasks import TaskListResponse, TaskResponse
-from swarm.api.services.workspace import (
-    DEFAULT_PAGE_SIZE,
-    apply_sort,
-    apply_text_search,
-    build_owner_map,
-    clamp_pagination,
-    count_total,
-    paginate,
+from swarm.database.models.user import User
+from swarm.database.repositories.project_repository import (
+    JiraProjectRepository,
+    make_project_repository,
 )
-from swarm.database.models.project import Project, ProjectStatus
-from swarm.database.models.task import Task, TaskPriority, TaskStatus
-from swarm.database.models.user import User, UserRole
-from swarm.database.scoping import scope_to_owner
+from swarm.database.repositories.task_repository import (
+    JiraNotConnectedError,
+    JiraTaskRepository,
+    TaskPriority,
+    make_task_repository,
+)
 from swarm.database.session import get_session
 
 router = APIRouter()
 
-_PROJECT_SORT_FIELDS = {"created_at", "updated_at", "name", "status"}
-_TASK_SORT_FIELDS = {"created_at", "updated_at", "priority", "status", "due_date"}
 
-
-async def _task_counts(session: AsyncSession, project_ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
-    if not project_ids:
-        return {}
-    stmt = (
-        select(Task.project_id, func.count(Task.id)).where(Task.project_id.in_(project_ids)).group_by(Task.project_id)
+def _integration_required_error() -> HTTPException:
+    payload = IntegrationRequiredResponse(
+        message="Connect your Atlassian account to manage projects and tasks.",
     )
-    rows = await session.execute(stmt)
-    return {pid: int(count) for pid, count in rows.all()}
+    return HTTPException(status_code=409, detail=payload.model_dump())
 
 
-def _to_project_response(
-    project: Project,
-    owner_map: dict[uuid.UUID, object],
-    task_counts: dict[uuid.UUID, int],
-) -> ProjectResponse:
-    response = ProjectResponse.model_validate(project)
-    response.task_count = task_counts.get(project.id, 0)
-    owner = owner_map.get(project.owner_id)
-    if owner is not None:
-        response.owner = owner  # type: ignore[assignment]
-    return response
+def _atlassian_unavailable() -> HTTPException:
+    return HTTPException(status_code=503, detail="Atlassian integration not configured")
 
 
-def _to_task_response(task: Task, owner_map: dict[uuid.UUID, object]) -> TaskResponse:
-    response = TaskResponse.model_validate(task)
-    owner = owner_map.get(task.owner_id)
-    if owner is not None:
-        response.owner = owner  # type: ignore[assignment]
-    return response
+async def _get_project_repo(
+    request: Request, current_user: User, session: AsyncSession
+) -> tuple[JiraProjectRepository, list[dict]]:
+    client = getattr(request.app.state, "atlassian_client", None)
+    if client is None:
+        raise _atlassian_unavailable()
+    try:
+        return await make_project_repository(current_user.id, session, client)
+    except JiraNotConnectedError:
+        raise _integration_required_error()
+
+
+async def _get_task_repo(
+    request: Request, current_user: User, session: AsyncSession
+) -> tuple[JiraTaskRepository, list[dict]]:
+    client = getattr(request.app.state, "atlassian_client", None)
+    if client is None:
+        raise _atlassian_unavailable()
+    try:
+        return await make_task_repository(current_user.id, session, client)
+    except JiraNotConnectedError:
+        raise _integration_required_error()
+
+
+def _resolve_cloud_id(sites: list[dict], cloud_id: Optional[str]) -> str:
+    if not sites:
+        raise _integration_required_error()
+    if cloud_id is None:
+        return str(sites[0]["cloud_id"])
+    for s in sites:
+        if str(s.get("cloud_id")) == cloud_id:
+            return cloud_id
+    raise HTTPException(status_code=404, detail="Atlassian site not accessible")
 
 
 @router.get("/projects", response_model=ProjectListResponse)
 async def list_projects(
+    request: Request,
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
-    status: Optional[ProjectStatus] = None,
+    cloud_id: Optional[str] = None,
     q: Optional[str] = None,
-    page: int = Query(1, ge=1),
-    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1),
-    sort: str = "created_at",
-    order: str = "desc",
+    limit: int = Query(20, ge=1, le=100),
+    after: Optional[str] = None,
 ) -> ProjectListResponse:
-    page, page_size = clamp_pagination(page, page_size)
-    stmt = select(Project)
-    stmt = scope_to_owner(stmt, Project, current_user)
-    if status is not None:
-        stmt = stmt.where(Project.status == status)
-    stmt = apply_text_search(stmt, q, [Project.name, Project.description])
-
-    total = await count_total(session, stmt, Project)
-    stmt = apply_sort(stmt, Project, sort, order, _PROJECT_SORT_FIELDS)
-    stmt = paginate(stmt, page, page_size)
-
-    result = await session.execute(stmt)
-    projects = list(result.scalars().all())
-    owner_map = await build_owner_map(session, [p.owner_id for p in projects], current_user)
-    counts = await _task_counts(session, [p.id for p in projects])
-    items = [_to_project_response(p, owner_map, counts) for p in projects]
+    repo, sites = await _get_project_repo(request, current_user, session)
+    resolved = _resolve_cloud_id(sites, cloud_id)
+    projects, next_cursor = await repo.list(resolved, query=q, after=after, limit=limit)
+    items = [ProjectResponse.model_validate(p) for p in projects]
     return ProjectListResponse(
         items=items,
-        total=total,
-        page=page,
-        page_size=page_size,
-        has_more=(page * page_size) < total,
+        next_cursor=next_cursor,
+        has_more=next_cursor is not None,
     )
 
 
-@router.get("/projects/{project_id}", response_model=ProjectResponse)
+@router.get("/projects/{project_id_or_key}", response_model=ProjectResponse)
 async def get_project(
-    project_id: uuid.UUID,
+    project_id_or_key: str,
+    request: Request,
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    cloud_id: Optional[str] = None,
 ) -> ProjectResponse:
-    result = await session.execute(select(Project).where(Project.id == project_id))
-    project = result.scalars().first()
+    repo, sites = await _get_project_repo(request, current_user, session)
+    resolved = _resolve_cloud_id(sites, cloud_id)
+    project = await repo.get(resolved, project_id_or_key)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
-    if current_user.role == UserRole.USER and project.owner_id != current_user.id:
-        raise HTTPException(status_code=404, detail="Project not found")
-    owner_map = await build_owner_map(session, [project.owner_id], current_user)
-    counts = await _task_counts(session, [project.id])
-    return _to_project_response(project, owner_map, counts)
+    return ProjectResponse.model_validate(project)
 
 
-@router.patch("/projects/{project_id}", response_model=ProjectResponse)
+@router.post("/projects", response_model=ProjectResponse, status_code=201)
+async def create_project(
+    payload: CreateProjectRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+    cloud_id: Optional[str] = None,
+) -> ProjectResponse:
+    repo, sites = await _get_project_repo(request, current_user, session)
+    resolved = _resolve_cloud_id(sites, cloud_id)
+    project = await repo.create(
+        resolved,
+        key=payload.key,
+        name=payload.name,
+        lead_account_id=payload.lead_account_id,
+        description=payload.description,
+        project_type_key=payload.project_type_key,
+        project_template_key=payload.project_template_key,
+    )
+    logging.info("project %s created by user %s", project.key, current_user.id)
+    return ProjectResponse.model_validate(project)
+
+
+@router.patch("/projects/{project_id_or_key}", response_model=ProjectResponse)
 async def update_project(
-    project_id: uuid.UUID,
+    project_id_or_key: str,
     update: UpdateProjectRequest,
+    request: Request,
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    cloud_id: Optional[str] = None,
 ) -> ProjectResponse:
-    result = await session.execute(select(Project).where(Project.id == project_id))
-    project = result.scalars().first()
+    repo, sites = await _get_project_repo(request, current_user, session)
+    resolved = _resolve_cloud_id(sites, cloud_id)
+    project = await repo.update(
+        resolved,
+        project_id_or_key,
+        name=update.name,
+        description=update.description,
+        lead_account_id=update.lead_account_id,
+    )
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
-
-    is_admin = current_user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN)
-    is_owner = project.owner_id == current_user.id
-    if not is_admin and not is_owner:
-        raise HTTPException(status_code=404, detail="Project not found")
-
-    for key, value in update.model_dump(exclude_unset=True).items():
-        setattr(project, key, value)
-
-    await session.commit()
-    await session.refresh(project)
-    logging.info("project %s updated by user %s", project_id, current_user.id)
-    owner_map = await build_owner_map(session, [project.owner_id], current_user)
-    counts = await _task_counts(session, [project.id])
-    return _to_project_response(project, owner_map, counts)
+    logging.info("project %s updated by user %s", project_id_or_key, current_user.id)
+    return ProjectResponse.model_validate(project)
 
 
-@router.get("/projects/{project_id}/tasks", response_model=TaskListResponse)
+@router.get("/projects/{project_key}/tasks", response_model=TaskListResponse)
 async def list_project_tasks(
-    project_id: uuid.UUID,
+    project_key: str,
+    request: Request,
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
-    status: Optional[TaskStatus] = None,
+    cloud_id: Optional[str] = None,
+    status: Optional[str] = None,
     priority: Optional[TaskPriority] = None,
-    assigned_to: Optional[str] = None,
+    assignee_account_id: Optional[str] = None,
     q: Optional[str] = None,
-    page: int = Query(1, ge=1),
-    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1),
-    sort: str = "created_at",
-    order: str = "desc",
+    limit: int = Query(20, ge=1, le=100),
+    after: Optional[str] = None,
 ) -> TaskListResponse:
-    # Verify the project is visible to the caller (404 leaks nothing).
-    project_row = await session.execute(select(Project).where(Project.id == project_id))
-    project = project_row.scalars().first()
-    if project is None:
-        raise HTTPException(status_code=404, detail="Project not found")
-    if current_user.role == UserRole.USER and project.owner_id != current_user.id:
-        raise HTTPException(status_code=404, detail="Project not found")
-
-    page, page_size = clamp_pagination(page, page_size)
-    stmt = select(Task).where(Task.project_id == project_id)
-    # Scope by task owner; admins see all, regular users only their own tasks
-    # even within a project they can view.
-    stmt = scope_to_owner(stmt, Task, current_user)
-    if status is not None:
-        stmt = stmt.where(Task.status == status)
-    if priority is not None:
-        stmt = stmt.where(Task.priority == priority)
-    if assigned_to:
-        stmt = stmt.where(Task.assigned_to == assigned_to)
-    stmt = apply_text_search(stmt, q, [Task.title, Task.description])
-
-    total = await count_total(session, stmt, Task)
-    stmt = apply_sort(stmt, Task, sort, order, _TASK_SORT_FIELDS)
-    stmt = paginate(stmt, page, page_size)
-
-    result = await session.execute(stmt)
-    tasks = list(result.scalars().all())
-    owner_map = await build_owner_map(session, [t.owner_id for t in tasks], current_user)
-    items = [_to_task_response(t, owner_map) for t in tasks]
+    repo, sites = await _get_task_repo(request, current_user, session)
+    resolved = _resolve_cloud_id(sites, cloud_id)
+    tasks, next_cursor = await repo.list_for_project(
+        resolved,
+        project_key,
+        status=status,
+        priority=priority,
+        assignee_account_id=assignee_account_id,
+        text_query=q,
+        next_page_token=after,
+        limit=limit,
+    )
+    items = [TaskResponse.model_validate(t) for t in tasks]
     return TaskListResponse(
         items=items,
-        total=total,
-        page=page,
-        page_size=page_size,
-        has_more=(page * page_size) < total,
+        next_cursor=next_cursor,
+        has_more=next_cursor is not None,
     )

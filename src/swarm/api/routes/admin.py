@@ -34,7 +34,6 @@ from swarm.api.services.audit import record_audit
 from swarm.database.models.audit_log import AuditLog
 from swarm.database.models.content_draft import ContentDraft, ContentStatus
 from swarm.database.models.message_log import MessageLog
-from swarm.database.models.project import Project
 from swarm.database.models.tool_call_log import ToolCallLog
 from swarm.database.models.user import User, UserRole
 from swarm.database.session import get_session
@@ -595,7 +594,6 @@ async def analytics_artifacts(
 
     breakdowns = [
         await _breakdown(ContentDraft, ContentDraft.status, "drafts"),
-        await _breakdown(Project, Project.status, "projects"),
     ]
     response = ArtifactsAnalyticsResponse(breakdowns=breakdowns)
     _cache_set(cache_key, response)
