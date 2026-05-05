@@ -1,133 +1,123 @@
 import logging
-import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from swarm.api.auth.dependencies import get_current_user
 from swarm.api.models.tickets import (
+    CreateTicketRequest,
+    IntegrationRequiredResponse,
     TicketListResponse,
     TicketResponse,
     UpdateTicketRequest,
 )
-from swarm.api.services.workspace import (
-    DEFAULT_PAGE_SIZE,
-    apply_sort,
-    apply_text_search,
-    build_owner_map,
-    clamp_pagination,
-    count_total,
-    paginate,
+from swarm.database.models.user import User
+from swarm.database.repositories.ticket_repository import (
+    HubspotNotConnectedError,
+    TicketPriority,
+    TicketRepository,
+    TicketStatus,
+    make_ticket_repository,
 )
-from swarm.database.models.ticket import Ticket, TicketPriority, TicketStatus
-from swarm.database.models.user import User, UserRole
-from swarm.database.scoping import scope_to_owner
 from swarm.database.session import get_session
 
 router = APIRouter()
 
-_SORT_FIELDS = {"created_at", "updated_at", "priority", "status"}
+
+def _integration_required_error() -> HTTPException:
+    payload = IntegrationRequiredResponse(
+        message="Connect your HubSpot account to manage tickets.",
+    )
+    return HTTPException(status_code=409, detail=payload.model_dump())
 
 
-def _to_response(ticket: Ticket, owner_map: dict[uuid.UUID, object]) -> TicketResponse:
-    response = TicketResponse.model_validate(ticket)
-    owner = owner_map.get(ticket.owner_id)
-    if owner is not None:
-        response.owner = owner  # type: ignore[assignment]
-    return response
+async def _get_repo(request: Request, current_user: User, session: AsyncSession) -> TicketRepository:
+    try:
+        return await make_ticket_repository(current_user.id, session, request.app.state.hubspot_client)
+    except HubspotNotConnectedError:
+        raise _integration_required_error()
 
 
 @router.get("/tickets", response_model=TicketListResponse)
 async def list_tickets(
+    request: Request,
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
     status: Optional[TicketStatus] = None,
     priority: Optional[TicketPriority] = None,
     assigned_to: Optional[str] = None,
     q: Optional[str] = None,
-    page: int = Query(1, ge=1),
-    page_size: int = Query(DEFAULT_PAGE_SIZE, ge=1),
-    sort: str = "created_at",
-    order: str = "desc",
+    limit: int = Query(20, ge=1, le=100),
+    after: Optional[str] = None,
 ) -> TicketListResponse:
-    page, page_size = clamp_pagination(page, page_size)
-    stmt = select(Ticket)
-    stmt = scope_to_owner(stmt, Ticket, current_user)
-    if status is not None:
-        stmt = stmt.where(Ticket.status == status)
+    repo = await _get_repo(request, current_user, session)
+    tickets, next_cursor = await repo.list(
+        status=status,
+        assigned_to=assigned_to,
+        text_query=q,
+        limit=limit,
+        after=after,
+    )
     if priority is not None:
-        stmt = stmt.where(Ticket.priority == priority)
-    if assigned_to:
-        stmt = stmt.where(Ticket.assigned_to == assigned_to)
-    stmt = apply_text_search(stmt, q, [Ticket.title, Ticket.description])
-
-    total = await count_total(session, stmt, Ticket)
-    stmt = apply_sort(stmt, Ticket, sort, order, _SORT_FIELDS)
-    stmt = paginate(stmt, page, page_size)
-
-    result = await session.execute(stmt)
-    tickets = list(result.scalars().all())
-    owner_map = await build_owner_map(session, [t.owner_id for t in tickets], current_user)
-    items = [_to_response(t, owner_map) for t in tickets]
+        # HubSpot search has no native MEDIUM/URGENT distinction (URGENT is
+        # encoded as HIGH+tag), so apply the priority filter client-side.
+        tickets = [t for t in tickets if t.priority == priority]
+    items = [TicketResponse.model_validate(t) for t in tickets]
     return TicketListResponse(
         items=items,
-        total=total,
-        page=page,
-        page_size=page_size,
-        has_more=(page * page_size) < total,
+        next_cursor=next_cursor,
+        has_more=next_cursor is not None,
     )
 
 
 @router.get("/tickets/{ticket_id}", response_model=TicketResponse)
 async def get_ticket(
-    ticket_id: uuid.UUID,
+    ticket_id: str,
+    request: Request,
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> TicketResponse:
-    result = await session.execute(select(Ticket).where(Ticket.id == ticket_id))
-    ticket = result.scalars().first()
+    repo = await _get_repo(request, current_user, session)
+    ticket = await repo.get(ticket_id)
     if ticket is None:
         raise HTTPException(status_code=404, detail="Ticket not found")
-    if current_user.role == UserRole.USER and ticket.owner_id != current_user.id:
-        # Do not leak existence across owners.
-        raise HTTPException(status_code=404, detail="Ticket not found")
-    owner_map = await build_owner_map(session, [ticket.owner_id], current_user)
-    return _to_response(ticket, owner_map)
+    return TicketResponse.model_validate(ticket)
+
+
+@router.post("/tickets", response_model=TicketResponse, status_code=201)
+async def create_ticket(
+    payload: CreateTicketRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> TicketResponse:
+    repo = await _get_repo(request, current_user, session)
+    ticket = await repo.create(
+        title=payload.title,
+        description=payload.description,
+        priority=payload.priority,
+    )
+    logging.info("ticket %s created by user %s", ticket.id, current_user.id)
+    return TicketResponse.model_validate(ticket)
 
 
 @router.patch("/tickets/{ticket_id}", response_model=TicketResponse)
 async def update_ticket(
-    ticket_id: uuid.UUID,
+    ticket_id: str,
     update: UpdateTicketRequest,
+    request: Request,
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> TicketResponse:
-    result = await session.execute(select(Ticket).where(Ticket.id == ticket_id))
-    ticket = result.scalars().first()
+    repo = await _get_repo(request, current_user, session)
+    ticket = await repo.update(
+        ticket_id,
+        status=update.status,
+        priority=update.priority,
+        notes_to_append=update.notes_to_append,
+    )
     if ticket is None:
         raise HTTPException(status_code=404, detail="Ticket not found")
-
-    is_admin = current_user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN)
-    is_owner = ticket.owner_id == current_user.id
-    if not is_admin and not is_owner:
-        raise HTTPException(status_code=404, detail="Ticket not found")
-
-    if update.assigned_to is not None and not is_admin:
-        raise HTTPException(status_code=403, detail="Only admins can reassign tickets")
-
-    changes = update.model_dump(exclude_unset=True)
-    notes = changes.pop("notes_to_append", None)
-    for key, value in changes.items():
-        setattr(ticket, key, value)
-    if notes:
-        existing = ticket.description or ""
-        separator = "\n\n" if existing else ""
-        ticket.description = f"{existing}{separator}{notes}"
-
-    await session.commit()
-    await session.refresh(ticket)
     logging.info("ticket %s updated by user %s", ticket_id, current_user.id)
-    owner_map = await build_owner_map(session, [ticket.owner_id], current_user)
-    return _to_response(ticket, owner_map)
+    return TicketResponse.model_validate(ticket)

@@ -7,6 +7,7 @@ from langchain_core.tools import BaseTool as LangChainBaseTool
 from pydantic import ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from swarm.integrations.hubspot.client import HubspotClient
 from swarm.tools.response import ToolResponse
 
 logger = logging.getLogger(__name__)
@@ -15,6 +16,7 @@ logger = logging.getLogger(__name__)
 class SwarmBaseTool(LangChainBaseTool):
     session: Optional[AsyncSession] = None
     user_id: Optional[UUID] = None
+    hubspot_client: Optional[HubspotClient] = None
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 

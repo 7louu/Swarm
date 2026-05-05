@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import type { Integration } from "../api";
 import {
   useDisconnectIntegrationMutation,
+  useStartHubspotAuthMutation,
   useStartLinkedinAuthMutation,
 } from "../queries";
 import { getProviderMeta } from "../lib/providers";
@@ -46,20 +47,25 @@ export function IntegrationCard({
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const startAuth = useStartLinkedinAuthMutation();
+  const startHubspotAuth = useStartHubspotAuthMutation();
   const disconnect = useDisconnectIntegrationMutation();
 
   const isLive = integration.status === "live";
   const isConnected = integration.connection.connected;
   const isLinkedin = integration.id === "linkedin";
+  const isHubspot = integration.id === "hubspot";
+  const supportsConnect = isLinkedin || isHubspot;
 
   const handleConnect = async () => {
-    if (!isLinkedin) return;
+    if (!supportsConnect) return;
     const target =
       returnTo ??
       (typeof window !== "undefined"
         ? window.location.pathname + window.location.search
         : "/studio/integrations");
-    const { auth_url } = await startAuth.mutateAsync(target);
+    const { auth_url } = isHubspot
+      ? await startHubspotAuth.mutateAsync(target)
+      : await startAuth.mutateAsync(target);
     window.location.href = auth_url;
   };
 
@@ -197,9 +203,9 @@ export function IntegrationCard({
             <Button
               size="sm"
               onClick={handleConnect}
-              disabled={startAuth.isPending}
+              disabled={startAuth.isPending || startHubspotAuth.isPending}
             >
-              {startAuth.isPending ? (
+              {startAuth.isPending || startHubspotAuth.isPending ? (
                 <>
                   <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
                   Connecting

@@ -75,10 +75,11 @@ _PROVIDERS: list[IntegrationProvider] = [
         id="hubspot",
         name="HubSpot",
         category=IntegrationCategory.CRM,
-        status=IntegrationStatus.COMING_SOON,
+        status=IntegrationStatus.LIVE,
         auth_type=IntegrationAuthType.OAUTH2,
         description="Sync leads, tickets, and companies with HubSpot CRM.",
         logo_slug="hubspot",
+        scopes=["oauth", "tickets"],
     ),
     IntegrationProvider(
         id="notion",

@@ -3,6 +3,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from swarm.integrations.hubspot.client import HubspotClient
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.tools.crm_tools import CreateLeadTool, QualifyLeadTool, UpdateLeadTool
@@ -26,17 +27,19 @@ class ToolRegistry:
         session_factory: async_sessionmaker,
         qdrant_service: Optional[QdrantService] = None,
         linkedin_client: Optional[LinkedinClient] = None,
+        hubspot_client: Optional[HubspotClient] = None,
     ):
         self.session_factory = session_factory
         self.qdrant_service = qdrant_service
         self.linkedin_client = linkedin_client
+        self.hubspot_client = hubspot_client
 
     def get_tech_support_tools(self, session, user_id: Optional[UUID] = None) -> list:
         return [
-            CreateTicketTool(session=session, user_id=user_id),
-            UpdateTicketTool(session=session, user_id=user_id),
-            ListTicketsTool(session=session, user_id=user_id),
-            EscalateTicketTool(session=session, user_id=user_id),
+            CreateTicketTool(session=session, user_id=user_id, hubspot_client=self.hubspot_client),
+            UpdateTicketTool(session=session, user_id=user_id, hubspot_client=self.hubspot_client),
+            ListTicketsTool(session=session, user_id=user_id, hubspot_client=self.hubspot_client),
+            EscalateTicketTool(session=session, user_id=user_id, hubspot_client=self.hubspot_client),
             KnowledgeSearchTool(qdrant_service=self.qdrant_service),
         ]
 

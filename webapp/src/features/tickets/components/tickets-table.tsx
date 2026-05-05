@@ -5,7 +5,7 @@ import {
   type EntityColumn,
 } from "@/features/workspace/components/entity-list";
 import { EmptyState } from "@/features/workspace/components/empty-state";
-import { PaginationBar } from "@/features/workspace/components/pagination-bar";
+import { Button } from "@/components/ui/button";
 import {
   StatusBadge,
   toneForPriority,
@@ -20,7 +20,8 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useTicketsQuery } from "@/features/tickets/queries";
 import type { Ticket } from "@/types/workspace";
-import { Inbox } from "lucide-react";
+import { Inbox, Plug } from "lucide-react";
+import Link from "next/link";
 
 const TICKET_STATUSES = ["open", "in_progress", "resolved", "closed"];
 const TICKET_PRIORITIES = ["low", "medium", "high", "urgent"];
@@ -42,13 +43,46 @@ interface TicketsTableProps {
   onRowClick?: (ticket: Ticket) => void;
 }
 
+function isIntegrationRequiredError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { status?: number; data?: { error?: string } };
+  return e.status === 409 && e.data?.error === "integration_required";
+}
+
 export function TicketsTable({ onRowClick }: TicketsTableProps = {}) {
   const { filters, toQueryString, setFilters } = useWorkspaceFilters();
   const qs = toQueryString();
   const { user } = useAuth();
   const isAdmin = isAdminRole(user?.role);
 
-  const { data, isLoading, error } = useTicketsQuery(qs);
+  const {
+    data,
+    isLoading,
+    error,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useTicketsQuery(qs);
+
+  const items = data?.pages.flatMap((p) => p.items) ?? [];
+
+  if (isIntegrationRequiredError(error)) {
+    return (
+      <EmptyState
+        icon={Plug}
+        title="Connect HubSpot to view tickets"
+        description="Tickets are stored in HubSpot. Connect your HubSpot account from Studio > Integrations to start managing tickets."
+        action={
+          <Link
+            href="/studio/integrations"
+            className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow hover:bg-primary/90"
+          >
+            Open Integrations
+          </Link>
+        }
+      />
+    );
+  }
 
   const columns: EntityColumn<Ticket>[] = [
     {
@@ -87,16 +121,6 @@ export function TicketsTable({ onRowClick }: TicketsTableProps = {}) {
       ),
     },
     {
-      key: "owner",
-      header: "Owner",
-      adminOnly: true,
-      cell: (t) => (
-        <span className="text-muted-foreground">
-          {t.owner?.display_name ?? t.owner?.email ?? "-"}
-        </span>
-      ),
-    },
-    {
       key: "updated_at",
       header: "Updated",
       sortKey: "updated_at",
@@ -109,7 +133,7 @@ export function TicketsTable({ onRowClick }: TicketsTableProps = {}) {
   return (
     <EntityList<Ticket>
       columns={columns}
-      rows={data?.items}
+      rows={items}
       getRowId={(t) => t.id}
       getRowHref={(t) => `/workspace/tickets/${t.id}`}
       onRowClick={onRowClick}
@@ -151,12 +175,18 @@ export function TicketsTable({ onRowClick }: TicketsTableProps = {}) {
         </div>
       )}
       footer={
-        <PaginationBar
-          page={filters.page}
-          pageSize={filters.page_size}
-          total={data?.total ?? 0}
-          hasMore={data?.has_more ?? false}
-        />
+        hasNextPage ? (
+          <div className="flex justify-center p-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => fetchNextPage()}
+              disabled={isFetchingNextPage}
+            >
+              {isFetchingNextPage ? "Loading..." : "Load more"}
+            </Button>
+          </div>
+        ) : null
       }
     />
   );

@@ -36,7 +36,6 @@ from swarm.database.models.content_draft import ContentDraft, ContentStatus
 from swarm.database.models.lead import Lead
 from swarm.database.models.message_log import MessageLog
 from swarm.database.models.project import Project
-from swarm.database.models.ticket import Ticket, TicketStatus
 from swarm.database.models.tool_call_log import ToolCallLog
 from swarm.database.models.user import User, UserRole
 from swarm.database.session import get_session
@@ -473,12 +472,7 @@ async def analytics_overview(
         session,
         select(func.count()).select_from(ToolCallLog).where(ToolCallLog.created_at >= cutoff),
     )
-    open_tickets = await _scalar_count(
-        session,
-        select(func.count())
-        .select_from(Ticket)
-        .where(Ticket.status.in_([TicketStatus.OPEN, TicketStatus.IN_PROGRESS])),
-    )
+    open_tickets = 0
     pending_drafts = await _scalar_count(
         session,
         select(func.count()).select_from(ContentDraft).where(ContentDraft.status == ContentStatus.PENDING),
@@ -603,7 +597,6 @@ async def analytics_artifacts(
         return StatusBreakdown(entity=label, items=items)
 
     breakdowns = [
-        await _breakdown(Ticket, Ticket.status, "tickets"),
         await _breakdown(Lead, Lead.status, "leads"),
         await _breakdown(ContentDraft, ContentDraft.status, "drafts"),
         await _breakdown(Project, Project.status, "projects"),

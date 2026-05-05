@@ -122,7 +122,6 @@ async def test_overview_returns_kpis():
         _scalar_result(5),  # users_active_7d
         _scalar_result(120),  # messages_7d
         _scalar_result(40),  # tool_calls_7d
-        _scalar_result(3),  # open_tickets
         _scalar_result(2),  # pending_drafts
     ]
     app = _build_app()
@@ -137,7 +136,7 @@ async def test_overview_returns_kpis():
         "users_active_7d": 5,
         "messages_7d": 120,
         "tool_calls_7d": 40,
-        "open_tickets": 3,
+        "open_tickets": 0,
         "pending_drafts": 2,
     }
 
@@ -232,12 +231,6 @@ async def test_tools_handles_empty():
 async def test_artifacts_returns_breakdowns():
     session = AsyncMock()
     session.execute.side_effect = [
-        _rows_result(
-            [
-                MagicMock(status="open", count=3),
-                MagicMock(status="resolved", count=5),
-            ]
-        ),
         _rows_result([MagicMock(status="new", count=2)]),
         _rows_result([MagicMock(status="pending_approval", count=1)]),
         _rows_result([MagicMock(status="active", count=4)]),
@@ -250,9 +243,8 @@ async def test_artifacts_returns_breakdowns():
     assert resp.status_code == 200
     body = resp.json()
     entities = [b["entity"] for b in body["breakdowns"]]
-    assert entities == ["tickets", "leads", "drafts", "projects"]
-    tickets = body["breakdowns"][0]
-    assert tickets["items"] == [
-        {"status": "open", "count": 3},
-        {"status": "resolved", "count": 5},
+    assert entities == ["leads", "drafts", "projects"]
+    leads = body["breakdowns"][0]
+    assert leads["items"] == [
+        {"status": "new", "count": 2},
     ]

@@ -40,3 +40,10 @@ export function useStartLinkedinAuthMutation() {
       integrationsApi.startLinkedinAuth(returnTo),
   });
 }
+
+export function useStartHubspotAuthMutation() {
+  return useMutation({
+    mutationFn: (returnTo: string) =>
+      integrationsApi.startHubspotAuth(returnTo),
+  });
+}

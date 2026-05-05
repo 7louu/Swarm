@@ -22,6 +22,7 @@ from swarm.api.routes import (
     drafts,
     events,
     feature_flags,
+    hubspot,
     integrations,
     leads,
     linkedin,
@@ -41,6 +42,8 @@ from swarm.integrations.chatwoot.client import ChatwootClient
 from swarm.integrations.chatwoot.config import get_chatwoot_config
 from swarm.integrations.email.config import get_email_config
 from swarm.integrations.email.service import EmailService
+from swarm.integrations.hubspot.client import HubspotClient
+from swarm.integrations.hubspot.config import get_hubspot_config
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.linkedin.config import get_linkedin_config
 from swarm.integrations.llm.chat_model_factory import make_chat_model
@@ -79,6 +82,19 @@ async def lifespan(app: FastAPI):
         linkedin_config.client_secret,
         linkedin_config.redirect_uri,
     )
+    try:
+        hubspot_config = get_hubspot_config()
+        app.state.hubspot_client = HubspotClient(
+            hubspot_config.client_id,
+            hubspot_config.client_secret,
+            hubspot_config.redirect_uri,
+        )
+    except Exception as exc:
+        logging.warning(
+            "HubSpot config missing/invalid; ticket integration disabled until env is set: %s",
+            exc,
+        )
+        app.state.hubspot_client = None
     telegram_config = get_telegram_config()
     app.state.telegram_client = TelegramClient(bot_token=telegram_config.bot_token, chat_id=telegram_config.chat_id)
     if telegram_config.auto_register_webhook:
@@ -129,6 +145,7 @@ async def lifespan(app: FastAPI):
         session_factory=session_factory,
         qdrant_service=qdrant_service,
         linkedin_client=app.state.linkedin_client,
+        hubspot_client=app.state.hubspot_client,
     )
     app.state.tool_registry = tool_registry
     agent_graph = build_supervisor_graph(checkpointer=checkpointer)
@@ -152,6 +169,8 @@ async def lifespan(app: FastAPI):
     app.state.turn_registry.clear()
     await app.state.chatwoot_client.close()
     await app.state.linkedin_client.close()
+    if app.state.hubspot_client is not None:
+        await app.state.hubspot_client.close()
     await app.state.telegram_client.close()
     if qdrant_service is not None:
         qdrant_service.close()
@@ -246,6 +265,7 @@ app.include_router(feature_flags.router, prefix="/api", tags=["Feature Flags"])
 app.include_router(drafts.router, prefix="/api", tags=["Drafts"])
 app.include_router(publish.router, prefix="/api", tags=["Publish"])
 app.include_router(linkedin.router, prefix="/api", tags=["LinkedIn"])
+app.include_router(hubspot.router, prefix="/api", tags=["HubSpot"])
 app.include_router(telegram.router, prefix="/api", tags=["Telegram"])
 app.include_router(integrations.router, prefix="/api", tags=["Integrations"])
 app.include_router(agents.router, prefix="/api", tags=["Agents"])

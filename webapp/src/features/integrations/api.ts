@@ -42,4 +42,8 @@ export const integrationsApi = {
     api.get<IntegrationAuthUrlResponse>(
       `/api/linkedin/auth?return_to=${encodeURIComponent(returnTo)}`
     ),
+  startHubspotAuth: (returnTo: string) =>
+    api.get<IntegrationAuthUrlResponse>(
+      `/api/hubspot/auth?return_to=${encodeURIComponent(returnTo)}`
+    ),
 };

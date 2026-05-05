@@ -5,13 +5,17 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from swarm.database.models.lead import Lead, LeadSource, LeadStatus
 from swarm.database.models.project import Project, ProjectStatus
 from swarm.database.models.task import Task, TaskPriority, TaskStatus
-from swarm.database.models.ticket import Ticket, TicketPriority, TicketStatus
+from swarm.database.repositories.ticket_repository import (
+    HubspotNotConnectedError,
+    TicketDTO,
+    TicketPriority,
+    TicketStatus,
+)
 from swarm.tools.crm_tools import CreateLeadTool, QualifyLeadTool, UpdateLeadTool
 from swarm.tools.project_tools import CreateProjectTool, CreateTaskTool, ListTasksTool, UpdateTaskTool
 from swarm.tools.ticket_tools import CreateTicketTool, EscalateTicketTool, ListTicketsTool, UpdateTicketTool
@@ -73,42 +77,107 @@ def task_id():
 # ============================================================================
 
 
+def _dto(
+    *,
+    id: str = "100",
+    title: str = "Bug",
+    description: str = "desc",
+    status: TicketStatus = TicketStatus.OPEN,
+    priority: TicketPriority = TicketPriority.MEDIUM,
+    assigned_to: str | None = None,
+) -> TicketDTO:
+    return TicketDTO(
+        id=id,
+        title=title,
+        description=description,
+        status=status,
+        priority=priority,
+        assigned_to=assigned_to,
+    )
+
+
+class FakeTicketRepository:
+    """Minimal in-memory fake of `TicketRepository` for tool unit tests."""
+
+    def __init__(
+        self,
+        *,
+        get_result: TicketDTO | None = None,
+        list_result: tuple[list[TicketDTO], str | None] = ([], None),
+        create_result: TicketDTO | None = None,
+        update_result: TicketDTO | None = None,
+        escalate_result: TicketDTO | None = None,
+        create_raises: Exception | None = None,
+    ):
+        self._get_result = get_result
+        self._list_result = list_result
+        self._create_result = create_result or _dto()
+        self._update_result = update_result
+        self._escalate_result = escalate_result
+        self._create_raises = create_raises
+        self.create_calls: list[dict] = []
+        self.update_calls: list[dict] = []
+        self.list_calls: list[dict] = []
+        self.escalate_calls: list[dict] = []
+
+    async def create(self, *, title, description, priority):
+        if self._create_raises is not None:
+            raise self._create_raises
+        self.create_calls.append({"title": title, "description": description, "priority": priority})
+        return _dto(title=title, description=description, priority=priority)
+
+    async def get(self, ticket_id):
+        return self._get_result
+
+    async def list(self, *, status=None, assigned_to=None, text_query=None, limit=20, after=None):
+        self.list_calls.append({"status": status, "assigned_to": assigned_to, "limit": limit})
+        return self._list_result
+
+    async def update(self, ticket_id, *, status=None, priority=None, notes_to_append=None):
+        self.update_calls.append({"ticket_id": ticket_id, "status": status, "notes": notes_to_append})
+        return self._update_result
+
+    async def escalate(self, ticket_id, *, reason):
+        self.escalate_calls.append({"ticket_id": ticket_id, "reason": reason})
+        return self._escalate_result
+
+
+@pytest.fixture
+def patch_repo(monkeypatch):
+    """Patch `make_ticket_repository` in ticket_tools to return a fake repo."""
+
+    def _install(repo):
+        async def _factory(user_id, session, hubspot_client):
+            if isinstance(repo, Exception):
+                raise repo
+            return repo
+
+        monkeypatch.setattr("swarm.tools.ticket_tools.make_ticket_repository", _factory)
+
+    return _install
+
+
 class TestCreateTicketTool:
     """Tests for CreateTicketTool."""
 
-    async def test_create_ticket_success(self, mock_session):
-        """Test successful ticket creation with default status OPEN."""
+    async def test_create_ticket_success(self, mock_session, patch_repo):
+        repo = FakeTicketRepository()
+        patch_repo(repo)
         tool = CreateTicketTool(session=mock_session, user_id=TEST_USER_ID)
 
-        # Mock the add and commit behavior
-        test_ticket = Ticket(
-            id=uuid.uuid4(),
+        response = await tool._arun(
             title="Bug Report",
             description="Critical bug found",
             priority=TicketPriority.HIGH,
-            status=TicketStatus.OPEN,
         )
-
-        mock_session.add = MagicMock()
-        mock_session.commit = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        # Simulate refresh populating the object
-        async def refresh_ticket(obj):
-            obj.id = test_ticket.id
-
-        mock_session.refresh.side_effect = refresh_ticket
-
-        response = await tool._arun(title="Bug Report", description="Critical bug found", priority=TicketPriority.HIGH)
 
         assert response.success is True
         assert response.data["title"] == "Bug Report"
         assert response.data["status"] == "open"
         assert response.data["priority"] == "high"
-        mock_session.add.assert_called_once()
+        assert repo.create_calls[0]["title"] == "Bug Report"
 
     async def test_create_ticket_no_session(self):
-        """Test ticket creation fails without session."""
         tool = CreateTicketTool(session=None)
 
         response = await tool._arun(title="Test", description="Test", priority=TicketPriority.MEDIUM)
@@ -116,39 +185,36 @@ class TestCreateTicketTool:
         assert response.success is False
         assert "Database session not initialized" in response.error
 
+    async def test_create_ticket_hubspot_not_connected(self, mock_session, patch_repo):
+        patch_repo(HubspotNotConnectedError())
+        tool = CreateTicketTool(session=mock_session, user_id=TEST_USER_ID)
+
+        response = await tool._arun(title="Test", description="Desc", priority=TicketPriority.LOW)
+
+        assert response.success is False
+        assert "HubSpot is not connected" in response.error
+
 
 class TestUpdateTicketTool:
     """Tests for UpdateTicketTool."""
 
-    async def test_update_ticket_success(self, mock_session, ticket_id):
-        """Test successful ticket update."""
+    async def test_update_ticket_success(self, mock_session, patch_repo):
+        repo = FakeTicketRepository(update_result=_dto(id="42", status=TicketStatus.IN_PROGRESS))
+        patch_repo(repo)
         tool = UpdateTicketTool(session=mock_session, user_id=TEST_USER_ID)
 
-        test_ticket = Ticket(
-            id=ticket_id,
-            title="Bug Report",
-            description="Original description",
-            status=TicketStatus.OPEN,
-            priority=TicketPriority.MEDIUM,
-        )
-
-        mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=test_ticket))
-        mock_session.commit = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        response = await tool._arun(ticket_id=ticket_id, status=TicketStatus.IN_PROGRESS, notes="Working on fix")
+        response = await tool._arun(ticket_id="42", status=TicketStatus.IN_PROGRESS, notes="Working on fix")
 
         assert response.success is True
         assert response.data["status"] == "in_progress"
-        mock_session.commit.assert_called_once()
+        assert repo.update_calls[0]["ticket_id"] == "42"
 
-    async def test_update_ticket_not_found(self, mock_session, ticket_id):
-        """Test updating nonexistent ticket."""
+    async def test_update_ticket_not_found(self, mock_session, patch_repo):
+        repo = FakeTicketRepository(update_result=None)
+        patch_repo(repo)
         tool = UpdateTicketTool(session=mock_session, user_id=TEST_USER_ID)
 
-        mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=None))
-
-        response = await tool._arun(ticket_id=ticket_id, status=TicketStatus.RESOLVED)
+        response = await tool._arun(ticket_id="99", status=TicketStatus.RESOLVED)
 
         assert response.success is False
         assert "Ticket not found" in response.error
@@ -157,16 +223,15 @@ class TestUpdateTicketTool:
 class TestListTicketsTool:
     """Tests for ListTicketsTool."""
 
-    async def test_list_tickets_all(self, mock_session):
-        """Test listing all tickets."""
+    async def test_list_tickets_all(self, mock_session, patch_repo):
+        repo = FakeTicketRepository(
+            list_result=(
+                [_dto(id="1", title="T1"), _dto(id="2", title="T2", status=TicketStatus.IN_PROGRESS)],
+                None,
+            )
+        )
+        patch_repo(repo)
         tool = ListTicketsTool(session=mock_session, user_id=TEST_USER_ID)
-
-        tickets = [
-            Ticket(id=uuid.uuid4(), title="T1", description="D1", status=TicketStatus.OPEN),
-            Ticket(id=uuid.uuid4(), title="T2", description="D2", status=TicketStatus.IN_PROGRESS),
-        ]
-
-        mock_session.execute = AsyncMock(return_value=create_mock_result(all_results=tickets))
 
         response = await tool._arun()
 
@@ -174,44 +239,37 @@ class TestListTicketsTool:
         assert response.data["total"] == 2
         assert len(response.data["tickets"]) == 2
 
-    async def test_list_tickets_filter_by_status(self, mock_session):
-        """Test listing tickets filtered by status."""
+    async def test_list_tickets_filter_by_status(self, mock_session, patch_repo):
+        repo = FakeTicketRepository(list_result=([_dto(id="1")], None))
+        patch_repo(repo)
         tool = ListTicketsTool(session=mock_session, user_id=TEST_USER_ID)
-
-        tickets = [
-            Ticket(id=uuid.uuid4(), title="T1", description="D1", status=TicketStatus.OPEN),
-        ]
-
-        mock_session.execute = AsyncMock(return_value=create_mock_result(all_results=tickets))
 
         response = await tool._arun(status=TicketStatus.OPEN)
 
         assert response.success is True
         assert response.data["total"] == 1
+        assert repo.list_calls[0]["status"] == TicketStatus.OPEN
 
-    async def test_list_tickets_has_more_true(self, mock_session):
-        """Test that fetching more than limit sets has_more=True."""
+    async def test_list_tickets_has_more_true(self, mock_session, patch_repo):
+        repo = FakeTicketRepository(
+            list_result=(
+                [_dto(id=str(i)) for i in range(2)],
+                "cursor-xyz",
+            )
+        )
+        patch_repo(repo)
         tool = ListTicketsTool(session=mock_session, user_id=TEST_USER_ID)
-
-        # limit=2, but repo returns limit+1=3 rows
-        tickets = [Ticket(id=uuid.uuid4(), title=f"T{i}", description="D", status=TicketStatus.OPEN) for i in range(3)]
-        mock_session.execute = AsyncMock(return_value=create_mock_result(all_results=tickets))
 
         response = await tool._arun(limit=2)
 
         assert response.success is True
         assert response.has_more is True
-        assert response.data["total"] == 2
-        assert len(response.data["tickets"]) == 2
+        assert response.data["next_cursor"] == "cursor-xyz"
 
-    async def test_list_tickets_has_more_false(self, mock_session):
-        """Test that fetching exactly limit rows sets has_more=False."""
+    async def test_list_tickets_has_more_false(self, mock_session, patch_repo):
+        repo = FakeTicketRepository(list_result=([_dto(id="1")], None))
+        patch_repo(repo)
         tool = ListTicketsTool(session=mock_session, user_id=TEST_USER_ID)
-
-        tickets = [
-            Ticket(id=uuid.uuid4(), title="T1", description="D", status=TicketStatus.OPEN),
-        ]
-        mock_session.execute = AsyncMock(return_value=create_mock_result(all_results=tickets))
 
         response = await tool._arun(limit=2)
 
@@ -222,53 +280,26 @@ class TestListTicketsTool:
 class TestEscalateTicketTool:
     """Tests for EscalateTicketTool."""
 
-    async def test_escalate_ticket_success(self, mock_session, ticket_id):
-        """Test successful ticket escalation."""
+    async def test_escalate_ticket_success(self, mock_session, patch_repo):
+        repo = FakeTicketRepository(escalate_result=_dto(id="42", priority=TicketPriority.URGENT))
+        patch_repo(repo)
         tool = EscalateTicketTool(session=mock_session, user_id=TEST_USER_ID)
 
-        test_ticket = Ticket(
-            id=ticket_id,
-            title="Bug Report",
-            description="Description",
-            status=TicketStatus.OPEN,
-            priority=TicketPriority.MEDIUM,
-        )
-
-        mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=test_ticket))
-        mock_session.commit = AsyncMock()
-        mock_session.refresh = AsyncMock()
-
-        response = await tool._arun(ticket_id=ticket_id, reason="Customer very angry")
+        response = await tool._arun(ticket_id="42", reason="Customer very angry")
 
         assert response.success is True
         assert response.data["priority"] == "urgent"
         assert response.data["escalation_reason"] == "Customer very angry"
-        mock_session.commit.assert_called_once()
 
-    async def test_escalate_ticket_not_found(self, mock_session, ticket_id):
-        """Test escalating nonexistent ticket."""
+    async def test_escalate_ticket_not_found(self, mock_session, patch_repo):
+        repo = FakeTicketRepository(escalate_result=None)
+        patch_repo(repo)
         tool = EscalateTicketTool(session=mock_session, user_id=TEST_USER_ID)
 
-        mock_session.execute = AsyncMock(return_value=create_mock_result(first_result=None))
-
-        response = await tool._arun(ticket_id=ticket_id, reason="Test reason")
+        response = await tool._arun(ticket_id="99", reason="Test reason")
 
         assert response.success is False
         assert "Ticket not found" in response.error
-
-    async def test_create_ticket_integrity_error(self, mock_session):
-        """Test that IntegrityError returns an error response instead of raising."""
-        tool = CreateTicketTool(session=mock_session, user_id=TEST_USER_ID)
-
-        mock_session.add = MagicMock()
-        mock_session.commit = AsyncMock(side_effect=IntegrityError("mock", {}, Exception("FK violation")))
-        mock_session.rollback = AsyncMock()
-
-        response = await tool._arun(title="Test", description="Desc", priority=TicketPriority.LOW)
-
-        assert response.success is False
-        assert "Constraint violation" in response.error
-        mock_session.rollback.assert_called_once()
 
 
 # ============================================================================

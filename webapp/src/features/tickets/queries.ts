@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -20,9 +21,12 @@ export const ticketKeys = {
 };
 
 export function useTicketsQuery(qs: string) {
-  return useQuery<TicketListResponse>({
+  return useInfiniteQuery<TicketListResponse>({
     queryKey: ticketKeys.list(qs),
-    queryFn: () => ticketsApi.list(qs),
+    queryFn: ({ pageParam }) =>
+      ticketsApi.list(qs, pageParam as string | undefined),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
   });
 }
 

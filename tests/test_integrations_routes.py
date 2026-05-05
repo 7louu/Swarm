@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from swarm.api.auth.security import create_access_token, hash_password
+from swarm.database.models.hubspot_credential import HubspotCredential
 from swarm.database.models.linkedin_credential import LinkedinCredential
 from swarm.database.models.user import User, UserRole
 
@@ -37,17 +38,26 @@ def _auth_header(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _mock_session(user: User, linkedin_cred: LinkedinCredential | None) -> AsyncMock:
-    """First execute() resolves the auth user; second resolves the linkedin
-    credential lookup from the integrations route helper."""
+def _mock_session(
+    user: User,
+    linkedin_cred: LinkedinCredential | None,
+    hubspot_cred: HubspotCredential | None = None,
+) -> AsyncMock:
+    """First execute() resolves the auth user; subsequent ones resolve
+    linkedin and hubspot credential lookups from the integrations route."""
     auth_result = MagicMock()
     auth_result.scalars.return_value.first.return_value = user
 
-    cred_result = MagicMock()
-    cred_result.scalars.return_value.first.return_value = linkedin_cred
+    linkedin_result = MagicMock()
+    linkedin_result.scalars.return_value.first.return_value = linkedin_cred
+
+    hubspot_result = MagicMock()
+    hubspot_result.scalars.return_value.first.return_value = hubspot_cred
 
     session = AsyncMock()
-    session.execute = AsyncMock(side_effect=[auth_result, cred_result, cred_result])
+    session.execute = AsyncMock(
+        side_effect=[auth_result, linkedin_result, hubspot_result, linkedin_result, hubspot_result]
+    )
     session.commit = AsyncMock()
     return session
 

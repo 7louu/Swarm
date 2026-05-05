@@ -10,6 +10,7 @@ from swarm.api.models.integrations import (
     IntegrationListResponse,
     IntegrationResponse,
 )
+from swarm.database.models.hubspot_credential import HubspotCredential
 from swarm.database.models.linkedin_credential import LinkedinCredential
 from swarm.database.models.user import User
 from swarm.database.session import get_session
@@ -59,6 +60,23 @@ async def _linkedin_connection(session: AsyncSession, user_id) -> IntegrationCon
     )
 
 
+async def _hubspot_connection(session: AsyncSession, user_id) -> IntegrationConnection:
+    result = await session.execute(
+        select(HubspotCredential).where(
+            HubspotCredential.user_id == user_id,
+            HubspotCredential.is_active.is_(True),
+        )
+    )
+    credential = result.scalars().first()
+    if not credential:
+        return _empty_connection()
+    return IntegrationConnection(
+        connected=True,
+        account_name=credential.hub_domain or credential.hub_id,
+        connected_at=credential.created_at,
+    )
+
+
 @router.get("/integrations", response_model=IntegrationListResponse)
 async def list_integrations(
     session: AsyncSession = Depends(get_session),
@@ -66,10 +84,13 @@ async def list_integrations(
 ) -> IntegrationListResponse:
     """Return all providers with the current user's connection status."""
     linkedin_conn = await _linkedin_connection(session, current_user.id)
+    hubspot_conn = await _hubspot_connection(session, current_user.id)
     responses: list[IntegrationResponse] = []
     for provider in get_providers():
         if provider.id == "linkedin":
             connection = linkedin_conn
+        elif provider.id == "hubspot":
+            connection = hubspot_conn
         else:
             connection = _empty_connection()
         responses.append(_provider_to_response(provider, connection))
@@ -87,6 +108,8 @@ async def get_integration(
         raise HTTPException(status_code=404, detail="Unknown integration provider")
     if provider.id == "linkedin":
         connection = await _linkedin_connection(session, current_user.id)
+    elif provider.id == "hubspot":
+        connection = await _hubspot_connection(session, current_user.id)
     else:
         connection = _empty_connection()
     return _provider_to_response(provider, connection)
@@ -111,4 +134,26 @@ async def disconnect_linkedin(
     )
     await session.commit()
     logging.info("User %s disconnected LinkedIn", current_user.id)
+    return None
+
+
+@router.delete("/integrations/hubspot", status_code=204)
+async def disconnect_hubspot(
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    provider = get_provider("hubspot")
+    if provider is None or provider.status != IntegrationStatus.LIVE:
+        raise HTTPException(status_code=404, detail="Integration not available")
+
+    await session.execute(
+        update(HubspotCredential)
+        .where(
+            HubspotCredential.user_id == current_user.id,
+            HubspotCredential.is_active.is_(True),
+        )
+        .values(is_active=False)
+    )
+    await session.commit()
+    logging.info("User %s disconnected HubSpot", current_user.id)
     return None

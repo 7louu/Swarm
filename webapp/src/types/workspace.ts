@@ -14,13 +14,13 @@ export interface PaginatedResponse<T> {
   has_more: boolean;
 }
 
-// -- Tickets --
+// -- Tickets (HubSpot-backed) --
 export type TicketStatus = "open" | "in_progress" | "resolved" | "closed";
 export type TicketPriority = "low" | "medium" | "high" | "urgent";
 
+// HubSpot ticket IDs are opaque numeric strings.
 export interface Ticket {
   id: string;
-  owner_id: string;
   title: string;
   description: string | null;
   status: TicketStatus;
@@ -30,16 +30,30 @@ export interface Ticket {
   tags: string[];
   created_at: string;
   updated_at: string;
-  owner: OwnerSummary | null;
 }
 
-export type TicketListResponse = PaginatedResponse<Ticket>;
+export interface TicketListResponse {
+  items: Ticket[];
+  next_cursor: string | null;
+  has_more: boolean;
+}
 
 export interface UpdateTicketRequest {
   status?: TicketStatus;
   priority?: TicketPriority;
-  assigned_to?: string | null;
   notes_to_append?: string;
+}
+
+export interface CreateTicketRequest {
+  title: string;
+  description: string;
+  priority?: TicketPriority;
+}
+
+export interface IntegrationRequiredError {
+  error: "integration_required";
+  provider: string;
+  message: string;
 }
 
 // -- Leads --

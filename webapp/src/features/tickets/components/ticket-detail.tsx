@@ -3,7 +3,6 @@
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -22,13 +21,11 @@ import {
 import {
   formatDate,
   humanize,
-  isAdminRole,
 } from "@/features/workspace/lib/utils";
 import {
   useTicketQuery,
   useUpdateTicketMutation,
 } from "@/features/tickets/queries";
-import { useAuth } from "@/hooks/use-auth";
 import type { TicketPriority, TicketStatus } from "@/types/workspace";
 
 const STATUSES: TicketStatus[] = ["open", "in_progress", "resolved", "closed"];
@@ -37,11 +34,8 @@ const PRIORITIES: TicketPriority[] = ["low", "medium", "high", "urgent"];
 export function TicketDetail({ id }: { id: string }) {
   const { data: ticket, isLoading, isError } = useTicketQuery(id);
   const update = useUpdateTicketMutation(id);
-  const { user } = useAuth();
-  const isAdmin = isAdminRole(user?.role);
 
   const [note, setNote] = useState("");
-  const [assignedTo, setAssignedTo] = useState("");
 
   if (isLoading) {
     return (
@@ -126,34 +120,9 @@ export function TicketDetail({ id }: { id: string }) {
             </SelectContent>
           </Select>
         </div>
-        {isAdmin ? (
-          <div className="grid gap-2">
-            <Label>Reassign (admin only)</Label>
-            <div className="flex gap-2">
-              <Input
-                placeholder={ticket.assigned_to ?? "email or name"}
-                value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
-              />
-              <Button
-                type="button"
-                disabled={!assignedTo.trim() || update.isPending}
-                onClick={() => {
-                  update.mutate(
-                    { assigned_to: assignedTo.trim() },
-                    { onSuccess: () => setAssignedTo("") }
-                  );
-                }}
-              >
-                Assign
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="text-sm text-muted-foreground">
-            Assigned to: {ticket.assigned_to ?? "unassigned"}
-          </div>
-        )}
+        <div className="text-sm text-muted-foreground">
+          Assigned to: {ticket.assigned_to ?? "unassigned"}
+        </div>
         <div className="grid gap-2">
           <Label>Append note</Label>
           <Textarea
