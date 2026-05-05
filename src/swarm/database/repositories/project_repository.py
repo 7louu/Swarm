@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from swarm.database.models.jira_credential import JiraCredential
 from swarm.database.repositories.task_repository import JiraNotConnectedError
 from swarm.integrations.atlassian.client import AtlassianApiError
-from swarm.integrations.atlassian.mappers import project_to_dto
 
 
 @dataclass
@@ -68,6 +67,8 @@ class JiraProjectRepository:
             start_at=start_at,
             max_results=limit,
         )
+        from swarm.integrations.atlassian.mappers import project_to_dto  # to avoid circular import
+
         values = payload.get("values", []) or []
         results = [project_to_dto(item, cloud_id) for item in values]
         is_last = bool(payload.get("isLast", True))
@@ -81,6 +82,8 @@ class JiraProjectRepository:
             if "404" in str(exc):
                 return None
             raise
+        from swarm.integrations.atlassian.mappers import project_to_dto  # to avoid circular import
+
         return project_to_dto(payload, cloud_id)
 
     async def create(
@@ -109,6 +112,8 @@ class JiraProjectRepository:
         # Re-fetch to get the canonical shape (search_projects/get return more
         # detail than create).
         full = await self._client.get_project(cloud_id, self._token, str(created.get("id")))
+        from swarm.integrations.atlassian.mappers import project_to_dto  # to avoid circular import
+
         return project_to_dto(full, cloud_id)
 
     async def update(
@@ -129,6 +134,8 @@ class JiraProjectRepository:
         updated = await self._client.update_project(cloud_id, self._token, project_id_or_key, body)
         if updated is None:
             return await self.get(cloud_id, project_id_or_key)
+        from swarm.integrations.atlassian.mappers import project_to_dto  # to avoid circular import
+
         return project_to_dto(updated, cloud_id)
 
 
