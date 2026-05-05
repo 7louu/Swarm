@@ -80,31 +80,14 @@ export function toneForLeadStatus(status: string): Tone {
   }
 }
 
-export function toneForProjectStatus(status: string): Tone {
-  switch (status) {
-    case "active":
-      return "info";
-    case "on_hold":
-      return "warning";
-    case "completed":
-      return "success";
-    case "archived":
-      return "muted";
-    default:
+export function toneForTaskStatusCategory(category: string): Tone {
+  switch (category) {
+    case "new":
       return "neutral";
-  }
-}
-
-export function toneForTaskStatus(status: string): Tone {
-  switch (status) {
-    case "todo":
-      return "neutral";
-    case "in_progress":
+    case "indeterminate":
       return "info";
     case "done":
       return "success";
-    case "blocked":
-      return "danger";
     default:
       return "neutral";
   }

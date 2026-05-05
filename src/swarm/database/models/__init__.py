@@ -3,12 +3,11 @@ from swarm.database.models.company_event import CompanyEvent as CompanyEvent
 from swarm.database.models.content_draft import ContentDraft as ContentDraft
 from swarm.database.models.feature_flag import FeatureFlag as FeatureFlag
 from swarm.database.models.hubspot_credential import HubspotCredential as HubspotCredential
+from swarm.database.models.jira_credential import JiraCredential as JiraCredential
 from swarm.database.models.linkedin_credential import LinkedinCredential as LinkedinCredential
 from swarm.database.models.message_log import MessageLog as MessageLog
 from swarm.database.models.posting_schedule import PostingSchedule as PostingSchedule
-from swarm.database.models.project import Project as Project
 from swarm.database.models.refresh_token import RefreshToken as RefreshToken
-from swarm.database.models.task import Task as Task
 from swarm.database.models.tool_call_log import ToolCallLog as ToolCallLog
 from swarm.database.models.user import User as User
 from swarm.database.models.user_agent_preference import UserAgentPreference as UserAgentPreference

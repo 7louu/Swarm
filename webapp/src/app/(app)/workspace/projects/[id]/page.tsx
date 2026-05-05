@@ -10,5 +10,5 @@ export default function ProjectDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  return <ProjectDetail id={id} />;
+  return <ProjectDetail idOrKey={id} />;
 }

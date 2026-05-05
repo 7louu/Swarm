@@ -9,8 +9,10 @@ from swarm.api.models.integrations import (
     IntegrationConnection,
     IntegrationListResponse,
     IntegrationResponse,
+    IntegrationSite,
 )
 from swarm.database.models.hubspot_credential import HubspotCredential
+from swarm.database.models.jira_credential import JiraCredential
 from swarm.database.models.linkedin_credential import LinkedinCredential
 from swarm.database.models.user import User
 from swarm.database.session import get_session
@@ -77,6 +79,37 @@ async def _hubspot_connection(session: AsyncSession, user_id) -> IntegrationConn
     )
 
 
+async def _atlassian_connection(session: AsyncSession, user_id) -> IntegrationConnection:
+    result = await session.execute(
+        select(JiraCredential).where(
+            JiraCredential.user_id == user_id,
+            JiraCredential.is_active.is_(True),
+        )
+    )
+    credential = result.scalars().first()
+    if not credential:
+        return _empty_connection()
+    raw_sites = list(credential.accessible_sites or [])
+    sites = [
+        IntegrationSite(
+            cloud_id=str(s.get("cloud_id") or ""),
+            url=s.get("url"),
+            name=s.get("name"),
+            avatar_url=s.get("avatar_url"),
+            scopes=list(s.get("scopes") or []),
+        )
+        for s in raw_sites
+        if s.get("cloud_id")
+    ]
+    primary = sites[0] if sites else None
+    return IntegrationConnection(
+        connected=True,
+        account_name=(primary.name or primary.url) if primary else None,
+        connected_at=credential.created_at,
+        sites=sites or None,
+    )
+
+
 @router.get("/integrations", response_model=IntegrationListResponse)
 async def list_integrations(
     session: AsyncSession = Depends(get_session),
@@ -85,12 +118,15 @@ async def list_integrations(
     """Return all providers with the current user's connection status."""
     linkedin_conn = await _linkedin_connection(session, current_user.id)
     hubspot_conn = await _hubspot_connection(session, current_user.id)
+    atlassian_conn = await _atlassian_connection(session, current_user.id)
     responses: list[IntegrationResponse] = []
     for provider in get_providers():
         if provider.id == "linkedin":
             connection = linkedin_conn
         elif provider.id == "hubspot":
             connection = hubspot_conn
+        elif provider.id == "atlassian":
+            connection = atlassian_conn
         else:
             connection = _empty_connection()
         responses.append(_provider_to_response(provider, connection))
@@ -110,6 +146,8 @@ async def get_integration(
         connection = await _linkedin_connection(session, current_user.id)
     elif provider.id == "hubspot":
         connection = await _hubspot_connection(session, current_user.id)
+    elif provider.id == "atlassian":
+        connection = await _atlassian_connection(session, current_user.id)
     else:
         connection = _empty_connection()
     return _provider_to_response(provider, connection)
@@ -156,4 +194,26 @@ async def disconnect_hubspot(
     )
     await session.commit()
     logging.info("User %s disconnected HubSpot", current_user.id)
+    return None
+
+
+@router.delete("/integrations/atlassian", status_code=204)
+async def disconnect_atlassian(
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    provider = get_provider("atlassian")
+    if provider is None or provider.status != IntegrationStatus.LIVE:
+        raise HTTPException(status_code=404, detail="Integration not available")
+
+    await session.execute(
+        update(JiraCredential)
+        .where(
+            JiraCredential.user_id == current_user.id,
+            JiraCredential.is_active.is_(True),
+        )
+        .values(is_active=False)
+    )
+    await session.commit()
+    logging.info("User %s disconnected Atlassian", current_user.id)
     return None

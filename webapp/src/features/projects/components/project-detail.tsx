@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -14,35 +15,24 @@ import {
 import {
   StatusBadge,
   toneForPriority,
-  toneForTaskStatus,
+  toneForTaskStatusCategory,
 } from "@/features/workspace/components/status-badge";
 import {
   useProjectQuery,
   useProjectTasksQuery,
-  useUpdateProjectMutation,
 } from "@/features/projects/queries";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Label } from "@/components/ui/label";
 import { formatDate, humanize } from "@/features/workspace/lib/utils";
-import type { ProjectStatus } from "@/types/workspace";
 
-const STATUSES: ProjectStatus[] = [
-  "active",
-  "on_hold",
-  "completed",
-  "archived",
-];
-
-export function ProjectDetail({ id }: { id: string }) {
-  const { data: project, isLoading, isError } = useProjectQuery(id);
-  const update = useUpdateProjectMutation(id);
-  const tasksQuery = useProjectTasksQuery(id, "page_size=50");
+export function ProjectDetail({
+  idOrKey,
+  cloudId,
+}: {
+  idOrKey: string;
+  cloudId?: string;
+}) {
+  const { data: project, isLoading, isError } = useProjectQuery(idOrKey, cloudId);
+  const projectKey = project?.key ?? idOrKey;
+  const tasksQuery = useProjectTasksQuery(projectKey, "", cloudId);
 
   if (isLoading) {
     return (
@@ -58,10 +48,20 @@ export function ProjectDetail({ id }: { id: string }) {
     );
   }
 
-  const tasks = tasksQuery.data?.items ?? [];
+  const tasks = tasksQuery.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-6">
       <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-xs text-muted-foreground">
+            {project.key}
+          </span>
+          {project.lead?.display_name ? (
+            <span className="text-xs text-muted-foreground">
+              Lead: {project.lead.display_name}
+            </span>
+          ) : null}
+        </div>
         <h1 className="text-2xl font-semibold">{project.name}</h1>
         <div className="text-xs text-muted-foreground">
           Updated {formatDate(project.updated_at)}
@@ -74,30 +74,6 @@ export function ProjectDetail({ id }: { id: string }) {
         </div>
       ) : null}
 
-      <div className="grid gap-4 rounded-md border p-4">
-        <div className="grid gap-2">
-          <Label>Status</Label>
-          <Select
-            value={project.status}
-            onValueChange={(value) =>
-              update.mutate({ status: value as ProjectStatus })
-            }
-            disabled={update.isPending}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STATUSES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {humanize(s)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
       <div className="space-y-2">
         <h2 className="text-lg font-semibold">Tasks</h2>
         {tasksQuery.isLoading ? (
@@ -107,6 +83,7 @@ export function ProjectDetail({ id }: { id: string }) {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead>Key</TableHead>
                   <TableHead>Title</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Priority</TableHead>
@@ -117,7 +94,7 @@ export function ProjectDetail({ id }: { id: string }) {
                 {tasks.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={4}
+                      colSpan={5}
                       className="text-center text-muted-foreground"
                     >
                       No tasks yet.
@@ -126,9 +103,12 @@ export function ProjectDetail({ id }: { id: string }) {
                 ) : (
                   tasks.map((t) => (
                     <TableRow key={t.id}>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        {t.key}
+                      </TableCell>
                       <TableCell className="font-medium">
                         <Link
-                          href={`/workspace/projects/${id}/tasks/${t.id}`}
+                          href={`/workspace/projects/${projectKey}/tasks/${t.key}`}
                           className="hover:underline"
                         >
                           {t.title}
@@ -136,8 +116,8 @@ export function ProjectDetail({ id }: { id: string }) {
                       </TableCell>
                       <TableCell>
                         <StatusBadge
-                          label={humanize(t.status)}
-                          tone={toneForTaskStatus(t.status)}
+                          label={t.status_name}
+                          tone={toneForTaskStatusCategory(t.status_category)}
                         />
                       </TableCell>
                       <TableCell>
@@ -154,6 +134,18 @@ export function ProjectDetail({ id }: { id: string }) {
                 )}
               </TableBody>
             </Table>
+            {tasksQuery.hasNextPage ? (
+              <div className="flex justify-center p-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => tasksQuery.fetchNextPage()}
+                  disabled={tasksQuery.isFetchingNextPage}
+                >
+                  {tasksQuery.isFetchingNextPage ? "Loading..." : "Load more"}
+                </Button>
+              </div>
+            ) : null}
           </div>
         )}
       </div>

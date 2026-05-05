@@ -10,5 +10,5 @@ export default function TaskDetailPage({
   params: Promise<{ id: string; taskId: string }>;
 }) {
   const { taskId } = use(params);
-  return <TaskDetail id={taskId} />;
+  return <TaskDetail idOrKey={taskId} />;
 }

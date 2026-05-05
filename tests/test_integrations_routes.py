@@ -10,6 +10,7 @@ from httpx import ASGITransport, AsyncClient
 
 from swarm.api.auth.security import create_access_token, hash_password
 from swarm.database.models.hubspot_credential import HubspotCredential
+from swarm.database.models.jira_credential import JiraCredential
 from swarm.database.models.linkedin_credential import LinkedinCredential
 from swarm.database.models.user import User, UserRole
 
@@ -42,9 +43,10 @@ def _mock_session(
     user: User,
     linkedin_cred: LinkedinCredential | None,
     hubspot_cred: HubspotCredential | None = None,
+    jira_cred: JiraCredential | None = None,
 ) -> AsyncMock:
     """First execute() resolves the auth user; subsequent ones resolve
-    linkedin and hubspot credential lookups from the integrations route."""
+    linkedin, hubspot, and jira credential lookups from the integrations route."""
     auth_result = MagicMock()
     auth_result.scalars.return_value.first.return_value = user
 
@@ -54,9 +56,20 @@ def _mock_session(
     hubspot_result = MagicMock()
     hubspot_result.scalars.return_value.first.return_value = hubspot_cred
 
+    jira_result = MagicMock()
+    jira_result.scalars.return_value.first.return_value = jira_cred
+
     session = AsyncMock()
     session.execute = AsyncMock(
-        side_effect=[auth_result, linkedin_result, hubspot_result, linkedin_result, hubspot_result]
+        side_effect=[
+            auth_result,
+            linkedin_result,
+            hubspot_result,
+            jira_result,
+            linkedin_result,
+            hubspot_result,
+            jira_result,
+        ]
     )
     session.commit = AsyncMock()
     return session

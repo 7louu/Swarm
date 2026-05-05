@@ -1,12 +1,15 @@
 "use client";
 
 import {
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 
 import type {
+  CreateProjectRequest,
+  CreateTaskRequest,
   Project,
   ProjectListResponse,
   Task,
@@ -18,65 +21,108 @@ import { projectsApi, tasksApi } from "./api";
 
 export const projectKeys = {
   all: ["projects"] as const,
-  list: (qs: string) => [...projectKeys.all, "list", qs] as const,
-  detail: (id: string) => [...projectKeys.all, "detail", id] as const,
-  tasks: (id: string, qs: string) =>
-    [...projectKeys.all, "tasks", id, qs] as const,
+  list: (qs: string, cloudId?: string) =>
+    [...projectKeys.all, "list", qs, cloudId ?? ""] as const,
+  detail: (idOrKey: string, cloudId?: string) =>
+    [...projectKeys.all, "detail", idOrKey, cloudId ?? ""] as const,
+  tasks: (projectKey: string, qs: string, cloudId?: string) =>
+    [...projectKeys.all, "tasks", projectKey, qs, cloudId ?? ""] as const,
 };
 
 export const taskKeys = {
   all: ["tasks"] as const,
-  detail: (id: string) => [...taskKeys.all, "detail", id] as const,
+  detail: (idOrKey: string, cloudId?: string) =>
+    [...taskKeys.all, "detail", idOrKey, cloudId ?? ""] as const,
 };
 
-export function useProjectsQuery(qs: string) {
-  return useQuery<ProjectListResponse>({
-    queryKey: projectKeys.list(qs),
-    queryFn: () => projectsApi.list(qs),
+export function useProjectsQuery(qs: string, cloudId?: string) {
+  return useInfiniteQuery<ProjectListResponse>({
+    queryKey: projectKeys.list(qs, cloudId),
+    queryFn: ({ pageParam }) =>
+      projectsApi.list(qs, pageParam as string | undefined, cloudId),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
   });
 }
 
-export function useProjectQuery(id: string | null) {
+export function useProjectQuery(idOrKey: string | null, cloudId?: string) {
   return useQuery<Project>({
-    queryKey: id ? projectKeys.detail(id) : projectKeys.all,
-    queryFn: () => projectsApi.get(id as string),
-    enabled: Boolean(id),
+    queryKey: idOrKey ? projectKeys.detail(idOrKey, cloudId) : projectKeys.all,
+    queryFn: () => projectsApi.get(idOrKey as string, cloudId),
+    enabled: Boolean(idOrKey),
   });
 }
 
-export function useUpdateProjectMutation(id: string) {
+export function useCreateProjectMutation(cloudId?: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: UpdateProjectRequest) => projectsApi.update(id, body),
-    onSuccess: (project) => {
-      qc.setQueryData(projectKeys.detail(id), project);
+    mutationFn: (body: CreateProjectRequest) =>
+      projectsApi.create(body, cloudId),
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: projectKeys.all });
     },
   });
 }
 
-export function useProjectTasksQuery(id: string, qs: string) {
-  return useQuery<TaskListResponse>({
-    queryKey: projectKeys.tasks(id, qs),
-    queryFn: () => projectsApi.tasks(id, qs),
-    enabled: Boolean(id),
-  });
-}
-
-export function useTaskQuery(id: string | null) {
-  return useQuery<Task>({
-    queryKey: id ? taskKeys.detail(id) : taskKeys.all,
-    queryFn: () => tasksApi.get(id as string),
-    enabled: Boolean(id),
-  });
-}
-
-export function useUpdateTaskMutation(id: string) {
+export function useUpdateProjectMutation(idOrKey: string, cloudId?: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: UpdateTaskRequest) => tasksApi.update(id, body),
+    mutationFn: (body: UpdateProjectRequest) =>
+      projectsApi.update(idOrKey, body, cloudId),
+    onSuccess: (project) => {
+      qc.setQueryData(projectKeys.detail(idOrKey, cloudId), project);
+      qc.invalidateQueries({ queryKey: projectKeys.all });
+    },
+  });
+}
+
+export function useProjectTasksQuery(
+  projectKey: string,
+  qs: string,
+  cloudId?: string
+) {
+  return useInfiniteQuery<TaskListResponse>({
+    queryKey: projectKeys.tasks(projectKey, qs, cloudId),
+    queryFn: ({ pageParam }) =>
+      projectsApi.tasks(
+        projectKey,
+        qs,
+        pageParam as string | undefined,
+        cloudId
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
+    enabled: Boolean(projectKey),
+  });
+}
+
+export function useCreateTaskMutation(projectKey: string, cloudId?: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateTaskRequest) =>
+      projectsApi.createTask(projectKey, body, cloudId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: projectKeys.all });
+      qc.invalidateQueries({ queryKey: taskKeys.all });
+    },
+  });
+}
+
+export function useTaskQuery(idOrKey: string | null, cloudId?: string) {
+  return useQuery<Task>({
+    queryKey: idOrKey ? taskKeys.detail(idOrKey, cloudId) : taskKeys.all,
+    queryFn: () => tasksApi.get(idOrKey as string, cloudId),
+    enabled: Boolean(idOrKey),
+  });
+}
+
+export function useUpdateTaskMutation(idOrKey: string, cloudId?: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateTaskRequest) =>
+      tasksApi.update(idOrKey, body, cloudId),
     onSuccess: (task) => {
-      qc.setQueryData(taskKeys.detail(id), task);
+      qc.setQueryData(taskKeys.detail(idOrKey, cloudId), task);
       qc.invalidateQueries({ queryKey: taskKeys.all });
       qc.invalidateQueries({ queryKey: projectKeys.all });
     },

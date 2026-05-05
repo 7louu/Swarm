@@ -231,7 +231,6 @@ async def test_artifacts_returns_breakdowns():
     session = AsyncMock()
     session.execute.side_effect = [
         _rows_result([MagicMock(status="pending_approval", count=1)]),
-        _rows_result([MagicMock(status="active", count=4)]),
     ]
     app = _build_app()
     _override_admin(app, session, _make_user())
@@ -241,7 +240,7 @@ async def test_artifacts_returns_breakdowns():
     assert resp.status_code == 200
     body = resp.json()
     entities = [b["entity"] for b in body["breakdowns"]]
-    assert entities == ["drafts", "projects"]
+    assert entities == ["drafts"]
     drafts = body["breakdowns"][0]
     assert drafts["items"] == [
         {"status": "pending_approval", "count": 1},

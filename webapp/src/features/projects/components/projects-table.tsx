@@ -1,91 +1,96 @@
 "use client";
 
-import { Layers } from "lucide-react";
+import { Layers, Plug } from "lucide-react";
+import Link from "next/link";
 
 import {
   EntityList,
   type EntityColumn,
 } from "@/features/workspace/components/entity-list";
 import { EmptyState } from "@/features/workspace/components/empty-state";
-import { PaginationBar } from "@/features/workspace/components/pagination-bar";
-import {
-  StatusBadge,
-  toneForProjectStatus,
-} from "@/features/workspace/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { useWorkspaceFilters } from "@/features/workspace/hooks/use-workspace-filters";
 import {
   formatDate,
-  humanize,
   isAdminRole,
 } from "@/features/workspace/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { useProjectsQuery } from "@/features/projects/queries";
 import type { Project } from "@/types/workspace";
 
-const PROJECT_STATUSES = ["active", "on_hold", "completed", "archived"];
-
-export const projectFilterConfigs = [
-  {
-    key: "status" as const,
-    label: "Status",
-    options: PROJECT_STATUSES.map((v) => ({ value: v, label: humanize(v) })),
-  },
-];
+export const projectFilterConfigs: never[] = [];
 
 interface ProjectsTableProps {
   onRowClick?: (project: Project) => void;
+  cloudId?: string;
 }
 
-export function ProjectsTable({ onRowClick }: ProjectsTableProps = {}) {
+function isIntegrationRequiredError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { status?: number; data?: { error?: string } };
+  return e.status === 409 && e.data?.error === "integration_required";
+}
+
+export function ProjectsTable({ onRowClick, cloudId }: ProjectsTableProps = {}) {
   const { filters, toQueryString, setFilters } = useWorkspaceFilters();
   const qs = toQueryString();
   const { user } = useAuth();
   const isAdmin = isAdminRole(user?.role);
 
-  const { data, isLoading, error } = useProjectsQuery(qs);
+  const {
+    data,
+    isLoading,
+    error,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useProjectsQuery(qs, cloudId);
+
+  const items = data?.pages.flatMap((p) => p.items) ?? [];
+
+  if (isIntegrationRequiredError(error)) {
+    return (
+      <EmptyState
+        icon={Plug}
+        title="Connect Atlassian to view projects"
+        description="Projects are stored in Jira. Connect your Atlassian account from Studio > Integrations to start managing projects."
+        action={
+          <Link
+            href="/studio/integrations"
+            className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow hover:bg-primary/90"
+          >
+            Open Integrations
+          </Link>
+        }
+      />
+    );
+  }
 
   const columns: EntityColumn<Project>[] = [
     {
+      key: "key",
+      header: "Key",
+      cell: (p) => (
+        <span className="font-mono text-xs text-muted-foreground">{p.key}</span>
+      ),
+    },
+    {
       key: "name",
       header: "Name",
-      sortKey: "name",
       cell: (p) => <span className="font-medium text-foreground">{p.name}</span>,
     },
     {
-      key: "status",
-      header: "Status",
-      sortKey: "status",
-      cell: (p) => (
-        <StatusBadge
-          label={humanize(p.status)}
-          tone={toneForProjectStatus(p.status)}
-        />
-      ),
-    },
-    {
-      key: "tasks",
-      header: "Tasks",
-      align: "right",
-      cell: (p) => (
-        <span className="tabular-nums text-muted-foreground">
-          {p.task_count}
-        </span>
-      ),
-    },
-    {
-      key: "owner",
-      header: "Owner",
-      adminOnly: true,
+      key: "lead",
+      header: "Lead",
       cell: (p) => (
         <span className="text-muted-foreground">
-          {p.owner?.display_name ?? p.owner?.email ?? "-"}
+          {p.lead?.display_name ?? "-"}
         </span>
       ),
     },
     {
       key: "updated_at",
       header: "Updated",
-      sortKey: "updated_at",
       cell: (p) => (
         <span className="text-muted-foreground">{formatDate(p.updated_at)}</span>
       ),
@@ -95,9 +100,9 @@ export function ProjectsTable({ onRowClick }: ProjectsTableProps = {}) {
   return (
     <EntityList<Project>
       columns={columns}
-      rows={data?.items}
+      rows={items}
       getRowId={(p) => p.id}
-      getRowHref={(p) => `/workspace/projects/${p.id}`}
+      getRowHref={(p) => `/workspace/projects/${p.key}`}
       onRowClick={onRowClick}
       loading={isLoading}
       error={error}
@@ -108,7 +113,7 @@ export function ProjectsTable({ onRowClick }: ProjectsTableProps = {}) {
         <EmptyState
           icon={Layers}
           title="No projects yet"
-          description="Projects created via the PM agent will appear here."
+          description="Projects created in Jira (or via the PM agent) will appear here."
         />
       }
       mobileCardRenderer={(p) => (
@@ -120,23 +125,30 @@ export function ProjectsTable({ onRowClick }: ProjectsTableProps = {}) {
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <StatusBadge
-              label={humanize(p.status)}
-              tone={toneForProjectStatus(p.status)}
-            />
-            <span className="text-[11px] text-muted-foreground">
-              {p.task_count} tasks
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {p.key}
             </span>
+            {p.lead?.display_name ? (
+              <span className="text-[11px] text-muted-foreground">
+                {p.lead.display_name}
+              </span>
+            ) : null}
           </div>
         </div>
       )}
       footer={
-        <PaginationBar
-          page={filters.page}
-          pageSize={filters.page_size}
-          total={data?.total ?? 0}
-          hasMore={data?.has_more ?? false}
-        />
+        hasNextPage ? (
+          <div className="flex justify-center p-3">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => fetchNextPage()}
+              disabled={isFetchingNextPage}
+            >
+              {isFetchingNextPage ? "Loading..." : "Load more"}
+            </Button>
+          </div>
+        ) : null
       }
     />
   );
