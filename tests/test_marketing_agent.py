@@ -217,14 +217,12 @@ class TestContentGenerationWorker:
 
         mock_session_factory = MagicMock(return_value=mock_session)
 
-        mock_llm_response = MagicMock()
-        mock_llm_response.content = "Our new AI is transforming the industry.\n#AI #Innovation #Tech"
-        mock_llm_response.generation_time_seconds = 1.0
-        mock_llm_response.input_tokens = 100
-        mock_llm_response.output_tokens = 50
+        mock_ai_message = MagicMock()
+        mock_ai_message.content = "Our new AI is transforming the industry.\n#AI #Innovation #Tech"
+        mock_ai_message.usage_metadata = {"input_tokens": 100, "output_tokens": 50}
 
-        mock_llm_service = AsyncMock()
-        mock_llm_service.generate_async = AsyncMock(return_value=mock_llm_response)
+        mock_chat_model = MagicMock()
+        mock_chat_model.ainvoke = AsyncMock(return_value=mock_ai_message)
 
         mock_context_builder = MagicMock()
         mock_context_builder.build_marketing_context.return_value = MagicMock()
@@ -232,11 +230,15 @@ class TestContentGenerationWorker:
 
         ctx = {
             "db_session": mock_session_factory,
-            "llm_service": mock_llm_service,
+            "llm_config": MagicMock(),
             "context_builder": mock_context_builder,
         }
 
-        result = await content_generation(ctx, str(event_id))
+        with patch(
+            "swarm.workers.tasks.content_generation.GroqChatModel",
+            return_value=mock_chat_model,
+        ):
+            result = await content_generation(ctx, str(event_id))
 
         mock_context_builder.build_marketing_context.assert_called_once()
         mock_context_builder.get_system_prompt.assert_called_once_with(

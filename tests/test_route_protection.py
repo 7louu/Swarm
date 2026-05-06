@@ -5,7 +5,7 @@ Each test class covers one route file. For every protected endpoint we verify:
 - 403 when the caller lacks the required role (for admin-only routes)
 - 2xx when a valid token with the correct role is provided
 
-Webhook routes (Chatwoot, Telegram) and the LinkedIn OAuth callback are
+Webhook routes (Chatwoot) and the LinkedIn OAuth callback are
 intentionally left unprotected and are NOT tested here.
 """
 
@@ -114,7 +114,7 @@ class TestEventsAuth:
         assert r.status_code == 401
 
     @pytest.mark.asyncio
-    async def test_create_event_user_forbidden(self):
+    async def test_create_event_user_allowed(self):
         user = _make_user(role=UserRole.USER)
         app = self._app(user)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -123,7 +123,7 @@ class TestEventsAuth:
                 json={"title": "t", "type": "conference"},
                 headers=_auth_header(_make_token(user)),
             )
-        assert r.status_code == 403
+        assert r.status_code not in (401, 403)
 
     @pytest.mark.parametrize("role", [UserRole.ADMIN, UserRole.SUPER_ADMIN])
     @pytest.mark.asyncio
@@ -180,7 +180,7 @@ class TestEventsAuth:
         assert r.status_code == 401
 
     @pytest.mark.asyncio
-    async def test_update_event_user_forbidden(self):
+    async def test_update_event_user_allowed(self):
         user = _make_user(role=UserRole.USER)
         app = self._app(user)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -189,7 +189,7 @@ class TestEventsAuth:
                 json={"status": "active"},
                 headers=_auth_header(_make_token(user)),
             )
-        assert r.status_code == 403
+        assert r.status_code not in (401, 403)
 
     @pytest.mark.parametrize("role", [UserRole.ADMIN, UserRole.SUPER_ADMIN])
     @pytest.mark.asyncio
@@ -306,7 +306,10 @@ class TestDraftsAuth:
         assert r.status_code == 401
 
     @pytest.mark.asyncio
-    async def test_approve_draft_user_forbidden(self):
+    async def test_approve_draft_user_allowed(self):
+        # M27: regular users may approve their own drafts; ownership is
+        # enforced inside the handler. With a missing draft we expect 404,
+        # not 401/403.
         user = _make_user(role=UserRole.USER)
         app = self._app(user)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -314,7 +317,7 @@ class TestDraftsAuth:
                 f"/api/content/drafts/{uuid.uuid4()}/approve",
                 headers=_auth_header(_make_token(user)),
             )
-        assert r.status_code == 403
+        assert r.status_code not in (401, 403)
 
     @pytest.mark.parametrize("role", [UserRole.ADMIN, UserRole.SUPER_ADMIN])
     @pytest.mark.asyncio
@@ -341,7 +344,10 @@ class TestDraftsAuth:
         assert r.status_code == 401
 
     @pytest.mark.asyncio
-    async def test_reject_draft_user_forbidden(self):
+    async def test_reject_draft_user_allowed(self):
+        # M27: regular users may reject their own drafts; ownership is
+        # enforced inside the handler. With a missing draft we expect 404,
+        # not 401/403.
         user = _make_user(role=UserRole.USER)
         app = self._app(user)
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -350,7 +356,7 @@ class TestDraftsAuth:
                 json={"rejection_reason": "bad"},
                 headers=_auth_header(_make_token(user)),
             )
-        assert r.status_code == 403
+        assert r.status_code not in (401, 403)
 
     @pytest.mark.parametrize("role", [UserRole.ADMIN, UserRole.SUPER_ADMIN])
     @pytest.mark.asyncio
@@ -427,71 +433,6 @@ class TestContentAuth:
                 r = await ac.post(
                     "/api/content/generate",
                     json={"event_id": str(uuid.uuid4()), "platform": "linkedin"},
-                    headers=_auth_header(_make_token(user)),
-                )
-        assert r.status_code == 202
-
-
-# ---------------------------------------------------------------------------
-# Publish
-# ---------------------------------------------------------------------------
-
-
-class TestPublishAuth:
-    @pytest.fixture(autouse=True)
-    def _mock_config(self, monkeypatch):
-        monkeypatch.setenv("SWARM_JWT_SECRET_KEY", TEST_SECRET)
-        from swarm.api.auth.config import get_auth_config
-
-        get_auth_config.cache_clear()
-
-    def _app(self, user: User | None) -> FastAPI:
-        from swarm.api.routes.publish import router
-        from swarm.database.session import get_session
-
-        session = _mock_session_with_user(user)
-        app = _build_app(router)
-        app.dependency_overrides[get_session] = lambda: session
-        return app
-
-    # -- POST /api/publish/linkedin (require_admin) --
-
-    @pytest.mark.asyncio
-    async def test_publish_no_token(self):
-        app = self._app(None)
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-            r = await ac.post(
-                "/api/publish/linkedin",
-                json={"draft_id": str(uuid.uuid4())},
-            )
-        assert r.status_code == 401
-
-    @pytest.mark.asyncio
-    async def test_publish_user_forbidden(self):
-        user = _make_user(role=UserRole.USER)
-        app = self._app(user)
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-            r = await ac.post(
-                "/api/publish/linkedin",
-                json={"draft_id": str(uuid.uuid4())},
-                headers=_auth_header(_make_token(user)),
-            )
-        assert r.status_code == 403
-
-    @pytest.mark.parametrize("role", [UserRole.ADMIN, UserRole.SUPER_ADMIN])
-    @pytest.mark.asyncio
-    async def test_publish_admin_allowed(self, role):
-        user = _make_user(role=role)
-        app = self._app(user)
-        app.state.redis_pool = MagicMock()
-        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-            with patch("swarm.api.routes.publish.LinkedinPublishService") as mock_svc_cls:
-                mock_svc = AsyncMock()
-                mock_svc.publish.return_value = "job-456"
-                mock_svc_cls.return_value = mock_svc
-                r = await ac.post(
-                    "/api/publish/linkedin",
-                    json={"draft_id": str(uuid.uuid4())},
                     headers=_auth_header(_make_token(user)),
                 )
         assert r.status_code == 202

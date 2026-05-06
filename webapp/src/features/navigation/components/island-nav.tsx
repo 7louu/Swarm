@@ -11,6 +11,7 @@ import { useSessionsQuery } from "@/features/chat/queries";
 import { useChatUIStore } from "@/features/chat/stores/chat-ui-store";
 import { formatSessionDate } from "@/features/chat/lib/message-utils";
 import { UserIslandChip } from "./user-island-chip";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
 import {
   NAV_ITEMS,
   hasRole,
@@ -106,6 +107,7 @@ export function IslandNav() {
           })}
         </ul>
         <span aria-hidden="true" className="mx-0.5 h-6 w-px bg-border/60" />
+        <NotificationBell />
         <UserIslandChip />
       </nav>
     </div>

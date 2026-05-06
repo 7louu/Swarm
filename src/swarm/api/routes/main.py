@@ -17,6 +17,7 @@ from swarm.api.routes import (
     agents,
     atlassian,
     auth,
+    automation,
     chat,
     chatwoot_webhook,
     content,
@@ -28,10 +29,8 @@ from swarm.api.routes import (
     leads,
     linkedin,
     projects,
-    publish,
     studio,
     tasks,
-    telegram,
     tickets,
 )
 from swarm.api.services.conversation import ConversationService
@@ -55,8 +54,6 @@ from swarm.integrations.llm.factory import make_llm_service
 from swarm.integrations.llm.langsmith_observability import init_langsmith
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.integrations.qdrant.config import get_qdrant_config
-from swarm.integrations.telegram.client import TelegramClient
-from swarm.integrations.telegram.config import get_telegram_config
 from swarm.knowledge.loader import KnowledgeLoader
 from swarm.memory import RedisStore
 from swarm.memory.config import get_redis_store_config
@@ -111,17 +108,6 @@ async def lifespan(app: FastAPI):
             exc,
         )
         app.state.atlassian_client = None
-    telegram_config = get_telegram_config()
-    app.state.telegram_client = TelegramClient(bot_token=telegram_config.bot_token, chat_id=telegram_config.chat_id)
-    if telegram_config.auto_register_webhook:
-        await app.state.telegram_client.set_webhook(
-            webhook_url=f"{telegram_config.webhook_url}/api/telegram/webhook",
-            secret_token=telegram_config.webhook_secret,
-        )
-    else:
-        logging.info(
-            "Telegram webhook auto-registration disabled (set SWARM_TELEGRAM_AUTO_REGISTER_WEBHOOK=true to enable)."
-        )
     chatwoot_config = get_chatwoot_config()
     app.state.chatwoot_client = ChatwootClient(
         base_url=chatwoot_config.base_url,
@@ -190,7 +176,6 @@ async def lifespan(app: FastAPI):
         await app.state.hubspot_client.close()
     if app.state.atlassian_client is not None:
         await app.state.atlassian_client.close()
-    await app.state.telegram_client.close()
     if qdrant_service is not None:
         qdrant_service.close()
     if checkpointer is not None and getattr(checkpointer, "_owns_its_client", False):
@@ -282,11 +267,9 @@ app.include_router(events.router, prefix="/api", tags=["Events"])
 app.include_router(content.router, prefix="/api", tags=["Content"])
 app.include_router(feature_flags.router, prefix="/api", tags=["Feature Flags"])
 app.include_router(drafts.router, prefix="/api", tags=["Drafts"])
-app.include_router(publish.router, prefix="/api", tags=["Publish"])
 app.include_router(linkedin.router, prefix="/api", tags=["LinkedIn"])
 app.include_router(hubspot.router, prefix="/api", tags=["HubSpot"])
 app.include_router(atlassian.router, prefix="/api", tags=["Atlassian"])
-app.include_router(telegram.router, prefix="/api", tags=["Telegram"])
 app.include_router(integrations.router, prefix="/api", tags=["Integrations"])
 app.include_router(agents.router, prefix="/api", tags=["Agents"])
 app.include_router(tickets.router, prefix="/api", tags=["Tickets"])
@@ -295,3 +278,4 @@ app.include_router(projects.router, prefix="/api", tags=["Projects"])
 app.include_router(tasks.router, prefix="/api", tags=["Tasks"])
 app.include_router(admin_routes.router, prefix="/api", tags=["Admin Users"])
 app.include_router(studio.router, prefix="/api", tags=["Studio"])
+app.include_router(automation.router, prefix="/api", tags=["Automation"])

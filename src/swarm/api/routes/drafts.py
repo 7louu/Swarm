@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from swarm.api.auth.dependencies import get_current_user, require_admin
+from swarm.api.auth.dependencies import get_current_user
 from swarm.api.models.drafts import (
     ContentDraftListResponse,
     ContentDraftResponse,
@@ -104,13 +104,16 @@ async def get_content_drafts_for_event(
 async def approve_content_draft(
     draft_id: uuid.UUID,
     session: AsyncSession = Depends(get_session),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
 ) -> ContentDraftResponse:
     result = await session.execute(select(ContentDraft).where(ContentDraft.id == draft_id))
     draft = result.scalars().first()
     if not draft:
         logging.warning("Content draft with ID %s not found for approval", draft_id)
         raise HTTPException(status_code=404, detail="Content draft with the specified ID not found")
+
+    if draft.owner_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+        raise HTTPException(status_code=403, detail="You do not have permission to moderate this draft.")
 
     if draft.status != ContentStatus.PENDING:
         logging.warning("Attempt to approve content draft %s not in pending status", draft_id)
@@ -132,13 +135,16 @@ async def reject_content_draft(
     draft_id: uuid.UUID,
     request: RejectDraftRequest,
     session: AsyncSession = Depends(get_session),
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
 ) -> ContentDraftResponse:
     result = await session.execute(select(ContentDraft).where(ContentDraft.id == draft_id))
     draft = result.scalars().first()
     if not draft:
         logging.warning("Content draft with ID %s not found for rejection", draft_id)
         raise HTTPException(status_code=404, detail="Content draft with the specified ID not found")
+
+    if draft.owner_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+        raise HTTPException(status_code=403, detail="You do not have permission to moderate this draft.")
 
     if draft.status != ContentStatus.PENDING:
         logging.warning("Attempt to reject content draft %s not in pending status", draft_id)

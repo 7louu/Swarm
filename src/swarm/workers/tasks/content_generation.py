@@ -1,6 +1,9 @@
+import asyncio
 import logging
+import time
 import uuid
 
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from sqlalchemy import select, update
 
 from swarm.database.models.company_event import CompanyEvent, EventStatus
@@ -9,11 +12,14 @@ from swarm.database.models.content_draft import (
     ContentPlatform,
     ContentStatus,
 )
+from swarm.integrations.llm.chat_model_factory import GroqChatModel
+
+LLM_TIMEOUT_SECONDS = 60
 
 
 async def content_generation(ctx, event_id) -> ContentDraft:
     db_session = ctx["db_session"]
-    llm_service = ctx["llm_service"]
+    llm_config = ctx["llm_config"]
     context_builder = ctx["context_builder"]
 
     async with db_session() as session:
@@ -39,9 +45,13 @@ async def content_generation(ctx, event_id) -> ContentDraft:
 
         logging.info("Generating content for event %s", event_id)
 
+        chat_model = GroqChatModel(config=llm_config, role="supervisor")
+        start_ts = time.monotonic()
         try:
-            response = await llm_service.generate_async(message=message, system_prompt=system_prompt, chat_history=[])
-
+            response: AIMessage = await asyncio.wait_for(
+                chat_model.ainvoke([SystemMessage(content=system_prompt), HumanMessage(content=message)]),
+                timeout=LLM_TIMEOUT_SECONDS,
+            )
         except Exception as e:
             logging.error(
                 "LLM failed to generate content for event %s, resetting event status to pending: %s",
@@ -54,10 +64,16 @@ async def content_generation(ctx, event_id) -> ContentDraft:
             )
             await session.commit()
             return None
+        elapsed = time.monotonic() - start_ts
 
-        response_lines = response.content.splitlines()
+        content = response.content if isinstance(response.content, str) else str(response.content)
+        response_lines = content.splitlines()
         content_lines = "\n".join(response_lines[:-1])
         hashtags_list = [tag for tag in response_lines[-1].split() if tag.startswith("#")]
+
+        usage = getattr(response, "usage_metadata", None)
+        input_tokens = usage.get("input_tokens") if isinstance(usage, dict) else None
+        output_tokens = usage.get("output_tokens") if isinstance(usage, dict) else None
 
         content_draft = ContentDraft(
             owner_id=company_event.owner_id,
@@ -67,10 +83,10 @@ async def content_generation(ctx, event_id) -> ContentDraft:
             status=ContentStatus.PENDING,
             hashtags=hashtags_list,
             generation_metadata={
-                "model": llm_service.config.model_name,
-                "response_time": response.generation_time_seconds,
-                "input_tokens": response.input_tokens,
-                "output_tokens": response.output_tokens,
+                "model": chat_model.model_name,
+                "response_time": elapsed,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
                 "event_type": company_event.type.value,
             },
         )
@@ -88,14 +104,19 @@ async def content_generation(ctx, event_id) -> ContentDraft:
             update(CompanyEvent).where(CompanyEvent.id == uuid.UUID(event_id)).values(status=EventStatus.COMPLETED)
         )
         await session.commit()
+        await session.refresh(content_draft)
 
-        telegram_client = ctx.get("telegram_client")
-        if telegram_client:
-            await telegram_client.send_draft_for_approval(
-                draft_id=str(content_draft.id),
-                content=content_draft.content,
-                hashtags=content_draft.hashtags,
-                platform=content_draft.platform.value,
+        try:
+            from swarm.workers.tasks.notifications import create_draft_ready_notification
+
+            await create_draft_ready_notification(
+                session,
+                user_id=content_draft.owner_id,
+                draft_id=content_draft.id,
+                title=company_event.title,
+                redis_pool=ctx.get("redis"),
             )
+        except Exception as exc:
+            logging.warning("Failed to create draft_ready notification for draft %s: %s", content_draft.id, exc)
 
         return content_draft

@@ -31,7 +31,7 @@ const DRAFT_STATUSES = [
   "published",
   "failed",
 ];
-const PLATFORMS = ["linkedin", "twitter", "telegram"];
+const PLATFORMS = ["linkedin", "twitter", "facebook", "instagram", "reddit"];
 
 export const draftFilterConfigs = [
   {
