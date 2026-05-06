@@ -148,3 +148,14 @@ class RedisStore:
         data = json.loads(raw)
         data["title"] = title
         await self._conn.set(key, json.dumps(data), keepttl=True)
+
+    async def count_active_sessions(self) -> int:
+        prefix = self._key("session") + ":"
+        match = f"{prefix}*"
+        total = 0
+        async for raw_key in self._conn.scan_iter(match=match, count=500):
+            key = raw_key if isinstance(raw_key, str) else raw_key.decode()
+            if key.startswith(prefix + "auth:"):
+                continue
+            total += 1
+        return total

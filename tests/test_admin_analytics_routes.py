@@ -41,9 +41,13 @@ def _make_user(role: UserRole = UserRole.ADMIN, email: str = "admin@example.com"
     )
 
 
-def _build_app() -> FastAPI:
+def _build_app(redis_store: AsyncMock | None = None) -> FastAPI:
     app = FastAPI()
     app.include_router(admin_router, prefix="/api")
+    if redis_store is None:
+        redis_store = AsyncMock()
+        redis_store.count_active_sessions = AsyncMock(return_value=0)
+    app.state.redis_store = redis_store
     return app
 
 
@@ -115,14 +119,59 @@ async def test_overview_forbidden_for_regular_user():
 # Overview
 # ---------------------------------------------------------------------------
 @pytest.mark.asyncio
-async def test_overview_returns_kpis():
+async def test_overview_returns_platform_kpis():
     session = AsyncMock()
     session.execute.side_effect = [
-        _scalar_result(12),  # users_total
-        _scalar_result(5),  # users_active_7d
-        _scalar_result(120),  # messages_7d
-        _scalar_result(40),  # tool_calls_7d
-        _scalar_result(2),  # pending_drafts
+        _scalar_result(20),  # users_total
+        _scalar_result(3),  # new_users_7d
+        _scalar_result(4),  # dau
+        _scalar_result(8),  # wau
+        _scalar_result(15),  # mau
+        _scalar_result(50),  # tool_total_7d
+        _scalar_result(45),  # tool_success_7d
+        _scalar_result(10),  # hubspot_users
+        _scalar_result(5),  # jira_users
+        _scalar_result(8),  # linkedin_users
+    ]
+    redis_store = AsyncMock()
+    redis_store.count_active_sessions = AsyncMock(return_value=7)
+    app = _build_app(redis_store=redis_store)
+    _override_admin(app, session, _make_user())
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        resp = await ac.get("/api/admin/analytics/overview")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body == {
+        "users_total": 20,
+        "new_users_7d": 3,
+        "dau": 4,
+        "wau": 8,
+        "mau": 15,
+        "active_sessions": 7,
+        "tool_error_rate": round(1 - 45 / 50, 4),
+        "integration_adoption": {
+            "hubspot_pct": round(10 / 20, 4),
+            "jira_pct": round(5 / 20, 4),
+            "linkedin_pct": round(8 / 20, 4),
+        },
+    }
+
+
+@pytest.mark.asyncio
+async def test_overview_handles_zero_users_and_tools():
+    session = AsyncMock()
+    session.execute.side_effect = [
+        _scalar_result(0),  # users_total
+        _scalar_result(0),  # new_users_7d
+        _scalar_result(0),  # dau
+        _scalar_result(0),  # wau
+        _scalar_result(0),  # mau
+        _scalar_result(0),  # tool_total_7d
+        _scalar_result(0),  # tool_success_7d
+        _scalar_result(0),  # hubspot_users
+        _scalar_result(0),  # jira_users
+        _scalar_result(0),  # linkedin_users
     ]
     app = _build_app()
     _override_admin(app, session, _make_user())
@@ -131,13 +180,13 @@ async def test_overview_returns_kpis():
         resp = await ac.get("/api/admin/analytics/overview")
     assert resp.status_code == 200
     body = resp.json()
-    assert body == {
-        "users_total": 12,
-        "users_active_7d": 5,
-        "messages_7d": 120,
-        "tool_calls_7d": 40,
-        "pending_drafts": 2,
+    assert body["tool_error_rate"] == 0.0
+    assert body["integration_adoption"] == {
+        "hubspot_pct": 0.0,
+        "jira_pct": 0.0,
+        "linkedin_pct": 0.0,
     }
+    assert body["active_sessions"] == 0
 
 
 # ---------------------------------------------------------------------------
@@ -151,7 +200,14 @@ async def test_messages_series_groups_and_sorts():
         MagicMock(day=date(2024, 1, 1), agent="sales", count=4),
         MagicMock(day=date(2024, 1, 2), agent="router", count=7),
     ]
-    session.execute.return_value = _rows_result(rows)
+    latency_rows = [
+        MagicMock(day=date(2024, 1, 1), avg_latency=200),
+        MagicMock(day=date(2024, 1, 2), avg_latency=350),
+    ]
+    session.execute.side_effect = [
+        _rows_result(rows),
+        _rows_result(latency_rows),
+    ]
     app = _build_app()
     _override_admin(app, session, _make_user())
     transport = ASGITransport(app=app)
@@ -161,11 +217,27 @@ async def test_messages_series_groups_and_sorts():
     body = resp.json()
     assert body["window"] == "7d"
     assert body["agents"] == ["router", "sales"]
+    assert body["total_turns"] == 21
     assert body["points"] == [
-        {"day": "2024-01-01", "agent": "router", "count": 10},
-        {"day": "2024-01-01", "agent": "sales", "count": 4},
-        {"day": "2024-01-02", "agent": "router", "count": 7},
+        {"day": "2024-01-01", "agent": "router", "count": 10, "avg_latency_ms": 200},
+        {"day": "2024-01-01", "agent": "sales", "count": 4, "avg_latency_ms": 200},
+        {"day": "2024-01-02", "agent": "router", "count": 7, "avg_latency_ms": 350},
     ]
+
+
+@pytest.mark.asyncio
+async def test_messages_series_accepts_90d_window():
+    session = AsyncMock()
+    session.execute.side_effect = [_rows_result([]), _rows_result([])]
+    app = _build_app()
+    _override_admin(app, session, _make_user())
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        resp = await ac.get("/api/admin/analytics/messages?window=90d")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["window"] == "90d"
+    assert body["total_turns"] == 0
 
 
 @pytest.mark.asyncio
@@ -175,7 +247,7 @@ async def test_messages_series_invalid_window():
     _override_admin(app, session, _make_user())
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        resp = await ac.get("/api/admin/analytics/messages?window=90d")
+        resp = await ac.get("/api/admin/analytics/messages?window=180d")
     assert resp.status_code == 422
 
 
@@ -224,24 +296,14 @@ async def test_tools_handles_empty():
 
 
 # ---------------------------------------------------------------------------
-# Artifacts
+# Artifacts endpoint removed (M28). Confirm route is no longer registered.
 # ---------------------------------------------------------------------------
 @pytest.mark.asyncio
-async def test_artifacts_returns_breakdowns():
+async def test_artifacts_endpoint_removed():
     session = AsyncMock()
-    session.execute.side_effect = [
-        _rows_result([MagicMock(status="pending_approval", count=1)]),
-    ]
     app = _build_app()
     _override_admin(app, session, _make_user())
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         resp = await ac.get("/api/admin/analytics/artifacts")
-    assert resp.status_code == 200
-    body = resp.json()
-    entities = [b["entity"] for b in body["breakdowns"]]
-    assert entities == ["drafts"]
-    drafts = body["breakdowns"][0]
-    assert drafts["items"] == [
-        {"status": "pending_approval", "count": 1},
-    ]
+    assert resp.status_code == 404

@@ -28,26 +28,37 @@ export interface AdminUserUpdateRequest {
   is_active?: boolean;
 }
 
-export type AnalyticsWindow = "7d" | "30d";
+export type AnalyticsWindow = "7d" | "30d" | "90d";
+
+export interface IntegrationAdoption {
+  hubspot_pct: number;
+  jira_pct: number;
+  linkedin_pct: number;
+}
 
 export interface AnalyticsOverview {
   users_total: number;
-  users_active_7d: number;
-  messages_7d: number;
-  tool_calls_7d: number;
-  pending_drafts: number;
+  new_users_7d: number;
+  dau: number;
+  wau: number;
+  mau: number;
+  active_sessions: number;
+  tool_error_rate: number;
+  integration_adoption: IntegrationAdoption;
 }
 
 export interface MessagesSeriesPoint {
   day: string;
   agent: string;
   count: number;
+  avg_latency_ms: number;
 }
 
 export interface MessagesSeriesResponse {
   window: AnalyticsWindow;
   agents: string[];
   points: MessagesSeriesPoint[];
+  total_turns: number;
 }
 
 export interface ToolUsageRow {
@@ -62,20 +73,6 @@ export interface ToolUsageRow {
 export interface ToolsAnalyticsResponse {
   window: AnalyticsWindow;
   tools: ToolUsageRow[];
-}
-
-export interface StatusBreakdownItem {
-  status: string;
-  count: number;
-}
-
-export interface StatusBreakdown {
-  entity: string;
-  items: StatusBreakdownItem[];
-}
-
-export interface ArtifactsAnalyticsResponse {
-  breakdowns: StatusBreakdown[];
 }
 
 export interface AuditLogActor {

@@ -9,6 +9,7 @@ import type { AnalyticsWindow } from "@/features/admin/types";
 const OPTIONS: { value: AnalyticsWindow; label: string }[] = [
   { value: "7d", label: "7d" },
   { value: "30d", label: "30d" },
+  { value: "90d", label: "90d" },
 ];
 
 interface WindowToggleProps {
