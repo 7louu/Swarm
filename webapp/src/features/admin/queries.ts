@@ -13,7 +13,6 @@ import type {
   AdminUsersListResponse,
   AnalyticsOverview,
   AnalyticsWindow,
-  ArtifactsAnalyticsResponse,
   AuditActionsResponse,
   AuditLogListResponse,
   MessagesSeriesResponse,
@@ -77,7 +76,6 @@ export const adminAnalyticsKeys = {
     [...adminAnalyticsKeys.all, "messages", window] as const,
   tools: (window: AnalyticsWindow) =>
     [...adminAnalyticsKeys.all, "tools", window] as const,
-  artifacts: () => [...adminAnalyticsKeys.all, "artifacts"] as const,
 };
 
 export function useAnalyticsOverviewQuery() {
@@ -98,13 +96,6 @@ export function useToolsAnalyticsQuery(window: AnalyticsWindow) {
   return useQuery<ToolsAnalyticsResponse>({
     queryKey: adminAnalyticsKeys.tools(window),
     queryFn: () => adminAnalyticsApi.tools(window),
-  });
-}
-
-export function useArtifactsAnalyticsQuery() {
-  return useQuery<ArtifactsAnalyticsResponse>({
-    queryKey: adminAnalyticsKeys.artifacts(),
-    queryFn: () => adminAnalyticsApi.artifacts(),
   });
 }
 

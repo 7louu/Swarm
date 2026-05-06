@@ -5,7 +5,6 @@ import type {
   AdminUsersListResponse,
   AnalyticsOverview,
   AnalyticsWindow,
-  ArtifactsAnalyticsResponse,
   AuditActionsResponse,
   AuditLogListResponse,
   MessagesSeriesResponse,
@@ -43,8 +42,6 @@ export const adminAnalyticsApi = {
     api.get<ToolsAnalyticsResponse>(
       `/api/admin/analytics/tools?window=${window}`,
     ),
-  artifacts: () =>
-    api.get<ArtifactsAnalyticsResponse>("/api/admin/analytics/artifacts"),
 };
 
 export const adminAuditApi = {

@@ -41,24 +41,35 @@ class AdminUserActionResponse(BaseModel):
     status: str = Field(default="ok")
 
 
+class IntegrationAdoption(BaseModel):
+    hubspot_pct: float
+    jira_pct: float
+    linkedin_pct: float
+
+
 class AnalyticsOverviewResponse(BaseModel):
     users_total: int
-    users_active_7d: int
-    messages_7d: int
-    tool_calls_7d: int
-    pending_drafts: int
+    new_users_7d: int
+    dau: int
+    wau: int
+    mau: int
+    active_sessions: int
+    tool_error_rate: float
+    integration_adoption: IntegrationAdoption
 
 
 class MessagesSeriesPoint(BaseModel):
     day: str  # ISO date (YYYY-MM-DD)
     agent: str
     count: int
+    avg_latency_ms: int
 
 
 class MessagesSeriesResponse(BaseModel):
     window: str
     agents: list[str]
     points: list[MessagesSeriesPoint]
+    total_turns: int
 
 
 class ToolUsageRow(BaseModel):
@@ -73,15 +84,6 @@ class ToolUsageRow(BaseModel):
 class ToolsAnalyticsResponse(BaseModel):
     window: str
     tools: list[ToolUsageRow]
-
-
-class StatusBreakdown(BaseModel):
-    entity: str
-    items: list[dict[str, int | str]]
-
-
-class ArtifactsAnalyticsResponse(BaseModel):
-    breakdowns: list[StatusBreakdown]
 
 
 class AuditLogActor(BaseModel):

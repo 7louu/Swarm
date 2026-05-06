@@ -19,20 +19,21 @@ from swarm.api.models.admin import (
     AdminUserResponse,
     AdminUserUpdateRequest,
     AnalyticsOverviewResponse,
-    ArtifactsAnalyticsResponse,
     AuditActionsResponse,
     AuditLogActor,
     AuditLogEntryResponse,
     AuditLogListResponse,
+    IntegrationAdoption,
     MessagesSeriesPoint,
     MessagesSeriesResponse,
-    StatusBreakdown,
     ToolsAnalyticsResponse,
     ToolUsageRow,
 )
 from swarm.api.services.audit import record_audit
 from swarm.database.models.audit_log import AuditLog
-from swarm.database.models.content_draft import ContentDraft, ContentStatus
+from swarm.database.models.hubspot_credential import HubspotCredential
+from swarm.database.models.jira_credential import JiraCredential
+from swarm.database.models.linkedin_credential import LinkedinCredential
 from swarm.database.models.message_log import MessageLog
 from swarm.database.models.tool_call_log import ToolCallLog
 from swarm.database.models.user import User, UserRole
@@ -399,7 +400,7 @@ async def restore_user(
     return AdminUserResponse.model_validate(user)
 
 
-WINDOW_DAYS = {"7d": 7, "30d": 30}
+WINDOW_DAYS = {"7d": 7, "30d": 30, "90d": 90}
 
 
 def _window_cutoff(window: str) -> datetime:
@@ -443,6 +444,7 @@ def _cache_set(key: str, value: object) -> None:
 
 @router.get("/admin/analytics/overview", response_model=AnalyticsOverviewResponse)
 async def analytics_overview(
+    request: Request,
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_admin),
 ) -> AnalyticsOverviewResponse:
@@ -450,37 +452,92 @@ async def analytics_overview(
     cached = _cache_get(cache_key)
     if isinstance(cached, AnalyticsOverviewResponse):
         return cached
-    cutoff = _window_cutoff("7d")
+    now = _naive_utcnow()
+    cutoff_7d = now - timedelta(days=7)
+    cutoff_30d = now - timedelta(days=30)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
 
     users_total = await _scalar_count(
         session,
         select(func.count()).select_from(User).where(User.deleted_at.is_(None)),
     )
-    users_active_7d = await _scalar_count(
+    new_users_7d = await _scalar_count(
+        session,
+        select(func.count()).select_from(User).where(User.deleted_at.is_(None)).where(User.created_at >= cutoff_7d),
+    )
+    dau = await _scalar_count(
         session,
         select(func.count(func.distinct(MessageLog.user_id)))
-        .where(MessageLog.created_at >= cutoff)
+        .where(MessageLog.created_at >= today_start)
         .where(MessageLog.user_id.is_not(None)),
     )
-    messages_7d = await _scalar_count(
+    wau = await _scalar_count(
         session,
-        select(func.count()).select_from(MessageLog).where(MessageLog.created_at >= cutoff),
+        select(func.count(func.distinct(MessageLog.user_id)))
+        .where(MessageLog.created_at >= cutoff_7d)
+        .where(MessageLog.user_id.is_not(None)),
     )
-    tool_calls_7d = await _scalar_count(
+    mau = await _scalar_count(
         session,
-        select(func.count()).select_from(ToolCallLog).where(ToolCallLog.created_at >= cutoff),
+        select(func.count(func.distinct(MessageLog.user_id)))
+        .where(MessageLog.created_at >= cutoff_30d)
+        .where(MessageLog.user_id.is_not(None)),
     )
-    pending_drafts = await _scalar_count(
+
+    tool_total_7d = await _scalar_count(
         session,
-        select(func.count()).select_from(ContentDraft).where(ContentDraft.status == ContentStatus.PENDING),
+        select(func.count()).select_from(ToolCallLog).where(ToolCallLog.created_at >= cutoff_7d),
     )
+    tool_success_7d = await _scalar_count(
+        session,
+        select(func.count())
+        .select_from(ToolCallLog)
+        .where(ToolCallLog.created_at >= cutoff_7d)
+        .where(ToolCallLog.success.is_(True)),
+    )
+    tool_error_rate = round(1.0 - (tool_success_7d / tool_total_7d), 4) if tool_total_7d > 0 else 0.0
+
+    hubspot_users = await _scalar_count(
+        session,
+        select(func.count(func.distinct(HubspotCredential.user_id))).where(HubspotCredential.is_active.is_(True)),
+    )
+    jira_users = await _scalar_count(
+        session,
+        select(func.count(func.distinct(JiraCredential.user_id))).where(JiraCredential.is_active.is_(True)),
+    )
+    linkedin_users = await _scalar_count(
+        session,
+        select(func.count(func.distinct(LinkedinCredential.user_id))).where(LinkedinCredential.is_active.is_(True)),
+    )
+
+    def _pct(connected: int) -> float:
+        if users_total <= 0:
+            return 0.0
+        return round(connected / users_total, 4)
+
+    integration_adoption = IntegrationAdoption(
+        hubspot_pct=_pct(hubspot_users),
+        jira_pct=_pct(jira_users),
+        linkedin_pct=_pct(linkedin_users),
+    )
+
+    redis_store = getattr(request.app.state, "redis_store", None)
+    active_sessions = 0
+    if redis_store is not None:
+        try:
+            active_sessions = int(await redis_store.count_active_sessions())
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Failed to count active sessions: %s", exc)
 
     response = AnalyticsOverviewResponse(
         users_total=users_total,
-        users_active_7d=users_active_7d,
-        messages_7d=messages_7d,
-        tool_calls_7d=tool_calls_7d,
-        pending_drafts=pending_drafts,
+        new_users_7d=new_users_7d,
+        dau=dau,
+        wau=wau,
+        mau=mau,
+        active_sessions=active_sessions,
+        tool_error_rate=tool_error_rate,
+        integration_adoption=integration_adoption,
     )
     _cache_set(cache_key, response)
     return response
@@ -488,7 +545,7 @@ async def analytics_overview(
 
 @router.get("/admin/analytics/messages", response_model=MessagesSeriesResponse)
 async def analytics_messages(
-    window: str = Query(default="7d", pattern="^(7d|30d)$"),
+    window: str = Query(default="7d", pattern="^(7d|30d|90d)$"),
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_admin),
 ) -> MessagesSeriesResponse:
@@ -499,6 +556,9 @@ async def analytics_messages(
     cutoff = _window_cutoff(window)
     day_col = func.date(MessageLog.created_at).label("day")
 
+    # Average latency is sourced from ToolCallLog grouped by day
+    # for turn latency (we do not currently log per-turn latency on
+    # MessageLog itself). The number is informational only.
     stmt = (
         select(day_col, MessageLog.agent, func.count().label("count"))
         .where(MessageLog.created_at >= cutoff)
@@ -507,23 +567,46 @@ async def analytics_messages(
     )
     rows = (await session.execute(stmt)).all()
 
-    points = [
-        MessagesSeriesPoint(
-            day=row.day.isoformat() if hasattr(row.day, "isoformat") else str(row.day),
-            agent=row.agent,
-            count=int(row.count),
+    latency_stmt = (
+        select(
+            func.date(ToolCallLog.created_at).label("day"),
+            func.coalesce(func.avg(ToolCallLog.latency_ms), 0).label("avg_latency"),
         )
-        for row in rows
-    ]
+        .where(ToolCallLog.created_at >= cutoff)
+        .group_by(func.date(ToolCallLog.created_at))
+    )
+    latency_rows = (await session.execute(latency_stmt)).all()
+    latency_by_day: dict[str, int] = {}
+    for row in latency_rows:
+        day_key = row.day.isoformat() if hasattr(row.day, "isoformat") else str(row.day)
+        latency_by_day[day_key] = int(row.avg_latency or 0)
+
+    points: list[MessagesSeriesPoint] = []
+    for row in rows:
+        day_str = row.day.isoformat() if hasattr(row.day, "isoformat") else str(row.day)
+        points.append(
+            MessagesSeriesPoint(
+                day=day_str,
+                agent=row.agent,
+                count=int(row.count),
+                avg_latency_ms=latency_by_day.get(day_str, 0),
+            )
+        )
     agents = sorted({p.agent for p in points})
-    response = MessagesSeriesResponse(window=window, agents=agents, points=points)
+    total_turns = sum(p.count for p in points)
+    response = MessagesSeriesResponse(
+        window=window,
+        agents=agents,
+        points=points,
+        total_turns=total_turns,
+    )
     _cache_set(cache_key, response)
     return response
 
 
 @router.get("/admin/analytics/tools", response_model=ToolsAnalyticsResponse)
 async def analytics_tools(
-    window: str = Query(default="7d", pattern="^(7d|30d)$"),
+    window: str = Query(default="7d", pattern="^(7d|30d|90d)$"),
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_admin),
 ) -> ToolsAnalyticsResponse:
@@ -563,39 +646,6 @@ async def analytics_tools(
             )
         )
     response = ToolsAnalyticsResponse(window=window, tools=tools)
-    _cache_set(cache_key, response)
-    return response
-
-
-@router.get(
-    "/admin/analytics/artifacts",
-    response_model=ArtifactsAnalyticsResponse,
-)
-async def analytics_artifacts(
-    session: AsyncSession = Depends(get_session),
-    _current_user: User = Depends(require_admin),
-) -> ArtifactsAnalyticsResponse:
-    cache_key = "artifacts"
-    cached = _cache_get(cache_key)
-    if isinstance(cached, ArtifactsAnalyticsResponse):
-        return cached
-
-    async def _breakdown(model, status_col, label: str) -> StatusBreakdown:
-        stmt = select(status_col.label("status"), func.count().label("count")).select_from(model).group_by(status_col)
-        rows = (await session.execute(stmt)).all()
-        items: list[dict[str, int | str]] = []
-        for row in rows:
-            value = row.status
-            if hasattr(value, "value"):
-                value = value.value
-            items.append({"status": str(value), "count": int(row.count)})
-        items.sort(key=lambda item: item["status"])
-        return StatusBreakdown(entity=label, items=items)
-
-    breakdowns = [
-        await _breakdown(ContentDraft, ContentDraft.status, "drafts"),
-    ]
-    response = ArtifactsAnalyticsResponse(breakdowns=breakdowns)
     _cache_set(cache_key, response)
     return response
 
