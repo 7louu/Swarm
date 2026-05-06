@@ -42,7 +42,7 @@ export function GrowthKpiGrid({ data, loading }: GrowthKpiGridProps) {
         loading={loading}
       />
       <KpiCard
-        label="DAU"
+        label="Daily active users"
         value={data?.dau ?? 0}
         hint="Distinct users today"
         accent="var(--agent-tech)"
@@ -50,7 +50,7 @@ export function GrowthKpiGrid({ data, loading }: GrowthKpiGridProps) {
         loading={loading}
       />
       <KpiCard
-        label="WAU"
+        label="Weekly active users"
         value={data?.wau ?? 0}
         hint="Distinct users 7d"
         accent="var(--agent-pm)"
@@ -58,7 +58,7 @@ export function GrowthKpiGrid({ data, loading }: GrowthKpiGridProps) {
         loading={loading}
       />
       <KpiCard
-        label="MAU"
+        label="Monthly active users"
         value={data?.mau ?? 0}
         hint="Distinct users 30d"
         accent="var(--agent-marketing)"
