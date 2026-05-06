@@ -48,7 +48,7 @@ export function TeamOverviewCard() {
         workspace admin pages.
       </p>
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatCard label="Drafts awaiting approval" value="—" />
+        <StatCard label="Active sessions" value="—" />
         <StatCard label="Active tickets" value="—" />
         <StatCard label="Messages (24h)" value="—" />
       </div>
