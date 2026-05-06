@@ -35,42 +35,31 @@ function AnalyticsBody() {
   const errorRate = overview.data?.tool_error_rate ?? 0;
 
   return (
-    <div className="space-y-8">
-      <section className="space-y-3">
-        <header className="flex items-baseline justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Platform growth
-          </h2>
-        </header>
-        <GrowthKpiGrid data={overview.data} loading={overview.isLoading} />
-      </section>
+    <div className="space-y-6">
+      {/* Platform growth KPIs */}
+      <GrowthKpiGrid data={overview.data} loading={overview.isLoading} />
 
-      <section className="space-y-3">
-        <header className="flex items-baseline justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            Reliability and adoption
-          </h2>
-        </header>
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <KpiCard
-            label="Tool error rate 7d"
-            value={`${(errorRate * 100).toFixed(1)}%`}
-            hint="1 - (success / total)"
-            accent={errorRate > 0.1 ? "var(--destructive)" : "var(--agent-sales)"}
-            icon={<AlertTriangle className="h-4 w-4" />}
-            loading={overview.isLoading}
-          />
-          <IntegrationAdoptionChart
-            data={overview.data?.integration_adoption}
-            loading={overview.isLoading}
-          />
-        </div>
-      </section>
-
-      <section className="space-y-3">
+      {/* Activity timeline + top tools side by side */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <MessagesChart data={messages.data} loading={messages.isLoading} />
         <ToolsChart data={tools.data} loading={tools.isLoading} />
-      </section>
+      </div>
+
+      {/* Reliability + integration adoption */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <KpiCard
+          label="Tool error rate"
+          value={`${(errorRate * 100).toFixed(1)}%`}
+          hint="1 - (success / total), window-scoped"
+          accent={errorRate > 0.1 ? "var(--destructive)" : "var(--agent-sales)"}
+          icon={<AlertTriangle className="h-4 w-4" />}
+          loading={overview.isLoading}
+        />
+        <IntegrationAdoptionChart
+          data={overview.data?.integration_adoption}
+          loading={overview.isLoading}
+        />
+      </div>
     </div>
   );
 }
@@ -98,3 +87,4 @@ export default function AdminDashboardPage() {
     </AdminPageShell>
   );
 }
+
