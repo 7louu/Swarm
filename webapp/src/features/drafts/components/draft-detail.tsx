@@ -41,8 +41,9 @@ export function DraftDetail({ id }: { id: string }) {
     return <div className="p-6 text-sm text-destructive">Draft not found.</div>;
   }
 
+  const isOwner = Boolean(draft.owner_id && user?.id && draft.owner_id === user.id);
   const canModerate =
-    isAdmin && (draft.status === "pending" || draft.status === "draft");
+    (isAdmin || isOwner) && (draft.status === "pending" || draft.status === "draft");
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-6">

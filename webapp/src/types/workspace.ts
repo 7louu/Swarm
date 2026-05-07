@@ -195,7 +195,7 @@ export type ContentStatus =
   | "scheduled"
   | "published"
   | "failed";
-export type Platform = "linkedin" | "twitter" | "telegram";
+export type Platform = "linkedin" | "twitter" | "facebook" | "instagram" | "reddit";
 
 export interface ContentDraft {
   id: string;

@@ -27,12 +27,13 @@ const SECTION_META: Record<Section, { title: string; hrefBase: string }> = {
   leads: { title: "Lead", hrefBase: "/workspace/leads" },
   projects: { title: "Project", hrefBase: "/workspace/projects" },
   drafts: { title: "Draft", hrefBase: "/workspace/drafts" },
-  events: { title: "Event", hrefBase: "/workspace/events" },
+  events: { title: "Run", hrefBase: "/workspace/automation/runs" },
 };
 
 function getSection(pathname: string | null): Section | null {
   if (!pathname) return null;
-  // Only enable on list pages: /workspace/<section> exactly
+  // Support both the automation/runs path and legacy /workspace/events path
+  if (pathname.match(/^\/workspace\/automation\/runs\/?$/)) return "events";
   const match = pathname.match(/^\/workspace\/(tickets|leads|projects|drafts|events)\/?$/);
   return (match?.[1] as Section) ?? null;
 }

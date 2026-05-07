@@ -7,8 +7,10 @@ import {
   Target,
   Layers,
   FileText,
-  CalendarClock,
   LayoutGrid,
+  Webhook,
+  Clock,
+  Activity,
   type LucideIcon,
 } from "lucide-react";
 
@@ -26,22 +28,29 @@ interface RailItem {
   exact?: boolean;
 }
 
-const ITEMS: RailItem[] = [
-  { href: "/workspace", label: "Overview", icon: LayoutGrid, exact: true },
-  { href: "/workspace/tickets", label: "Tickets", icon: Inbox, section: "tickets" },
-  { href: "/workspace/leads", label: "Leads", icon: Target, section: "leads" },
+interface RailGroup {
+  label?: string;
+  items: RailItem[];
+}
+
+const GROUPS: RailGroup[] = [
   {
-    href: "/workspace/projects",
-    label: "Projects",
-    icon: Layers,
-    section: "projects",
+    label: "Artifacts",
+    items: [
+      { href: "/workspace", label: "Overview", icon: LayoutGrid, exact: true },
+      { href: "/workspace/tickets", label: "Tickets", icon: Inbox, section: "tickets" },
+      { href: "/workspace/leads", label: "Leads", icon: Target, section: "leads" },
+      { href: "/workspace/projects", label: "Projects", icon: Layers, section: "projects" },
+      { href: "/workspace/drafts", label: "Drafts", icon: FileText, section: "drafts" },
+    ],
   },
-  { href: "/workspace/drafts", label: "Drafts", icon: FileText, section: "drafts" },
   {
-    href: "/workspace/events",
-    label: "Events",
-    icon: CalendarClock,
-    section: "events",
+    label: "Automation",
+    items: [
+      { href: "/workspace/automation/triggers", label: "Triggers", icon: Webhook },
+      { href: "/workspace/automation/schedules", label: "Schedules", icon: Clock },
+      { href: "/workspace/automation/runs", label: "Runs", icon: Activity, section: "events" },
+    ],
   },
 ];
 
@@ -61,6 +70,8 @@ export function WorkspaceRail() {
   const onWorkspace = pathname.startsWith("/workspace");
   const { data: counts } = useWorkspaceCounts(onWorkspace);
 
+  const flatItems = GROUPS.flatMap((g) => g.items);
+
   return (
     <>
       {/* Desktop sidebar */}
@@ -71,49 +82,58 @@ export function WorkspaceRail() {
           "border-r border-border/60 bg-muted/40"
         )}
       >
-        <nav className="flex flex-col gap-0.5 p-3">
-          {ITEMS.map((item) => {
-            const active = isActive(pathname, item);
-            const Icon = item.icon;
-            const count = item.section
-              ? formatCount(counts?.[item.section])
-              : null;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "group relative flex items-center gap-2.5 rounded-lg px-3 py-2",
-                  "text-sm transition-colors",
-                  active
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
-                )}
-              >
-                {active ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-0 top-1/2 h-5 w-[2px] -translate-y-1/2 rounded-full bg-primary/70"
-                  />
-                ) : null}
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="flex-1 truncate">{item.label}</span>
-                {count !== null && count !== undefined ? (
-                  <span
+        <nav className="flex flex-col gap-2 p-3">
+          {GROUPS.map((group, idx) => (
+            <div key={group.label ?? `group-${idx}`} className="flex flex-col gap-0.5">
+              {group.label ? (
+                <div className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70">
+                  {group.label}
+                </div>
+              ) : null}
+              {group.items.map((item) => {
+                const active = isActive(pathname, item);
+                const Icon = item.icon;
+                const count = item.section
+                  ? formatCount(counts?.[item.section])
+                  : null;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? "page" : undefined}
                     className={cn(
-                      "rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums",
+                      "group relative flex items-center gap-2.5 rounded-lg px-3 py-2",
+                      "text-sm transition-colors",
                       active
-                        ? "bg-muted text-foreground"
-                        : "bg-muted/60 text-muted-foreground"
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
                     )}
                   >
-                    {count}
-                  </span>
-                ) : null}
-              </Link>
-            );
-          })}
+                    {active ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-1/2 h-5 w-[2px] -translate-y-1/2 rounded-full bg-primary/70"
+                      />
+                    ) : null}
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="flex-1 truncate">{item.label}</span>
+                    {count !== null && count !== undefined ? (
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums",
+                          active
+                            ? "bg-muted text-foreground"
+                            : "bg-muted/60 text-muted-foreground"
+                        )}
+                      >
+                        {count}
+                      </span>
+                    ) : null}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
       </aside>
 
@@ -126,7 +146,7 @@ export function WorkspaceRail() {
         )}
       >
         <nav className="flex gap-1.5 overflow-x-auto px-3 py-2">
-          {ITEMS.map((item) => {
+          {flatItems.map((item) => {
             const active = isActive(pathname, item);
             const Icon = item.icon;
             const count = item.section

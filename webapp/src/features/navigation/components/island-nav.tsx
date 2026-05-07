@@ -4,18 +4,20 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MessageSquare, Plus, Search } from "lucide-react";
+import { MessageSquare, Plus, Search, ChevronRight } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import { useSessionsQuery } from "@/features/chat/queries";
 import { useChatUIStore } from "@/features/chat/stores/chat-ui-store";
 import { formatSessionDate } from "@/features/chat/lib/message-utils";
 import { UserIslandChip } from "./user-island-chip";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
 import {
   NAV_ITEMS,
   hasRole,
   isActiveItem,
   type NavItem,
+  type NavChild,
 } from "../lib/nav-items";
 
 // Centered, persistent "dynamic island" navigation. Fixed at the top of every
@@ -106,6 +108,7 @@ export function IslandNav() {
           })}
         </ul>
         <span aria-hidden="true" className="mx-0.5 h-6 w-px bg-border/60" />
+        <NotificationBell />
         <UserIslandChip />
       </nav>
     </div>
@@ -118,6 +121,88 @@ interface IslandNavItemProps {
   expanded: boolean;
   onOpen: () => void;
   onClose: () => void;
+}
+
+/**
+ * Two-column grouped submenu. Left column: group labels. Right column: items
+ * for the hovered group. Hover on a group label to reveal its children.
+ */
+function GroupedSubmenu({
+  navChildren,
+  onClose,
+}: {
+  navChildren: NavChild[];
+  onClose: () => void;
+}) {
+  const pathname = usePathname();
+
+  // Derive ordered unique group names
+  const groups = Array.from(
+    new Map(navChildren.map((c) => [c.group ?? "", c.group ?? ""])).keys()
+  ).filter(Boolean);
+
+  const [activeGroup, setActiveGroup] = useState<string | null>(null);
+
+  return (
+    <div className="flex flex-col gap-0.5 p-1.5">
+      {groups.map((g) => {
+        const isActive = activeGroup === g;
+        const gItems = navChildren.filter((c) => c.group === g);
+        return (
+          <div key={g} className="relative">
+            <button
+              type="button"
+              onMouseEnter={() => setActiveGroup(g)}
+              onClick={() => setActiveGroup(g)}
+              className={cn(
+                "flex w-36 items-center justify-between rounded-md px-2.5 py-2",
+                "text-left text-sm font-medium transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                isActive
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+              )}
+            >
+              {g}
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+            </button>
+
+            {isActive && gItems.length > 0 && (
+              <div className="absolute left-full top-0 ml-2 flex w-52 flex-col gap-0.5 rounded-xl border border-border/60 bg-card/95 p-2 shadow-xl backdrop-blur-md">
+                {gItems.map((child) => {
+                  const isChildActive =
+                    child.href === "/workspace"
+                      ? pathname === child.href
+                      : pathname.startsWith(child.href);
+                  return (
+                    <Link
+                      key={child.href}
+                      href={child.href}
+                      role="menuitem"
+                      onClick={onClose}
+                      className={cn(
+                        "flex flex-col gap-0.5 rounded-md px-3 py-2",
+                        "text-sm transition-colors",
+                        "hover:bg-muted focus-visible:bg-muted focus-visible:outline-none",
+                        isChildActive ? "bg-muted text-foreground" : "text-muted-foreground"
+                      )}
+                    >
+                      <span className="font-medium">{child.label}</span>
+                      {child.description ? (
+                        <span className="text-xs text-muted-foreground">
+                          {child.description}
+                        </span>
+                      ) : null}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /**
@@ -294,12 +379,15 @@ function IslandNavItem({
               exit={{ opacity: 0, y: -4, scale: 0.98 }}
               transition={{ duration: 0.15, ease: "easeOut" }}
               className={cn(
-                "absolute left-1/2 top-full mt-2 w-72 -translate-x-1/2",
-                "rounded-xl border border-border/60 bg-card/95 p-1.5 shadow-xl backdrop-blur-md"
+                "absolute left-1/2 top-full mt-2 -translate-x-1/2",
+                "rounded-xl border border-border/60 bg-card/95 shadow-xl backdrop-blur-md",
+                item.groupedSubmenu ? "p-0" : "w-72 p-1.5"
               )}
             >
               {isChat ? (
                 <ChatSubmenu onClose={onClose} />
+              ) : item.groupedSubmenu ? (
+                <GroupedSubmenu navChildren={item.children!} onClose={onClose} />
               ) : (
                 item.children!.map((child) => (
                   <Link

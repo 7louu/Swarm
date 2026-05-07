@@ -58,9 +58,9 @@ const CARDS: SectionCard[] = [
   },
   {
     section: "events",
-    href: "/workspace/events",
-    label: "Events",
-    description: "Scheduled posts and activity.",
+    href: "/workspace/automation/runs",
+    label: "Runs",
+    description: "Automated runs and scheduled activity.",
     icon: CalendarClock,
   },
 ];

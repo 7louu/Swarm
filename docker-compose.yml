@@ -1,12 +1,4 @@
 services:
-  ngrok:
-    image: ngrok/ngrok:latest
-    command: "http host.docker.internal:8000"
-    ports:
-      - "4040:4040"
-    environment:
-      - NGROK_AUTHTOKEN=${SWARM_NGROK_AUTH_TOKEN}
-
   postgres:
     image: postgres:16
     environment:
@@ -40,23 +32,6 @@ services:
       retries: 5
       start_period: 30s
 
-  n8n:
-    image: n8nio/n8n:latest
-    ports:
-      - "5678:5678"
-    volumes:
-      - n8n_data:/home/node/.n8n
-    depends_on:
-      redis:
-        condition: service_healthy
-
-    healthcheck:
-      test: ["CMD-SHELL", "wget --spider -q http://localhost:5678/healthz || exit 1"]
-      interval: 1m30s
-      timeout: 30s
-      retries: 5
-      start_period: 30s
-
   qdrant:
     image: qdrant/qdrant:latest
     ports:
@@ -86,5 +61,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
-  n8n_data:
   qdrant_data:

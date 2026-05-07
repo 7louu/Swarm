@@ -91,7 +91,7 @@ export function EventsTable({ onRowClick }: EventsTableProps = {}) {
       columns={columns}
       rows={data?.items}
       getRowId={(e) => e.id}
-      getRowHref={(e) => `/workspace/events/${e.id}`}
+      getRowHref={(e) => `/workspace/automation/runs/${e.id}`}
       onRowClick={onRowClick}
       loading={isLoading}
       error={error}

@@ -36,7 +36,7 @@ def _to_response(event: CompanyEvent, owner_map: dict[uuid.UUID, object]) -> Eve
 async def create_event(
     event: CreateEvent,
     session: AsyncSession = Depends(get_session),
-    _current_user: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
 ) -> EventResponse:
     statement = await session.execute(
         select(CompanyEvent).where((CompanyEvent.title == event.title) & (CompanyEvent.type == event.type))
@@ -50,7 +50,7 @@ async def create_event(
         )
 
     db_event = CompanyEvent(
-        owner_id=_current_user.id,
+        owner_id=current_user.id,
         type=event.type,
         title=event.title,
         description=event.description,
@@ -120,13 +120,15 @@ async def update_event(
     event_id: uuid.UUID,
     event_update: UpdateEvent,
     session: AsyncSession = Depends(get_session),
-    _current_user: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
 ) -> EventResponse:
     statement = await session.execute(
         select(CompanyEvent).where(CompanyEvent.id == event_id).where(CompanyEvent.status != EventStatus.DELETED)
     )
     db_event = statement.scalars().first()
     if not db_event:
+        raise HTTPException(status_code=404, detail="Event with the specified ID not found")
+    if current_user.role == UserRole.USER and db_event.owner_id != current_user.id:
         raise HTTPException(status_code=404, detail="Event with the specified ID not found")
 
     update_data = event_update.model_dump(exclude_unset=True)
