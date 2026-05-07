@@ -1,6 +1,5 @@
 <div align="center">
   <img src="webapp/public/swarm_full_logo.png" alt="Swarm Logo" width="45%" />
-  <h1>Swarm</h1>
   <p>Multi-Agent Conversational AI Platform</p>
 </div>
 
