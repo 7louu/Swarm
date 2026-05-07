@@ -13,9 +13,9 @@ Swarm is a multi-agent conversational AI platform where specialized AI agents co
 
 ## Agents
 
-<p align="center">
-  <img src="webapp/public/agents_intro.png" alt="Swarm Agent Graph" width="45%" />
-</p>
+<div align="center">
+  <img src="webapp/public/agents_intro.png" alt="Swarm Agent Graph" width="50%" />
+</div>
 
 - **Supervisor** — routes every message to the right specialist. Never replies directly.
 - **Tech Support** — handles technical issues and errors. Creates and tracks tickets in HubSpot.
