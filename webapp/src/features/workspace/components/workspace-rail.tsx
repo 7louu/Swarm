@@ -35,13 +35,9 @@ interface RailGroup {
 
 const GROUPS: RailGroup[] = [
   {
-    items: [
-      { href: "/workspace", label: "Overview", icon: LayoutGrid, exact: true },
-    ],
-  },
-  {
     label: "Artifacts",
     items: [
+      { href: "/workspace", label: "Overview", icon: LayoutGrid, exact: true },
       { href: "/workspace/tickets", label: "Tickets", icon: Inbox, section: "tickets" },
       { href: "/workspace/leads", label: "Leads", icon: Target, section: "leads" },
       { href: "/workspace/projects", label: "Projects", icon: Layers, section: "projects" },
