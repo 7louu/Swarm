@@ -95,7 +95,8 @@ The FastAPI backend and arq workers run outside Docker during development and co
 git clone <repo>
 cp .env.example .env
 ```
-> Fill in `.env` — database, Redis, and a Groq API key are the minimum required.
+
+> **Tip:** Copy `.env.example` to `.env` and fill in your values carefully.
 
 **2. Start infrastructure**
 ```bash
@@ -133,7 +134,7 @@ swarm webapp
 
 ## CLI
 
-The `swarm` command is installed with the package (`pip install -e .`) and wraps all common dev tasks.
+The `swarm` command is installed with the package and wraps all common dev tasks.
 The following table displays examples of the commands we have :
 
 | Command | Description |
@@ -168,3 +169,5 @@ The pipeline runs on all merge requests and on every push to `main`. It has two 
 - Runs `pytest -m "not gpu" tests/` (GPU tests are excluded — they require local CUDA hardware)
 
 ---
+
+> **Tip:** Full documentation covering authentication, fine-tuning, knowledge ingestion, local LLM setup, and the agent architecture in depth is coming soon.
