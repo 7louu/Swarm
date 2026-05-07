@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="webapp/public/swarm_full_logo.png" alt="Swarm Logo" width="70%" />
+  <img src="webapp/public/swarm_full_logo.png" alt="Swarm Logo" width="45%" />
   <h1>Swarm</h1>
   <p>Multi-Agent Conversational AI Platform</p>
 </div>
@@ -15,7 +15,7 @@ Swarm is a multi-agent conversational AI platform where specialized AI agents co
 ## Agents
 
 <p align="center">
-  <img src="webapp/public/agents_intro.png" alt="Swarm Agent Graph" width="75%" />
+  <img src="webapp/public/agents_intro.png" alt="Swarm Agent Graph" width="45%" />
 </p>
 
 - **Supervisor** — routes every message to the right specialist. Never replies directly.
@@ -29,44 +29,34 @@ Swarm is a multi-agent conversational AI platform where specialized AI agents co
 ## Technology Stack
 
 **Orchestration & AI**
-
 ![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?style=flat-square&logo=langgraph&logoColor=white)
 ![LangChain](https://img.shields.io/badge/LangChain-1C3C3C?style=flat-square&logo=langchain&logoColor=white)
 ![LangSmith](https://img.shields.io/badge/LangSmith-1C3C3C?style=flat-square&logo=langchain&logoColor=white)
 ![Hugging Face](https://img.shields.io/badge/Hugging%20Face-FFD21E?style=flat-square&logo=huggingface&logoColor=black)
 ![Qdrant](https://img.shields.io/badge/Qdrant-DC244C?style=flat-square&logoColor=white)
-
 **Backend**
 
 ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
-![Uvicorn](https://img.shields.io/badge/Uvicorn-2C2C2C?style=flat-square&logoColor=white)
-![arq](https://img.shields.io/badge/arq-2C2C2C?style=flat-square&logoColor=white)
-
 **Database & Storage**
 
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-DC382D?style=flat-square&logo=redis&logoColor=white)
 ![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-D71F00?style=flat-square&logoColor=white)
 ![Alembic](https://img.shields.io/badge/Alembic-6BA81E?style=flat-square&logoColor=white)
-
 **Frontend**
 
 ![Next.js](https://img.shields.io/badge/Next.js-000000?style=flat-square&logo=nextdotjs&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
-![shadcn/ui](https://img.shields.io/badge/shadcn%2Fui-000000?style=flat-square&logoColor=white)
-
 **Integrations**
 
 ![HubSpot](https://img.shields.io/badge/HubSpot-FF7A59?style=flat-square&logo=hubspot&logoColor=white)
 ![Jira](https://img.shields.io/badge/Jira-0052CC?style=flat-square&logo=jira&logoColor=white)
 ![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=flat-square&logo=linkedin&logoColor=white)
 ![Google](https://img.shields.io/badge/Google-4285F4?style=flat-square&logo=google&logoColor=white)
-
 **Auth**
 
 ![Google OAuth](https://img.shields.io/badge/Google%20OAuth-4285F4?style=flat-square&logo=google&logoColor=white)
-
 **Tooling & CI**
 
 ![pytest](https://img.shields.io/badge/pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white)
@@ -81,9 +71,9 @@ Swarm is a multi-agent conversational AI platform where specialized AI agents co
 All services are defined in `docker-compose.yml`:
 
 ```
-postgres:16          — primary database (healthcheck: pg_isready)
-redis-stack-server   — Redis with modules for pub/sub and search
-qdrant/qdrant        — vector database (healthcheck: /readyz)
+postgres:16
+redis/redis-stack-server
+qdrant/qdrant
 ```
 
 The FastAPI backend and arq workers run outside Docker during development and connect to the containerized services.
