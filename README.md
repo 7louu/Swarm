@@ -1,8 +1,8 @@
-<p align="center">
+<div align="center">
   <img src="webapp/public/swarm_full_logo.png" alt="Swarm Logo" width="70%" />
-</p>
-<h1 align="center">Swarm</h1>
-<p align="center">Multi-Agent Conversational AI Platform</p>
+  <h1>Swarm</h1>
+  <p>Multi-Agent Conversational AI Platform</p>
+</div>
 
 ---
 
@@ -10,14 +10,12 @@
 
 Swarm is a multi-agent conversational AI platform where specialized AI agents collaborate in real time to handle complex, multi-domain workflows. Instead of a single chatbot, conversations are orchestrated by a Supervisor that routes requests to the right specialist, manages handoffs between agents, and maintains a full collaboration trail visible to the user.
 
-> Full documentation is coming soon. This README covers the essentials to understand and run the platform.
-
 ---
 
 ## Agents
 
 <p align="center">
-  <img src="webapp/public/agents_intro.png" alt="Swarm Agent Graph" width="100%" />
+  <img src="webapp/public/agents_intro.png" alt="Swarm Agent Graph" width="75%" />
 </p>
 
 - **Supervisor** — routes every message to the right specialist. Never replies directly.
@@ -30,25 +28,51 @@ Swarm is a multi-agent conversational AI platform where specialized AI agents co
 
 ## Technology Stack
 
-| Layer | Technology | Notes |
-|-------|------------|-------|
-| Agent orchestration | LangGraph `StateGraph` | Supervisor + 4 specialist nodes, `Command(goto=...)` routing |
-| LLM (primary) | Qwen3:4B via Transformers | GPU, INT4/INT8 quantization via BitsAndBytes |
-| Fine-tuning | PEFT + TRL SFTTrainer | LoRA adapters, per-agent versioned |
-| Vector search | Qdrant + fastembed | Dense embeddings, per-domain collections |
-| Graph checkpointer | LangGraph Redis checkpointer | `thread_id=session_id`, 24h TTL, refresh-on-read |
-| Backend API | FastAPI + Uvicorn | REST + WebSocket (`/api/chat/ws/{session_id}`) |
-| Background workers | arq | Content generation, LinkedIn publishing, schedule checks, push notifications |
-| Database | PostgreSQL 16 + SQLAlchemy + Alembic | Async with asyncpg |
-| Session store | Redis Stack | Chat history, RAG cache, pub/sub, arq queue |
-| Observability | LangSmith | Fail-closed (disabled unless `LANGSMITH_TRACING_V2=true` + API key set) |
-| CRM | HubSpot OAuth | Tickets + Leads, per-user credentials |
-| Project tracking | Atlassian Jira OAuth | Projects + Tasks, per-user credentials |
-| Social | LinkedIn OAuth | Content publishing |
-| Frontend | Next.js 15 + Tailwind + shadcn/ui | App Router, WebSocket streaming with provisional bubbles |
-| Auth | JWT (HS256) + Google OAuth | httpOnly cookies, refresh token rotation |
-| Testing | pytest + pytest-asyncio | GPU tests excluded via `-m "not gpu"` marker |
-| Linting | Ruff | `ruff check` + `ruff format` on pre-commit |
+**Orchestration & AI**
+
+![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?style=flat-square&logo=langgraph&logoColor=white)
+![LangChain](https://img.shields.io/badge/LangChain-1C3C3C?style=flat-square&logo=langchain&logoColor=white)
+![LangSmith](https://img.shields.io/badge/LangSmith-1C3C3C?style=flat-square&logo=langchain&logoColor=white)
+![Hugging Face](https://img.shields.io/badge/Hugging%20Face-FFD21E?style=flat-square&logo=huggingface&logoColor=black)
+![Qdrant](https://img.shields.io/badge/Qdrant-DC244C?style=flat-square&logoColor=white)
+
+**Backend**
+
+![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
+![Uvicorn](https://img.shields.io/badge/Uvicorn-2C2C2C?style=flat-square&logoColor=white)
+![arq](https://img.shields.io/badge/arq-2C2C2C?style=flat-square&logoColor=white)
+
+**Database & Storage**
+
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-DC382D?style=flat-square&logo=redis&logoColor=white)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-D71F00?style=flat-square&logoColor=white)
+![Alembic](https://img.shields.io/badge/Alembic-6BA81E?style=flat-square&logoColor=white)
+
+**Frontend**
+
+![Next.js](https://img.shields.io/badge/Next.js-000000?style=flat-square&logo=nextdotjs&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
+![shadcn/ui](https://img.shields.io/badge/shadcn%2Fui-000000?style=flat-square&logoColor=white)
+
+**Integrations**
+
+![HubSpot](https://img.shields.io/badge/HubSpot-FF7A59?style=flat-square&logo=hubspot&logoColor=white)
+![Jira](https://img.shields.io/badge/Jira-0052CC?style=flat-square&logo=jira&logoColor=white)
+![LinkedIn](https://img.shields.io/badge/LinkedIn-0A66C2?style=flat-square&logo=linkedin&logoColor=white)
+![Google](https://img.shields.io/badge/Google-4285F4?style=flat-square&logo=google&logoColor=white)
+
+**Auth**
+
+![Google OAuth](https://img.shields.io/badge/Google%20OAuth-4285F4?style=flat-square&logo=google&logoColor=white)
+
+**Tooling & CI**
+
+![pytest](https://img.shields.io/badge/pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white)
+![Ruff](https://img.shields.io/badge/Ruff-D7FF64?style=flat-square&logoColor=black)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
+![GitLab CI](https://img.shields.io/badge/GitLab%20CI-FC6D26?style=flat-square&logo=gitlab&logoColor=white)
 
 ---
 
@@ -68,28 +92,42 @@ The FastAPI backend and arq workers run outside Docker during development and co
 
 ## Getting Started
 
+**1. Clone and set up environment**
 ```bash
-# 1. Clone and set up environment
 git clone <repo>
 cp .env.example .env
-# Fill in .env (database, Redis, Groq API key minimum)
+```
+> Fill in `.env` — database, Redis, and a Groq API key are the minimum required.
 
-# 2. Start infrastructure
+**2. Start infrastructure**
+```bash
 swarm docker up postgres redis qdrant -d
+```
 
-# 3. Install backend dependencies and apply migrations
+**3. Install dependencies and apply migrations**
+```bash
 python -m venv .venv
-source .venv/bin/activate   # or .\.venv\Scripts\Activate.ps1 on Windows
+# Windows
+.\.venv\Scripts\Activate.ps1
+# macOS / Linux
+source .venv/bin/activate
+
 pip install -e .
 alembic upgrade head
+```
 
-# 4. Start the API
+**4. Start the API**
+```bash
 swarm dev --reload
+```
 
-# 5. Start background workers (separate terminal)
+**5. Start the background worker** (separate terminal)
+```bash
 swarm worker
+```
 
-# 6. Start the frontend (separate terminal)
+**6. Start the frontend** (separate terminal)
+```bash
 swarm webapp
 ```
 
@@ -98,23 +136,13 @@ swarm webapp
 ## CLI
 
 The `swarm` command is installed with the package (`pip install -e .`) and wraps all common dev tasks.
+The following table displays examples of the commands we have :
 
 | Command | Description |
 |---------|-------------|
 | `swarm dev [--port N] [--reload]` | Start the FastAPI server via Uvicorn |
-| `swarm worker` | Start the arq background worker |
 | `swarm webapp [--port N]` | Start the Next.js dev server |
 | `swarm db migrate` | Apply pending Alembic migrations |
-| `swarm db revision <msg>` | Auto-generate a new migration |
-| `swarm db downgrade [--revision X]` | Roll back one step (or to a target revision) |
-| `swarm db status` | Show current migration revision |
-| `swarm db create-super-admin` | Bootstrap the first super admin (interactive) |
-| `swarm docker up [services...]` | Start Docker Compose services (detached by default) |
-| `swarm docker down [-v]` | Stop services, optionally remove volumes |
-| `swarm rag ingest [--domain X]` | Ingest knowledge docs into Qdrant (all domains or one) |
-| `swarm finetune --dataset <path> --adapter-version <tag>` | Run a LoRA fine-tuning job |
-| `swarm lint [--fix]` | Run Ruff linter/formatter on `src/` |
-| `swarm test [pytest args...]` | Run the test suite (extra args forwarded to pytest) |
 
 ---
 
