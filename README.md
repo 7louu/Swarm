@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="webapp/public/swarm_logo.svg" alt="Swarm Logo" width="180" />
+  <img src="webapp/public/swarm_full_logo.png" alt="Swarm Logo" width="180" />
 </p>
 <h1 align="center">Swarm</h1>
 <p align="center">Multi-Agent Conversational AI Platform</p>
@@ -36,8 +36,6 @@ Each agent has its own system prompt, persona, knowledge base, and set of tools.
 |-------|------------|-------|
 | Agent orchestration | LangGraph `StateGraph` | Supervisor + 4 specialist nodes, `Command(goto=...)` routing |
 | LLM (primary) | Qwen3:4B via Transformers | GPU, INT4/INT8 quantization via BitsAndBytes |
-| LLM (cloud fallback) | Groq (Llama 3.3-70B agents / 3.1-8B supervisor) | Selected via `SWARM_LOCAL_LLM_BACKEND=groq` |
-| LLM (local fallback) | Ollama | Selected via `SWARM_LOCAL_LLM_BACKEND=ollama` |
 | Fine-tuning | PEFT + TRL SFTTrainer | LoRA adapters, per-agent versioned |
 | Vector search | Qdrant + fastembed | Dense embeddings, per-domain collections |
 | Graph checkpointer | LangGraph Redis checkpointer | `thread_id=session_id`, 24h TTL, refresh-on-read |
@@ -53,18 +51,6 @@ Each agent has its own system prompt, persona, knowledge base, and set of tools.
 | Auth | JWT (HS256) + Google OAuth | httpOnly cookies, refresh token rotation |
 | Testing | pytest + pytest-asyncio | GPU tests excluded via `-m "not gpu"` marker |
 | Linting | Ruff | `ruff check` + `ruff format` on pre-commit |
-
----
-
-## Integrations
-
-| Integration | Protocol | Scope |
-|-------------|----------|-------|
-| HubSpot | OAuth 2.0 per-user | Contacts (leads), Tickets — HubSpot is source of truth |
-| Atlassian Jira | OAuth 2.0 (3LO) per-user | Projects, Tasks — Jira is source of truth |
-| LinkedIn | OAuth 2.0 per-user | Content publishing (agent tool + automation pipeline) |
-| Google | OpenID Connect | Login / account creation |
-| Chatwoot | Webhook inbound | External conversation ingestion |
 
 ---
 
