@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="webapp/public/swarm_full_logo.png" alt="Swarm Logo" width="180" />
+  <img src="webapp/public/swarm_full_logo.png" alt="Swarm Logo" width="70%" />
 </p>
 <h1 align="center">Swarm</h1>
 <p align="center">Multi-Agent Conversational AI Platform</p>
@@ -16,17 +16,15 @@ Swarm is a multi-agent conversational AI platform where specialized AI agents co
 
 ## Agents
 
-The platform has one Supervisor and four specialist agents.
+<p align="center">
+  <img src="webapp/public/agents_intro.png" alt="Swarm Agent Graph" width="100%" />
+</p>
 
-| Agent | What it does |
-|-------|-------------|
-| **Supervisor** | Reads every user message and decides which specialist should respond. Does not reply directly — only routes. Manages handoffs between agents with a maximum of 6 hops per turn. |
-| **Tech Support** | Handles technical issues, errors, and infrastructure questions. Creates and tracks support tickets via HubSpot. Has access to a knowledge base of troubleshooting docs and error codes. |
-| **Sales** | Handles pricing, demos, lead qualification, and commercial questions. Manages contacts and leads directly in HubSpot. Has access to product catalog and pricing knowledge. |
-| **Project Manager** | Handles project tracking, task creation, sprint planning, and deadlines. Creates and updates projects and tasks directly in Atlassian Jira. |
-| **Marketing** | Drafts content, schedules LinkedIn posts, and handles publishing. Produces content drafts that go through an approval workflow before being published. |
-
-Each agent has its own system prompt, persona, knowledge base, and set of tools. Agents can hand off to each other mid-conversation when a request spans multiple domains.
+- **Supervisor** — routes every message to the right specialist. Never replies directly.
+- **Tech Support** — handles technical issues and errors. Creates and tracks tickets in HubSpot.
+- **Sales** — handles pricing, demos, and lead qualification. Manages leads in HubSpot.
+- **Project Manager** — handles tasks, sprints, and deadlines. Creates and updates items in Jira.
+- **Marketing** — drafts content and publishes LinkedIn posts through an approval workflow.
 
 ---
 
