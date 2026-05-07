@@ -1,58 +1,149 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, ShieldCheck, Sparkles, Users } from "lucide-react";
+
+import type { UserRole } from "@/types";
+import { AGENT_META } from "@/features/chat/lib/agent-meta";
+import { useAgentProfilesQuery } from "@/features/studio/agents/queries";
+import { HUB_AGENTS } from "@/features/home/lib/selected-agents";
 import { cn } from "@/lib/utils";
 
-interface StatCardProps {
-  label: string;
-  value: string;
-  hint?: string;
-  tone?: "default" | "success" | "warning" | "danger";
+// Agent availability at a glance plus role-aware quick links into the admin
+// surfaces. No analytics calls — admins go to /admin for that.
+interface AdminCommandCardProps {
+  role: UserRole;
 }
 
-const TONE_CLASSES: Record<NonNullable<StatCardProps["tone"]>, string> = {
-  default: "text-foreground",
-  success: "text-emerald-600 dark:text-emerald-400",
-  warning: "text-amber-600 dark:text-amber-400",
-  danger: "text-destructive",
-};
+export function AdminCommandCard({ role }: AdminCommandCardProps) {
+  const { data, isLoading } = useAgentProfilesQuery();
 
-export function StatCard({ label, value, hint, tone = "default" }: StatCardProps) {
+  // Build status entries in the same order as the home grid (HUB_AGENTS) so
+  // the dots line up visually with the agent cards above.
+  const profiles = data?.agents ?? [];
+  const byName = new Map(profiles.map((p) => [p.name, p]));
+  const statuses = HUB_AGENTS.map((name) => ({
+    name,
+    enabled: byName.get(name)?.enabled ?? true,
+    meta: AGENT_META[name],
+  }));
+  const enabledCount = statuses.filter((s) => s.enabled).length;
+  const totalCount = statuses.length;
+
   return (
-    <div className="rounded-xl border border-border bg-card p-5">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </p>
-      <p className={cn("mt-2 text-2xl font-semibold tracking-tight", TONE_CLASSES[tone])}>
-        {value}
-      </p>
-      {hint ? (
-        <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
-      ) : null}
-    </div>
+    <section
+      aria-labelledby="admin-command-heading"
+      className="rounded-xl border border-border bg-card p-5"
+    >
+      <div className="flex items-center justify-between">
+        <h2 id="admin-command-heading" className="text-sm font-semibold tracking-tight">
+          Admin command
+        </h2>
+        <Link
+          href="/admin"
+          className="text-xs font-medium text-primary hover:underline"
+        >
+          Open admin
+        </Link>
+      </div>
+
+      {/* Agent status row */}
+      <div className="mt-4 rounded-lg border border-border/60 bg-background/40 p-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Sparkles aria-hidden="true" className="h-3.5 w-3.5 text-muted-foreground" />
+            <span className="text-xs font-medium text-muted-foreground">
+              Agent status
+            </span>
+          </div>
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {isLoading ? "—" : `${enabledCount}/${totalCount} active`}
+          </span>
+        </div>
+        <ul className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+          {statuses.map((s) => (
+            <li key={s.name} className="flex items-center gap-1.5 text-xs">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  s.enabled ? "bg-emerald-500" : "bg-amber-500"
+                )}
+              />
+              <span className={cn(s.enabled ? "" : "text-muted-foreground")}>
+                {s.meta.firstName}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {/* Quick action shortcuts */}
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <QuickLink
+          href="/users"
+          icon={<Users className="h-3.5 w-3.5" aria-hidden="true" />}
+          label="Manage users"
+          description="Roles, status, verification"
+        />
+        <QuickLink
+          href="/studio/agents"
+          icon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
+          label="Agent studio"
+          description="Pause or configure agents"
+        />
+        {role === "super_admin" ? (
+          <QuickLink
+            href="/roles"
+            icon={<ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />}
+            label="Roles"
+            description="Promote and demote members"
+            wide
+          />
+        ) : null}
+      </div>
+    </section>
   );
 }
 
-// Admin placeholder. Real metrics wire up in L20.
-export function TeamOverviewCard() {
+function QuickLink({
+  href,
+  icon,
+  label,
+  description,
+  wide,
+}: {
+  href: string;
+  icon: React.ReactNode;
+  label: string;
+  description: string;
+  wide?: boolean;
+}) {
   return (
-    <section
-      aria-labelledby="team-overview-heading"
-      className="rounded-xl border border-border bg-card p-5"
+    <Link
+      href={href}
+      className={cn(
+        "group flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-background/40 p-3",
+        "transition-colors hover:bg-accent/40",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        wide ? "sm:col-span-2" : ""
+      )}
     >
-      <h2 id="team-overview-heading" className="text-sm font-semibold tracking-tight">
-        Team overview
-      </h2>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Aggregated metrics across all users. Detailed analytics land with
-        workspace admin pages.
-      </p>
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatCard label="Active sessions" value="—" />
-        <StatCard label="Active tickets" value="—" />
-        <StatCard label="Messages (24h)" value="—" />
+      <div className="flex items-center gap-2 min-w-0">
+        <div className="rounded-md bg-primary/5 p-1.5 text-primary">{icon}</div>
+        <div className="min-w-0">
+          <p className="text-xs font-semibold leading-tight">{label}</p>
+          <p className="truncate text-[11px] leading-tight text-muted-foreground">
+            {description}
+          </p>
+        </div>
       </div>
-    </section>
+      <ArrowRight
+        aria-hidden="true"
+        className="h-3.5 w-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"
+      />
+    </Link>
   );
 }
 

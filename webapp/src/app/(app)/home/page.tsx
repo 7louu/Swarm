@@ -6,9 +6,16 @@ import { AgentHeroSection } from "@/features/home/components/agent-hero-section"
 import { AgentQuickStartGrid } from "@/features/home/components/agent-quick-start-grid";
 import { RecentSessionsCard } from "@/features/home/components/recent-sessions-card";
 import {
+  AdminCommandCard,
   PlatformHealthCard,
-  TeamOverviewCard,
 } from "@/features/home/components/admin-cards";
+import { WorkspaceSnapshotCard } from "@/features/home/components/workspace-snapshot-card";
+import { PendingApprovalsNudge } from "@/features/home/components/pending-approvals-nudge";
+import { IntegrationPromptCard } from "@/features/home/components/integration-prompt-card";
+import { PersonalStatsStrip } from "@/features/home/components/personal-stats-strip";
+import { RecentSignupsCard } from "@/features/home/components/recent-signups-card";
+import { PendingVerificationNudge } from "@/features/home/components/pending-verification-nudge";
+import { FeatureFlagsCard } from "@/features/home/components/feature-flags-card";
 import {
   HUB_AGENTS,
   deriveSelectedAgents,
@@ -88,10 +95,30 @@ export default function HomePage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <RecentSessionsCard />
-        {isAdminOrSuper ? <TeamOverviewCard /> : null}
+        <WorkspaceSnapshotCard />
       </div>
 
-      {isSuper ? <PlatformHealthCard /> : null}
+      {/* Nudges: only render when actionable; each component self-hides. */}
+      <PendingApprovalsNudge />
+      {isAdminOrSuper ? <PendingVerificationNudge /> : null}
+
+      <PersonalStatsStrip />
+
+      <IntegrationPromptCard />
+
+      {isAdminOrSuper && user ? (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <AdminCommandCard role={user.role} />
+          <RecentSignupsCard />
+        </div>
+      ) : null}
+
+      {isSuper ? (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <PlatformHealthCard />
+          <FeatureFlagsCard />
+        </div>
+      ) : null}
     </div>
   );
 }

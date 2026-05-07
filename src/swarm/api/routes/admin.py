@@ -84,6 +84,7 @@ async def list_users(
     q: Optional[str] = Query(default=None, max_length=120),
     role: Optional[UserRole] = Query(default=None),
     is_active: Optional[bool] = Query(default=None),
+    email_verified: Optional[bool] = Query(default=None),
     include_deleted: bool = Query(default=False),
     deleted_only: bool = Query(default=False),
     page: int = Query(default=1, ge=1),
@@ -110,6 +111,8 @@ async def list_users(
         filters.append(User.role == role)
     if is_active is not None:
         filters.append(User.is_active.is_(is_active))
+    if email_verified is not None:
+        filters.append(User.email_verified.is_(email_verified))
 
     sortable = {
         "created_at": User.created_at,
