@@ -1,10 +1,3 @@
-"""Email integration configuration.
-
-All SMTP fields are optional. If any required SMTP field is unset, the
-EmailService falls back to console mode (logs the verification URL) so dev
-environments without an SMTP server still work end-to-end.
-"""
-
 from functools import lru_cache
 from typing import Optional
 

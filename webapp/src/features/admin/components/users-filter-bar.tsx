@@ -128,11 +128,9 @@ export function UsersFilterBar() {
         }
       >
         <SelectTrigger className="w-[160px]">
-          <SelectValue placeholder="Role">
-            {(value: unknown) =>
-              typeof value === "string" && value !== ALL_VALUE
-                ? (ROLE_LABELS[value] ?? value)
-                : "All roles"
+          <SelectValue placeholder="All roles">
+            {(value: string) =>
+              value !== ALL_VALUE ? (ROLE_LABELS[value] ?? value) : "All roles"
             }
           </SelectValue>
         </SelectTrigger>
@@ -149,11 +147,9 @@ export function UsersFilterBar() {
         onValueChange={(v) => handleStatusChange(v ?? ALL_VALUE)}
       >
         <SelectTrigger className="w-[160px]">
-          <SelectValue placeholder="Status">
-            {(value: unknown) =>
-              typeof value === "string" && value !== ALL_VALUE
-                ? (STATUS_LABELS[value] ?? value)
-                : "All statuses"
+          <SelectValue placeholder="All statuses">
+            {(value: string) =>
+              value !== ALL_VALUE ? (STATUS_LABELS[value] ?? value) : "All statuses"
             }
           </SelectValue>
         </SelectTrigger>

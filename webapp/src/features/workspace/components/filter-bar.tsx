@@ -62,7 +62,13 @@ export function WorkspaceFilterBar({
           }
         >
           <SelectTrigger className="w-[160px]">
-            <SelectValue placeholder={cfg.label} />
+            <SelectValue placeholder={`All ${cfg.label.toLowerCase()}`}>
+              {(value: string) =>
+                value === ALL_VALUE
+                  ? `All ${cfg.label.toLowerCase()}`
+                  : (cfg.options.find((o) => o.value === value)?.label ?? value)
+              }
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL_VALUE}>All {cfg.label.toLowerCase()}</SelectItem>

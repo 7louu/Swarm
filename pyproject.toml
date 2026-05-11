@@ -60,6 +60,9 @@ swarm = "swarm.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"swarm.integrations.email.templates" = ["*.html"]
+
 [tool.pytest.ini_options]
 markers = ["gpu: requires GPU to run"]
 asyncio_mode = "auto"
