@@ -1,4 +1,5 @@
 import logging
+from contextlib import asynccontextmanager
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -21,6 +22,7 @@ from swarm.database.repositories.lead_repository import (
 )
 from swarm.database.repositories.ticket_repository import HubspotNotConnectedError
 from swarm.database.session import get_session
+from swarm.integrations.hubspot.client import HubspotAuthError
 
 router = APIRouter()
 
@@ -39,6 +41,14 @@ async def _get_repo(request: Request, current_user: User, session: AsyncSession)
         raise _integration_required_error()
 
 
+@asynccontextmanager
+async def _hubspot_api():
+    try:
+        yield
+    except HubspotAuthError:
+        raise _integration_required_error()
+
+
 @router.get("/leads", response_model=LeadListResponse)
 async def list_leads(
     request: Request,
@@ -51,13 +61,14 @@ async def list_leads(
     after: Optional[str] = None,
 ) -> LeadListResponse:
     repo = await _get_repo(request, current_user, session)
-    leads, next_cursor = await repo.list(
-        status=status,
-        source=source,
-        text_query=q,
-        limit=limit,
-        after=after,
-    )
+    async with _hubspot_api():
+        leads, next_cursor = await repo.list(
+            status=status,
+            source=source,
+            text_query=q,
+            limit=limit,
+            after=after,
+        )
     items = [LeadResponse.model_validate(lead) for lead in leads]
     return LeadListResponse(
         items=items,
@@ -74,7 +85,8 @@ async def get_lead(
     current_user: User = Depends(get_current_user),
 ) -> LeadResponse:
     repo = await _get_repo(request, current_user, session)
-    lead = await repo.get(lead_id)
+    async with _hubspot_api():
+        lead = await repo.get(lead_id)
     if lead is None:
         raise HTTPException(status_code=404, detail="Lead not found")
     return LeadResponse.model_validate(lead)
@@ -88,15 +100,16 @@ async def create_lead(
     current_user: User = Depends(get_current_user),
 ) -> LeadResponse:
     repo = await _get_repo(request, current_user, session)
-    lead = await repo.create(
-        name=payload.name,
-        email=payload.email,
-        company=payload.company,
-        source=payload.source,
-        notes=payload.notes,
-        linkedin_url=payload.linkedin_url,
-        phone=payload.phone,
-    )
+    async with _hubspot_api():
+        lead = await repo.create(
+            name=payload.name,
+            email=payload.email,
+            company=payload.company,
+            source=payload.source,
+            notes=payload.notes,
+            linkedin_url=payload.linkedin_url,
+            phone=payload.phone,
+        )
     logging.info("lead %s created by user %s", lead.id, current_user.id)
     return LeadResponse.model_validate(lead)
 
@@ -110,11 +123,12 @@ async def update_lead(
     current_user: User = Depends(get_current_user),
 ) -> LeadResponse:
     repo = await _get_repo(request, current_user, session)
-    lead = await repo.update(
-        lead_id,
-        status=update.status,
-        notes_to_append=update.notes_to_append,
-    )
+    async with _hubspot_api():
+        lead = await repo.update(
+            lead_id,
+            status=update.status,
+            notes_to_append=update.notes_to_append,
+        )
     if lead is None:
         raise HTTPException(status_code=404, detail="Lead not found")
     logging.info("lead %s updated by user %s", lead_id, current_user.id)

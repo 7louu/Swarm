@@ -22,11 +22,25 @@ import { useAuth } from "@/hooks/use-auth";
 import { useEventsQuery } from "@/features/events/queries";
 import type { EventItem } from "@/types/workspace";
 
+const EVENT_STATUSES = ["pending", "in_progress", "completed"];
+const EVENT_PRIORITIES = ["low", "medium", "high"];
+
 export const eventFilterConfigs: {
   key: "status" | "priority" | "source" | "assigned_to";
   label: string;
   options: { value: string; label: string }[];
-}[] = [];
+}[] = [
+  {
+    key: "status" as const,
+    label: "Status",
+    options: EVENT_STATUSES.map((v) => ({ value: v, label: humanize(v) })),
+  },
+  {
+    key: "priority" as const,
+    label: "Priority",
+    options: EVENT_PRIORITIES.map((v) => ({ value: v, label: humanize(v) })),
+  },
+];
 
 interface EventsTableProps {
   onRowClick?: (event: EventItem) => void;

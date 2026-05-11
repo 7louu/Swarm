@@ -1,4 +1,5 @@
 import logging
+from contextlib import asynccontextmanager
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -25,6 +26,7 @@ from swarm.database.repositories.task_repository import (
     make_task_repository,
 )
 from swarm.database.session import get_session
+from swarm.integrations.atlassian.client import AtlassianAuthError
 
 router = APIRouter()
 
@@ -40,6 +42,14 @@ def _atlassian_unavailable() -> HTTPException:
     return HTTPException(status_code=503, detail="Atlassian integration not configured")
 
 
+@asynccontextmanager
+async def _atlassian_api():
+    try:
+        yield
+    except AtlassianAuthError:
+        raise _integration_required_error()
+
+
 async def _get_project_repo(
     request: Request, current_user: User, session: AsyncSession
 ) -> tuple[JiraProjectRepository, list[dict]]:
@@ -48,7 +58,7 @@ async def _get_project_repo(
         raise _atlassian_unavailable()
     try:
         return await make_project_repository(current_user.id, session, client)
-    except JiraNotConnectedError:
+    except (JiraNotConnectedError, AtlassianAuthError):
         raise _integration_required_error()
 
 
@@ -60,7 +70,7 @@ async def _get_task_repo(
         raise _atlassian_unavailable()
     try:
         return await make_task_repository(current_user.id, session, client)
-    except JiraNotConnectedError:
+    except (JiraNotConnectedError, AtlassianAuthError):
         raise _integration_required_error()
 
 
@@ -87,7 +97,8 @@ async def list_projects(
 ) -> ProjectListResponse:
     repo, sites = await _get_project_repo(request, current_user, session)
     resolved = _resolve_cloud_id(sites, cloud_id)
-    projects, next_cursor = await repo.list(resolved, query=q, after=after, limit=limit)
+    async with _atlassian_api():
+        projects, next_cursor = await repo.list(resolved, query=q, after=after, limit=limit)
     items = [ProjectResponse.model_validate(p) for p in projects]
     return ProjectListResponse(
         items=items,
@@ -106,7 +117,8 @@ async def get_project(
 ) -> ProjectResponse:
     repo, sites = await _get_project_repo(request, current_user, session)
     resolved = _resolve_cloud_id(sites, cloud_id)
-    project = await repo.get(resolved, project_id_or_key)
+    async with _atlassian_api():
+        project = await repo.get(resolved, project_id_or_key)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
     return ProjectResponse.model_validate(project)
@@ -122,15 +134,16 @@ async def create_project(
 ) -> ProjectResponse:
     repo, sites = await _get_project_repo(request, current_user, session)
     resolved = _resolve_cloud_id(sites, cloud_id)
-    project = await repo.create(
-        resolved,
-        key=payload.key,
-        name=payload.name,
-        lead_account_id=payload.lead_account_id,
-        description=payload.description,
-        project_type_key=payload.project_type_key,
-        project_template_key=payload.project_template_key,
-    )
+    async with _atlassian_api():
+        project = await repo.create(
+            resolved,
+            key=payload.key,
+            name=payload.name,
+            lead_account_id=payload.lead_account_id,
+            description=payload.description,
+            project_type_key=payload.project_type_key,
+            project_template_key=payload.project_template_key,
+        )
     logging.info("project %s created by user %s", project.key, current_user.id)
     return ProjectResponse.model_validate(project)
 
@@ -146,13 +159,14 @@ async def update_project(
 ) -> ProjectResponse:
     repo, sites = await _get_project_repo(request, current_user, session)
     resolved = _resolve_cloud_id(sites, cloud_id)
-    project = await repo.update(
-        resolved,
-        project_id_or_key,
-        name=update.name,
-        description=update.description,
-        lead_account_id=update.lead_account_id,
-    )
+    async with _atlassian_api():
+        project = await repo.update(
+            resolved,
+            project_id_or_key,
+            name=update.name,
+            description=update.description,
+            lead_account_id=update.lead_account_id,
+        )
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
     logging.info("project %s updated by user %s", project_id_or_key, current_user.id)
@@ -175,16 +189,17 @@ async def list_project_tasks(
 ) -> TaskListResponse:
     repo, sites = await _get_task_repo(request, current_user, session)
     resolved = _resolve_cloud_id(sites, cloud_id)
-    tasks, next_cursor = await repo.list_for_project(
-        resolved,
-        project_key,
-        status=status,
-        priority=priority,
-        assignee_account_id=assignee_account_id,
-        text_query=q,
-        next_page_token=after,
-        limit=limit,
-    )
+    async with _atlassian_api():
+        tasks, next_cursor = await repo.list_for_project(
+            resolved,
+            project_key,
+            status=status,
+            priority=priority,
+            assignee_account_id=assignee_account_id,
+            text_query=q,
+            next_page_token=after,
+            limit=limit,
+        )
     items = [TaskResponse.model_validate(t) for t in tasks]
     return TaskListResponse(
         items=items,

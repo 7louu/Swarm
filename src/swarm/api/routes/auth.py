@@ -353,7 +353,10 @@ async def google_callback(
     auth_config = get_auth_config()
 
     if error:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Google OAuth error: {error}")
+        # Map Google's error codes to safe messages — do not reflect the raw param value
+        _SAFE_GOOGLE_ERRORS = {"access_denied", "temporarily_unavailable", "server_error"}
+        safe_error = error if error in _SAFE_GOOGLE_ERRORS else "oauth_error"
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Google OAuth error: {safe_error}")
     if not code or not state:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing code or state parameter")
     if not oauth_state_cookie or oauth_state_cookie != state:

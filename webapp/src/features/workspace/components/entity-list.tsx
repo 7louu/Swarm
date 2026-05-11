@@ -159,7 +159,9 @@ export function EntityList<T>(props: EntityListProps<T>) {
       <div className="flex flex-1 flex-col">
         <div className="mx-5 my-6 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive md:mx-8">
           Something went wrong loading this list.{" "}
-          {(error as Error)?.message ?? ""}
+          {typeof (error as Error)?.message === "string"
+            ? (error as Error).message
+            : ""}
         </div>
       </div>
     );

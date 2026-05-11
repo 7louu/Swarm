@@ -1,4 +1,5 @@
 import logging
+from contextlib import asynccontextmanager
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -21,6 +22,7 @@ from swarm.database.repositories.ticket_repository import (
     make_ticket_repository,
 )
 from swarm.database.session import get_session
+from swarm.integrations.hubspot.client import HubspotAuthError
 
 router = APIRouter()
 
@@ -39,6 +41,14 @@ async def _get_repo(request: Request, current_user: User, session: AsyncSession)
         raise _integration_required_error()
 
 
+@asynccontextmanager
+async def _hubspot_api():
+    try:
+        yield
+    except HubspotAuthError:
+        raise _integration_required_error()
+
+
 @router.get("/tickets", response_model=TicketListResponse)
 async def list_tickets(
     request: Request,
@@ -52,13 +62,14 @@ async def list_tickets(
     after: Optional[str] = None,
 ) -> TicketListResponse:
     repo = await _get_repo(request, current_user, session)
-    tickets, next_cursor = await repo.list(
-        status=status,
-        assigned_to=assigned_to,
-        text_query=q,
-        limit=limit,
-        after=after,
-    )
+    async with _hubspot_api():
+        tickets, next_cursor = await repo.list(
+            status=status,
+            assigned_to=assigned_to,
+            text_query=q,
+            limit=limit,
+            after=after,
+        )
     if priority is not None:
         # HubSpot search has no native MEDIUM/URGENT distinction (URGENT is
         # encoded as HIGH+tag), so apply the priority filter client-side.
@@ -79,7 +90,8 @@ async def get_ticket(
     current_user: User = Depends(get_current_user),
 ) -> TicketResponse:
     repo = await _get_repo(request, current_user, session)
-    ticket = await repo.get(ticket_id)
+    async with _hubspot_api():
+        ticket = await repo.get(ticket_id)
     if ticket is None:
         raise HTTPException(status_code=404, detail="Ticket not found")
     return TicketResponse.model_validate(ticket)
@@ -93,11 +105,12 @@ async def create_ticket(
     current_user: User = Depends(get_current_user),
 ) -> TicketResponse:
     repo = await _get_repo(request, current_user, session)
-    ticket = await repo.create(
-        title=payload.title,
-        description=payload.description,
-        priority=payload.priority,
-    )
+    async with _hubspot_api():
+        ticket = await repo.create(
+            title=payload.title,
+            description=payload.description,
+            priority=payload.priority,
+        )
     logging.info("ticket %s created by user %s", ticket.id, current_user.id)
     return TicketResponse.model_validate(ticket)
 
@@ -111,12 +124,13 @@ async def update_ticket(
     current_user: User = Depends(get_current_user),
 ) -> TicketResponse:
     repo = await _get_repo(request, current_user, session)
-    ticket = await repo.update(
-        ticket_id,
-        status=update.status,
-        priority=update.priority,
-        notes_to_append=update.notes_to_append,
-    )
+    async with _hubspot_api():
+        ticket = await repo.update(
+            ticket_id,
+            status=update.status,
+            priority=update.priority,
+            notes_to_append=update.notes_to_append,
+        )
     if ticket is None:
         raise HTTPException(status_code=404, detail="Ticket not found")
     logging.info("ticket %s updated by user %s", ticket_id, current_user.id)

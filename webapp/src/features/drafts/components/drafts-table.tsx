@@ -23,12 +23,12 @@ import { useDraftsQuery } from "@/features/drafts/queries";
 import type { ContentDraft } from "@/types/workspace";
 
 const DRAFT_STATUSES = [
-  "pending",
+  "pending_approval",
   "draft",
   "approved",
+  "in_progress",
   "rejected",
-  "scheduled",
-  "published",
+  "posted",
   "failed",
 ];
 const PLATFORMS = ["linkedin", "twitter", "facebook", "instagram", "reddit"];
