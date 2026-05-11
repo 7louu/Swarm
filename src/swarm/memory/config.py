@@ -10,7 +10,7 @@ class RedisStoreConfig(BaseSettings):
     redis_password: str = Field(validation_alias="SWARM_REDIS_PASSWORD")
 
     key_prefix: str = "swarm"
-    session_ttl: int = 3600
+    session_ttl: int = Field(validation_alias="SWARM_SESSION_TTL", default=86400)
     cache_ttl: int = 3600
     knowledge_ttl: int = 86400
     rag_cache_ttl: int = 3600

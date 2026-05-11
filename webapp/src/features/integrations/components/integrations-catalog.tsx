@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -9,6 +9,7 @@ import { useIntegrationsQuery } from "../queries";
 import {
   CATEGORY_LABEL,
   CATEGORY_ORDER,
+  getProviderMeta,
   type IntegrationCategory,
 } from "../lib/providers";
 import { IntegrationCard } from "./integration-card";
@@ -16,9 +17,14 @@ import { IntegrationCard } from "./integration-card";
 export function IntegrationsCatalog() {
   const { data, isLoading, isError } = useIntegrationsQuery();
   const searchParams = useSearchParams();
+  const router = useRouter();
 
   // Surface a lightweight banner when returning from a successful OAuth flow.
   const connectedId = searchParams.get("connected");
+  const connectedName = connectedId
+    ? getProviderMeta(connectedId)?.name ?? null
+    : null;
+  const [bannerVisible, setBannerVisible] = useState(false);
 
   const grouped = useMemo(() => {
     const groups: Record<IntegrationCategory, typeof data extends undefined
@@ -43,11 +49,19 @@ export function IntegrationsCatalog() {
   useEffect(() => {
     if (!connectedId || bannerShownRef.current) return;
     bannerShownRef.current = true;
+    setBannerVisible(true);
     const el = document.getElementById(`integration-${connectedId}`);
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "center" });
     }
-  }, [connectedId]);
+    // Auto-dismiss the banner after 4s and strip the query param so a
+    // page refresh doesn't re-trigger it.
+    const t = window.setTimeout(() => {
+      setBannerVisible(false);
+      router.replace("/studio/integrations", { scroll: false });
+    }, 4000);
+    return () => window.clearTimeout(t);
+  }, [connectedId, router]);
 
   if (isLoading) {
     return (
@@ -71,12 +85,14 @@ export function IntegrationsCatalog() {
 
   return (
     <div className="flex flex-col gap-6">
-      {connectedId ? (
+      {connectedId && bannerVisible ? (
         <div
           role="status"
           className="rounded-lg border border-emerald-500/40 bg-emerald-500/5 px-4 py-3 text-sm text-emerald-700 animate-in fade-in-0 slide-in-from-top-2 duration-300 dark:text-emerald-400"
         >
-          Connected successfully. You can now publish from Swarm.
+          {connectedName
+            ? `${connectedName} connected successfully. You can now publish from Swarm.`
+            : "Connected successfully. You can now publish from Swarm."}
         </div>
       ) : null}
 

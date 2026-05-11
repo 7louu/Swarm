@@ -21,6 +21,11 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Swarm",
   description: "Swarm multi-agent platform",
+  icons: {
+    icon: "/swarm_logo.svg",
+    shortcut: "/swarm_logo.svg",
+    apple: "/swarm_logo.svg",
+  },
 };
 
 export default async function RootLayout({

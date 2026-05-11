@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -19,6 +20,25 @@ from swarm.integrations.llm.config import LLMIntegrationConfig
 from swarm.integrations.qdrant.client import QdrantService
 from swarm.memory import RedisStore
 from swarm.prompts.context_builder import ContextBuilder
+
+_TOOL_RESPONSE_REPR_RE = re.compile(r"^\s*ToolResponse\(.*\)\s*$", re.DOTALL)
+_SUMMARY_JSON_RE = re.compile(r'^\s*\{\s*"summary"\s*:\s*"(.+?)"\s*\}\s*$', re.DOTALL)
+
+
+def _sanitize_wire_content(content: str) -> str:
+    if not isinstance(content, str):
+        return content
+    stripped = content.strip()
+    if not stripped:
+        return content
+    # finish_turn args leak: `{"summary": "..."}` rendered as the whole reply.
+    m = _SUMMARY_JSON_RE.match(stripped)
+    if m:
+        return ""
+    # Pure ToolResponse(...) repr leak: drop entirely (caller will fall back).
+    if _TOOL_RESPONSE_REPR_RE.match(stripped):
+        return ""
+    return content
 
 
 def _trail_to_wire(trail: list[dict]) -> list[dict]:
@@ -296,7 +316,12 @@ class ConversationService:
                         }
                     for msg in node_update.get("messages") or []:
                         if isinstance(msg, AIMessage) and isinstance(msg.content, str) and msg.content.strip():
-                            last_content = msg.content
+                            sanitized = _sanitize_wire_content(msg.content)
+                            if not sanitized.strip():
+                                # Pure tool/handoff payload leaked through —
+                                # do not render an empty bubble for it.
+                                continue
+                            last_content = sanitized
                             last_agent = node_name
                             last_specialist_agent = node_name
                             extras = getattr(msg, "additional_kwargs", None) or {}
@@ -307,7 +332,7 @@ class ConversationService:
                                 "event": "agent_message",
                                 "data": {
                                     "agent": node_name,
-                                    "content": msg.content,
+                                    "content": sanitized,
                                     "disabled_agent": last_disabled_agent,
                                 },
                             }
@@ -589,6 +614,71 @@ class ConversationService:
             start_time=start_time,
         ):
             yield evt
+
+    async def cancel_interrupt(
+        self,
+        session_id: str,
+        user_id: Optional[UUID] = None,
+    ):
+        from swarm.agents.supervisor import DISMISS_SENTINEL
+
+        start_time = time.time()
+
+        yield {
+            "event": "ack",
+            "data": {
+                "session_id": session_id,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            },
+        }
+
+        config = {
+            "configurable": {
+                "thread_id": session_id,
+                "checkpoint_ns": "",
+                "context_builder": self.context_builder,
+                "supervisor_llm": self.supervisor_llm,
+                "tool_registry": self.tool_registry,
+                "qdrant_service": self.qdrant_service,
+                "redis_store": self.redis_store,
+                "llm_service": self.llm_service,
+                "llm_config": self.llm_config,
+                "user_id": user_id,
+                "feature_flag_service": self.feature_flag_service,
+            },
+            **self._run_observability(session_id, user_id, surface="ws_dismiss"),
+        }
+
+        try:
+            # Drain the graph silently with the dismiss sentinel; the
+            # supervisor is wired to short-circuit to FINISH on this value.
+            async for _ in self.agent_graph.astream(
+                Command(resume=DISMISS_SENTINEL),
+                config=config,
+                stream_mode="updates",
+            ):
+                pass
+        except Exception as exc:
+            logging.exception(
+                "ConversationService: cancel_interrupt failed",
+                extra={"session_id": session_id},
+            )
+            yield {
+                "event": "error",
+                "data": {
+                    "code": "dismiss_failed",
+                    "message": str(exc) or "Could not cancel interrupt",
+                    "retriable": True,
+                },
+            }
+            return
+
+        elapsed = time.time() - start_time
+        logging.info(
+            "ConversationService: HITL dismissed",
+            extra={"session_id": session_id, "elapsed_seconds": round(elapsed, 3)},
+        )
+        yield {"event": "done", "data": {}}
 
     async def _resolve_chatwoot_system_user(self) -> Optional[UUID]:
         if self._chatwoot_system_user_id is not None:

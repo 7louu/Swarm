@@ -30,6 +30,12 @@ _JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
 # source of truth.
 MAX_HOPS: int = 6
 
+# Sentinel resume value used by ConversationService.cancel_interrupt when the
+# user dismisses an HITL clarification prompt. The supervisor short-circuits
+# to a silent finish (no apology bubble, no further LLM calls) when it sees
+# this value coming back from `interrupt()`.
+DISMISS_SENTINEL: str = "__swarm_dismiss__"
+
 
 _DISABLED_AGENT_TEMPLATE: str = (
     "The {display_name} specialist is currently unavailable. Please try again later or contact our team directly."
@@ -307,6 +313,19 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
         # routes correctly. If the LLM STILL cannot classify after one
         # round, fall back to the apology to avoid an infinite loop.
         _user_clarification = lg_interrupt({"question": _UNKNOWN_TEMPLATE, "hop": hop_count})
+        # User dismissed the clarification: end the turn silently.
+        if _user_clarification == DISMISS_SENTINEL:
+            logging.info(
+                "Supervisor: HITL dismissed by user, ending turn silently",
+                extra={"session_id": session_id, "hop_count": hop_count},
+            )
+            return _build_finish_update(
+                hop_count=hop_count,
+                from_agent=from_agent,
+                reason="hitl_dismissed",
+                summary="user dismissed clarification prompt",
+                apology_message=None,
+            )
         return _build_finish_update(
             hop_count=hop_count,
             from_agent=from_agent,

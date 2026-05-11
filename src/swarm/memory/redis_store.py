@@ -48,8 +48,16 @@ class RedisStore:
         return ":".join((self._config.key_prefix, *parts))
 
     async def get_session(self, session_id: str) -> Optional[dict]:
-        raw = await self._conn.get(self._key("session", session_id))
-        return json.loads(raw) if raw else None
+        key = self._key("session", session_id)
+        raw = await self._conn.get(key)
+        if raw is None:
+            return None
+        # Sliding TTL: refresh expiry on every successful read
+        try:
+            await self._conn.expire(key, self._config.session_ttl)
+        except Exception:
+            logging.exception("RedisStore: failed to refresh session TTL for %s", session_id)
+        return json.loads(raw)
 
     async def create_session(self, session_id: str, data: dict) -> None:
         key = self._key("session", session_id)
@@ -131,6 +139,17 @@ class RedisStore:
             return []
         keys = [self._key("session", sid) for sid in session_ids]
         results = await self._conn.mget(*keys)
+        # Sliding TTL: refresh expiry for any key that returned data
+        ttl = self._config.session_ttl
+        live_keys = [k for k, r in zip(keys, results) if r is not None]
+        if live_keys:
+            try:
+                pipe = self._conn.pipeline()
+                for k in live_keys:
+                    pipe.expire(k, ttl)
+                await pipe.execute()
+            except Exception:
+                logging.exception("RedisStore: failed to refresh session TTLs in batch")
         return [json.loads(r) if r is not None else None for r in results]
 
     async def remove_user_sessions_batch(self, user_id: str, session_ids: list[str]) -> None:
@@ -147,7 +166,8 @@ class RedisStore:
             return
         data = json.loads(raw)
         data["title"] = title
-        await self._conn.set(key, json.dumps(data), keepttl=True)
+        # Sliding TTL: writes also refresh expiry
+        await self._conn.set(key, json.dumps(data), ex=self._config.session_ttl)
 
     async def count_active_sessions(self) -> int:
         prefix = self._key("session") + ":"

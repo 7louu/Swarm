@@ -3,6 +3,7 @@
 import { useMemo, useRef, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "framer-motion";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { EmptyState } from "@/features/chat/components/empty-state";
 import { HitlPromptBubble } from "@/features/chat/components/hitl-prompt-bubble";
@@ -25,7 +26,7 @@ import type { ChatStreamPhase } from "@/features/chat/queries";
 import type { AgentName, ChatHistoryResponse } from "@/types";
 import type { ChatViewMessage } from "@/features/chat/types";
 import { useSkillsQuery } from "@/features/studio/queries";
-import { closeSessionWs } from "@/features/chat/lib/ws";
+import { closeSessionWs, sendDismiss } from "@/features/chat/lib/ws";
 
 interface ChatViewProps {
   sessionId: string | null;
@@ -157,10 +158,19 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
   const handleDismissInterrupt = useCallback(() => {
     if (!sessionId) return;
-    // Client-side phase reset only. The backend interrupt remains pending
-    // in the checkpointer; reload re-surfaces the bubble.
+    // Optimistic clear: streamPhase AND pending_interrupt in the cached
+    // history. The latter is critical — otherwise the hydration effect
+    // resurrects the bubble from the stale cache on the very next render.
     qc.setQueryData<ChatStreamPhase>(chatKeys.streamPhase(sessionId), {
       status: "idle",
+    });
+    qc.setQueryData<ChatHistoryResponse>(chatKeys.history(sessionId), (prev) =>
+      prev ? { ...prev, pending_interrupt: null } : prev,
+    );
+    // Fire-and-await the backend dismiss; once it returns, invalidate
+    // history so the cache is reconciled with the real (cleared) state.
+    void sendDismiss(sessionId).finally(() => {
+      qc.invalidateQueries({ queryKey: chatKeys.history(sessionId) });
     });
   }, [qc, sessionId]);
 
@@ -172,21 +182,35 @@ export function ChatView({ sessionId }: ChatViewProps) {
   return (
     <div className="flex h-full flex-col">
       <ScrollArea className="min-h-0 flex-1">
-        {showEmpty ? (
-          <div className="flex min-h-full items-center justify-center px-4 md:px-6">
-            <EmptyState onSelectPrompt={handleSuggestion} />
-          </div>
-        ) : (
-          <div className="mx-auto w-full max-w-3xl px-4 md:px-6">
-            <MessageList
-              messages={viewMessages}
-              isAgentTyping={isSending}
-              typingAgent={currentAgent}
-              onRetryMessage={handleRetryMessage}
-              onEditMessage={handleEditMessage}
-            />
-          </div>
-        )}
+        <AnimatePresence mode="wait" initial={true}>
+          {showEmpty ? (
+            <motion.div
+              key="empty"
+              initial={{ opacity: 0, y: 0 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.2 } }}
+              exit={{ opacity: 0, y: -40, transition: { duration: 0.25, ease: "easeIn" } }}
+              className="flex min-h-full items-center justify-center px-4 md:px-6"
+            >
+              <EmptyState onSelectPrompt={handleSuggestion} />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="list"
+              initial={{ opacity: 0, y: 32 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] } }}
+              exit={{ opacity: 0, transition: { duration: 0.1 } }}
+              className="mx-auto w-full max-w-3xl px-4 md:px-6"
+            >
+              <MessageList
+                messages={viewMessages}
+                isAgentTyping={isSending}
+                typingAgent={currentAgent}
+                onRetryMessage={handleRetryMessage}
+                onEditMessage={handleEditMessage}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </ScrollArea>
 
       <div className="border-t border-border bg-background/80 backdrop-blur-sm">

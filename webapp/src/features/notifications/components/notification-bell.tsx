@@ -81,7 +81,7 @@ export function NotificationBell() {
         ) : null}
       </SheetTrigger>
       <SheetContent side="right" className="flex w-full flex-col p-0 sm:max-w-sm">
-        <SheetHeader className="flex flex-row items-center justify-between border-b px-4 py-3">
+        <SheetHeader className="flex flex-row items-center justify-between border-b px-4 py-3 pr-12">
           <SheetTitle>Notifications</SheetTitle>
           <Button
             type="button"

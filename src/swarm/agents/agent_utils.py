@@ -1,8 +1,10 @@
 import asyncio
+import dataclasses
 import hashlib
+import json
 import logging
 import time
-from typing import Optional
+from typing import Any, Optional
 from uuid import UUID
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -33,6 +35,11 @@ from swarm.prompts.context_builder import ContextBuilder
 
 MAX_TOOL_ITERATIONS = 5
 RAG_TOP_K = 5
+
+# Cap for the full-text knowledge fallback when Qdrant RAG is unavailable.
+# Prevents 30k+ char domain dumps from blowing the context window and
+# burning rate-limit budget on every turn.
+MAX_KB_FALLBACK_CHARS = 1500
 
 # PR 3 (M10c/M10d) timeout fallbacks. Effective values come from
 # LLMIntegrationConfig.agent_llm_timeout_seconds / agent_tool_timeout_seconds;
@@ -87,6 +94,24 @@ def _format_rag_results(results: list[SearchResult]) -> str:
         source = hit.metadata.get("filename") or "unknown"
         sections.append(f"[{idx}] {title} (source: {source})\n{hit.document}")
     return "\n\n---\n\n".join(sections)
+
+
+def _format_tool_result(result: Any) -> str:
+    if result is None:
+        return ""
+    if isinstance(result, str):
+        return result
+    if dataclasses.is_dataclass(result) and not isinstance(result, type):
+        try:
+            return json.dumps(dataclasses.asdict(result), default=str, ensure_ascii=False)
+        except Exception:
+            return str(result)
+    if isinstance(result, (dict, list, tuple)):
+        try:
+            return json.dumps(result, default=str, ensure_ascii=False)
+        except Exception:
+            return str(result)
+    return str(result)
 
 
 async def _retrieve_knowledge(
@@ -151,6 +176,8 @@ async def _retrieve_knowledge(
 
     full_text = await redis_store.get_knowledge(domain)
     if full_text:
+        if len(full_text) > MAX_KB_FALLBACK_CHARS:
+            full_text = full_text[:MAX_KB_FALLBACK_CHARS] + "\n[...truncated]"
         logging.debug(
             "%s: full-text knowledge fallback (size=%d)",
             domain,
@@ -392,7 +419,7 @@ async def execute_agent_node(
                                 timeout=tool_timeout,
                             )
                             tool_result = ToolMessage(
-                                content=str(result),
+                                content=_format_tool_result(result),
                                 tool_call_id=tool_call_id,
                                 name=tool_name,
                             )

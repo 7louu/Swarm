@@ -295,7 +295,7 @@ export const MessageComposer = forwardRef<
             "focus-visible:ring-0 focus-visible:ring-offset-0",
             value && "text-transparent",
           )}
-          style={value ? { caretColor: "hsl(var(--foreground))" } : undefined}
+          style={{ caretColor: "var(--foreground)" }}
         />
       </div>
       <div className="relative flex items-center justify-between gap-2 px-1">

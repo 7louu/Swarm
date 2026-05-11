@@ -54,6 +54,18 @@ export function MessageList({
               </motion.div>
             );
           }
+          // Suppress empty assistant bubbles. A non-provisional assistant
+          // message with no content is a leaked tool/handoff payload that
+          // got sanitized away — rendering an empty bubble would look like
+          // a broken response. Provisional bubbles are kept (they fill via
+          // streaming_content) and disabled-agent bubbles are kept (they
+          // render an "Unavailable" state regardless of content).
+          const hasContent =
+            item.content.trim().length > 0 ||
+            (item.streaming_content?.length ?? 0) > 0;
+          if (!hasContent && !item.provisional && !item.disabled_agent) {
+            return null;
+          }
           return (
             <motion.div key={item.id} variants={messageVariants} initial="initial" animate="animate" transition={messageTransition}>
               <AssistantMessage message={item} />

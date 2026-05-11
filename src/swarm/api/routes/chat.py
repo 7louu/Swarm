@@ -342,6 +342,42 @@ async def _ws_run_turn(
         turn_registry.deregister(session_id)
 
 
+async def _ws_run_dismiss(
+    websocket: WebSocket,
+    *,
+    session_id: str,
+    user_id,
+    conversation_service,
+    turn_registry,
+) -> None:
+    turn_registry.register(session_id, asyncio.current_task())
+    try:
+        async for event in conversation_service.cancel_interrupt(session_id, user_id=user_id):
+            await websocket.send_json({"event": event["event"], "data": event["data"]})
+    except asyncio.CancelledError:
+        logging.info(
+            "WS chat: dismiss cancelled",
+            extra={"session_id": session_id},
+        )
+        raise
+    except Exception:
+        logging.exception(
+            "WS chat: dismiss failed",
+            extra={"session_id": session_id},
+        )
+        await _ws_send(
+            websocket,
+            "error",
+            {
+                "code": "dismiss_failed",
+                "message": "Could not dismiss the interrupt. Please try again.",
+                "retriable": True,
+            },
+        )
+    finally:
+        turn_registry.deregister(session_id)
+
+
 @router.websocket("/ws/{session_id}")
 async def ws_chat(
     websocket: WebSocket,
@@ -411,6 +447,26 @@ async def ws_chat(
             if msg_type == "stop":
                 if turn_task is not None and not turn_task.done():
                     turn_task.cancel()
+                continue
+
+            if msg_type == "dismiss":
+                # Cancel any in-flight turn first.
+                if turn_task is not None and not turn_task.done():
+                    turn_task.cancel()
+                # Verify a pending interrupt exists; if not, it's a no-op.
+                snap = await agent_graph.aget_state({"configurable": {"thread_id": session_id, "checkpoint_ns": ""}})
+                if _extract_pending_interrupt(snap) is None:
+                    await _ws_send(websocket, "done", {})
+                    continue
+                turn_task = asyncio.create_task(
+                    _ws_run_dismiss(
+                        websocket,
+                        session_id=session_id,
+                        user_id=user.id,
+                        conversation_service=conversation_service,
+                        turn_registry=turn_registry,
+                    )
+                )
                 continue
 
             if msg_type in ("message", "resume"):

@@ -226,6 +226,11 @@ async function runWsTurn(
   let lastTimestamp: string | null = null;
   let streamingContent = "";
   let provisionalAgent: AgentName | null = null;
+  // Tracks whether we've seen a terminal-ish event before the WS closes.
+  // If the socket closes without any of these we treat it as a premature
+  // disconnect and surface an error to the user (otherwise the UI would
+  // be stuck on "thinking" forever).
+  let sawTerminal = false;
 
   // Provisional bubble: inserted on first `token` event, replaced by the
   // canonical assistant message on `final` (or removed on error/interrupt).
@@ -367,6 +372,7 @@ async function runWsTurn(
           break;
         }
         case "final": {
+          sawTerminal = true;
           finalAgent = (data.agent as string) ?? finalAgent;
           finalContent = (data.content as string) ?? "";
           finalDisabledAgent =
@@ -414,6 +420,7 @@ async function runWsTurn(
           break;
         }
         case "interrupt": {
+          sawTerminal = true;
           // HITL: supervisor paused the graph and is asking the user a
           // clarifying question. Surface it through the phase channel; the
           // ChatView reads this and renders the HitlPromptBubble.
@@ -441,6 +448,7 @@ async function runWsTurn(
           break;
         }
         case "done": {
+          sawTerminal = true;
           qc.setQueryData<ChatStreamPhase>(
             chatKeys.streamPhase(sessionId),
             { status: "done" }
@@ -454,6 +462,7 @@ async function runWsTurn(
           break;
         }
         case "error": {
+          sawTerminal = true;
           removeProvisionalBubble();
           const err = new Error(
             (data.message as string) ?? "Agent stream failed"
@@ -465,6 +474,17 @@ async function runWsTurn(
         default:
           break;
       }
+    }
+    // The WS stream ended (server closed or generator exhausted). If we
+    // never saw a terminal event the connection dropped mid-turn; surface
+    // an explicit error so the phase transitions out of "thinking".
+    if (!sawTerminal) {
+      const err = new Error(
+        "Connection closed before the agent finished. Please retry."
+      ) as WsStreamError;
+      err.code = "connection_closed";
+      err.retriable = true;
+      throw err;
     }
   } catch (err) {
     removeProvisionalBubble();
