@@ -17,7 +17,7 @@ build-api-image:
       when: manual
       allow_failure: true
   script:
-    # --password-stdin avoids leaking the token via process listings or error traces.
+    # --password-stdin avoids leaking the token via docker ps.
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     - docker build -t "$IMAGE" -f deploy/docker/api.Dockerfile .
     - docker push "$IMAGE"
