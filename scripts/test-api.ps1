@@ -22,6 +22,10 @@ try {
     $env:SWARM_LOCAL_LLM_BACKEND = "fake"
     $env:SWARM_AUTH_REQUIRE_EMAIL_VERIFICATION = "false"
     $env:SWARM_CORS_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3100,http://127.0.0.1:3100"
+    $env:SWARM_AUTH_COOKIE_NAME = "swarm_session"
+    $env:SWARM_AUTH_REFRESH_COOKIE_NAME = "swarm_refresh"
+    $env:SWARM_AUTH_COOKIE_SECURE = "false"
+    $env:SWARM_AUTH_COOKIE_SAMESITE = "lax"
 
     python -m alembic upgrade head
     python -m uvicorn swarm.api.routes.main:app --host 127.0.0.1 --port $Port
