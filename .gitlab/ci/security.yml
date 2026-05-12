@@ -1,0 +1,36 @@
+.python-security:
+  extends: .python
+  before_script:
+    - python -m venv .venv
+    - . .venv/bin/activate
+    - pip install -e ".[test]"
+    - pip install pip-audit bandit
+
+pip-audit:
+  extends: .python-security
+  stage: security
+  allow_failure: true
+  script:
+    - . .venv/bin/activate
+    - pip-audit --strict
+
+bandit:
+  extends: .python-security
+  stage: security
+  allow_failure: true
+  script:
+    - . .venv/bin/activate
+    - bandit -r src/ -ll
+
+pnpm-audit:
+  stage: security
+  image: node:20-alpine
+  tags:
+    - docker
+  allow_failure: true
+  before_script:
+    - corepack enable
+    - cd webapp && pnpm install --frozen-lockfile
+  script:
+    - cd webapp
+    - pnpm audit --prod

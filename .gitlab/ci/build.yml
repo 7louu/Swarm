@@ -1,0 +1,46 @@
+build-api-image:
+  stage: build
+  image: docker:25
+  tags:
+    - docker
+  services:
+    - docker:25-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_CERT_PATH: "/certs/client"
+    DOCKER_TLS_VERIFY: "1"
+    IMAGE: "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+      allow_failure: true
+  script:
+    # --password-stdin avoids leaking the token via process listings or error traces.
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker build -t "$IMAGE" -f deploy/docker/api.Dockerfile .
+    - docker push "$IMAGE"
+
+build-webapp-image:
+  stage: build
+  image: docker:25
+  tags:
+    - docker
+  services:
+    - docker:25-dind
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_CERT_PATH: "/certs/client"
+    DOCKER_TLS_VERIFY: "1"
+    IMAGE: "$CI_REGISTRY_IMAGE/webapp:$CI_COMMIT_SHA"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+      allow_failure: true
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker build -t "$IMAGE" -f webapp/Dockerfile webapp
+    - docker push "$IMAGE"

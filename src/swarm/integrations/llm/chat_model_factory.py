@@ -128,6 +128,11 @@ def make_chat_model(
 ) -> BaseChatModel:
     backend = config.local_llm_backend if config is not None else "transformers"
 
+    if backend == "fake":
+        from swarm.integrations.llm.fake_chat_model import FakeChatModel
+
+        return FakeChatModel(role=role)
+
     if backend == "groq":
         if config is None:
             raise ValueError("LLMIntegrationConfig is required for the groq backend.")

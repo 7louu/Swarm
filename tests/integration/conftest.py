@@ -1,0 +1,178 @@
+import os
+
+os.environ["SWARM_DATABASE_URL"] = "postgresql+asyncpg://test:test@localhost:55432/swarm_test"
+os.environ["SWARM_REDIS_HOST"] = "localhost"
+os.environ["SWARM_REDIS_PORT"] = "56379"
+os.environ["SWARM_REDIS_PASSWORD"] = "testpassword"
+os.environ["SWARM_QDRANT_HOST"] = "localhost"
+os.environ["SWARM_QDRANT_PORT"] = "56333"
+os.environ["SWARM_SMTP_HOST"] = ""
+os.environ["SWARM_SMTP_USERNAME"] = ""
+os.environ["SWARM_SMTP_PASSWORD"] = ""
+os.environ["SWARM_LOCAL_LLM_BACKEND"] = "fake"
+os.environ["SWARM_AUTH_REQUIRE_EMAIL_VERIFICATION"] = "false"
+
+import asyncio
+import sys
+from pathlib import Path
+from typing import AsyncIterator
+
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
+import pytest
+import pytest_asyncio
+from alembic.config import Config as AlembicConfig
+from asgi_lifespan import LifespanManager
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlmodel import SQLModel
+
+from alembic import command
+from swarm.api.auth.config import get_auth_config
+from swarm.api.auth.security import create_access_token, hash_password
+from swarm.database.models.user import AuthProvider, User, UserRole
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+DATABASE_URL = os.environ["SWARM_DATABASE_URL"]
+SYNC_DATABASE_URL = DATABASE_URL.replace("postgresql+asyncpg", "postgresql+psycopg2")
+
+FEATURE_FLAG_SEEDS = [
+    ("agent_tech_support", "Enable the tech support agent"),
+    ("agent_sales", "Enable the sales agent"),
+    ("agent_project_manager", "Enable the project manager agent"),
+    ("agent_marketing", "Enable the marketing agent"),
+]
+
+
+@pytest.fixture(scope="session")
+def event_loop():
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    loop = asyncio.new_event_loop()
+    yield loop
+    loop.close()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _migrate_database():
+    from sqlalchemy import create_engine
+
+    sync_engine = create_engine(SYNC_DATABASE_URL, future=True)
+    with sync_engine.begin() as conn:
+        conn.exec_driver_sql("DROP SCHEMA public CASCADE")
+        conn.exec_driver_sql("CREATE SCHEMA public")
+    sync_engine.dispose()
+
+    cfg = AlembicConfig(str(REPO_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(REPO_ROOT / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", DATABASE_URL)
+    command.upgrade(cfg, "head")
+    yield
+
+
+@pytest_asyncio.fixture(scope="session")
+async def _engine():
+    engine = create_async_engine(DATABASE_URL, future=True)
+    yield engine
+    await engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def db_session(_engine) -> AsyncIterator[AsyncSession]:
+    factory = async_sessionmaker(_engine, expire_on_commit=False)
+    async with factory() as session:
+        yield session
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _reset_state(_engine):
+    yield
+    async with _engine.begin() as conn:
+        tables = [t for t in SQLModel.metadata.sorted_tables if t.name != "alembic_version"]
+        names = ", ".join(f'"{t.name}"' for t in tables)
+        await conn.execute(text(f"TRUNCATE TABLE {names} RESTART IDENTITY CASCADE"))
+        for key, description in FEATURE_FLAG_SEEDS:
+            await conn.execute(
+                text(
+                    "INSERT INTO feature_flag (key, enabled, description) "
+                    "VALUES (:k, true, :d) ON CONFLICT (key) DO NOTHING"
+                ),
+                {"k": key, "d": description},
+            )
+
+    import redis.asyncio as redis_asyncio
+
+    client = redis_asyncio.Redis(host="localhost", port=56379, password="testpassword")
+    try:
+        await client.flushdb()
+    finally:
+        await client.aclose()
+
+
+@pytest_asyncio.fixture
+async def app_instance():
+    from swarm.api.routes.main import app
+
+    async with LifespanManager(app) as manager:
+        yield manager.app
+
+
+@pytest_asyncio.fixture
+async def client(app_instance) -> AsyncIterator[AsyncClient]:
+    transport = ASGITransport(app=app_instance)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
+        yield ac
+
+
+async def _make_user(db_session: AsyncSession, *, email: str, role: UserRole, password: str = "Password123!") -> User:
+    user = User(
+        email=email,
+        password_hash=hash_password(password),
+        display_name=email.split("@")[0],
+        role=role,
+        is_active=True,
+        email_verified=True,
+        auth_provider=AuthProvider.LOCAL,
+    )
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    return user
+
+
+@pytest_asyncio.fixture
+async def user(db_session: AsyncSession) -> User:
+    return await _make_user(db_session, email="user@example.com", role=UserRole.USER)
+
+
+@pytest_asyncio.fixture
+async def admin(db_session: AsyncSession) -> User:
+    return await _make_user(db_session, email="admin@example.com", role=UserRole.ADMIN)
+
+
+@pytest_asyncio.fixture
+async def super_admin(db_session: AsyncSession) -> User:
+    return await _make_user(db_session, email="super@example.com", role=UserRole.SUPER_ADMIN)
+
+
+def authenticate(client: AsyncClient, user: User) -> AsyncClient:
+    token = create_access_token(str(user.id), user.role.value)
+    client.cookies.set(get_auth_config().cookie_name, token)
+    return client
+
+
+@pytest_asyncio.fixture
+async def user_client(client: AsyncClient, user: User) -> AsyncClient:
+    return authenticate(client, user)
+
+
+@pytest_asyncio.fixture
+async def admin_client(client: AsyncClient, admin: User) -> AsyncClient:
+    return authenticate(client, admin)
+
+
+@pytest_asyncio.fixture
+async def super_admin_client(client: AsyncClient, super_admin: User) -> AsyncClient:
+    return authenticate(client, super_admin)

@@ -75,7 +75,7 @@ Swarm is a multi-agent conversational AI platform where specialized AI agents co
 
 ## Infrastructure
 
-All services are defined in `docker-compose.yml`:
+All services are defined in `deploy/docker/compose.dev.yml`:
 
 ```
 postgres:16

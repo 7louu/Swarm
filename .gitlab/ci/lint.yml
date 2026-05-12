@@ -1,0 +1,28 @@
+.python:
+  image: python:3.14-slim
+  tags:
+    - docker
+  before_script:
+    - python -m venv .venv
+    - . .venv/bin/activate
+    - pip install -e ".[test]"
+
+lint:
+  extends: .python
+  stage: lint
+  script:
+    - . .venv/bin/activate
+    - ruff check src/ tests/
+    - ruff format --check src/ tests/
+
+webapp-lint:
+  stage: lint
+  image: node:20-alpine
+  tags:
+    - docker
+  before_script:
+    - corepack enable
+    - cd webapp && pnpm install --frozen-lockfile
+  script:
+    - cd webapp
+    - pnpm lint

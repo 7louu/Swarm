@@ -1,0 +1,77 @@
+.backend-services: &backend-services
+  - name: postgres:16-alpine
+    alias: postgres
+  - name: redis/redis-stack-server:latest
+    alias: redis
+    command: ["redis-stack-server", "--requirepass", "testpassword"]
+  - name: qdrant/qdrant:latest
+    alias: qdrant
+
+unit:
+  extends: .python
+  stage: test
+  script:
+    - . .venv/bin/activate
+    - python -m pytest tests/unit -m "not gpu" --cov=src/swarm --cov-report=term --cov-report=xml --junitxml=report-unit.xml
+  # GitLab scrapes this regex from job logs to surface the coverage % in the MR widget.
+  coverage: '/^TOTAL.+?(\d+\%)$/'
+  artifacts:
+    when: always
+    reports:
+      junit: report-unit.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+    paths:
+      - coverage.xml
+    expire_in: 1 week
+
+integration:
+  extends: .python
+  stage: test
+  services: *backend-services
+  script:
+    - . .venv/bin/activate
+    - python -m pytest tests/integration -m "not gpu" --junitxml=report-integration.xml
+  artifacts:
+    when: always
+    reports:
+      junit: report-integration.xml
+    expire_in: 1 week
+
+e2e-browser:
+  stage: test
+  image: mcr.microsoft.com/playwright:v1.49.0-jammy
+  tags:
+    - docker
+  services: *backend-services
+  variables:
+    PLAYWRIGHT_API_PORT: "8100"
+    PLAYWRIGHT_WEBAPP_PORT: "3100"
+    NEXT_PUBLIC_API_URL: "http://127.0.0.1:8100"
+    SWARM_CORS_ORIGINS: "http://127.0.0.1:3100,http://localhost:3100"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+  before_script:
+    - apt-get update && apt-get install -y python3 python3-venv python3-pip
+    - python3 -m venv .venv
+    - . .venv/bin/activate
+    - pip install -e ".[test]"
+    - corepack enable
+    - cd webapp && pnpm install --frozen-lockfile && cd ..
+  script:
+    - . .venv/bin/activate
+    - python -m alembic upgrade head
+    - nohup python -m uvicorn swarm.api.routes.main:app --host 127.0.0.1 --port 8100 > api.log 2>&1 &
+    - sleep 5
+    - cd webapp
+    - pnpm exec playwright test
+  artifacts:
+    when: always
+    paths:
+      - webapp/playwright-report/
+      - api.log
+    reports:
+      junit: webapp/playwright-report/junit.xml
+    expire_in: 1 week
