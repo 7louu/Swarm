@@ -26,9 +26,10 @@ try {
     $env:SWARM_AUTH_REFRESH_COOKIE_NAME = "swarm_refresh"
     $env:SWARM_AUTH_COOKIE_SECURE = "false"
     $env:SWARM_AUTH_COOKIE_SAMESITE = "lax"
+    $env:SWARM_AUTH_COOKIE_DOMAIN = ""
 
     python -m alembic upgrade head
-    python -m uvicorn swarm.api.routes.main:app --host 127.0.0.1 --port $Port
+    python -m uvicorn swarm.api.routes.main:app --host 127.0.0.1 --port $Port --reload
 }
 finally {
     Pop-Location
