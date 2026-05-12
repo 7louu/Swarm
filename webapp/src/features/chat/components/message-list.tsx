@@ -3,16 +3,18 @@
 import { useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/utils";
-import type { AgentName } from "@/types";
+import type { TrailEntry } from "@/types";
 import type { ChatViewMessage } from "../types";
+import type { ChatStreamPhase } from "../queries";
 import { AssistantMessage } from "./assistant-message";
-import { TypingIndicator } from "./typing-indicator";
+import { ThinkingTrace } from "./thinking-trace";
 import { UserMessage } from "./user-message";
 
 interface MessageListProps {
   messages: readonly ChatViewMessage[];
-  isAgentTyping: boolean;
-  typingAgent: AgentName | null;
+  phase: ChatStreamPhase;
+  liveTrail: readonly TrailEntry[];
+  onCancel?: () => void;
   className?: string;
   onRetryMessage?: (message: ChatViewMessage) => void;
   onEditMessage?: (content: string) => void;
@@ -27,17 +29,22 @@ const messageTransition = { duration: 0.2, ease: "easeOut" } as const;
 
 export function MessageList({
   messages,
-  isAgentTyping,
-  typingAgent,
+  phase,
+  liveTrail,
+  onCancel,
   className,
   onRetryMessage,
   onEditMessage,
 }: MessageListProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
+  const traceVisible =
+    phase.status === "sending" ||
+    phase.status === "thinking" ||
+    phase.status === "agent_active";
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages.length, isAgentTyping]);
+  }, [messages.length, traceVisible, phase.status]);
 
   return (
     <div className={cn("flex flex-col gap-4 py-6", className)}>
@@ -72,15 +79,13 @@ export function MessageList({
             </motion.div>
           );
         })}
-        {isAgentTyping ? (
-          <motion.div
-            key="typing-indicator"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0, transition: { duration: 0.15, ease: "easeOut" } }}
-            exit={{ opacity: 0, y: 4, transition: { duration: 0.1 } }}
-          >
-            <TypingIndicator agent={typingAgent} />
-          </motion.div>
+        {traceVisible ? (
+          <ThinkingTrace
+            key="thinking-trace"
+            phase={phase}
+            trail={liveTrail}
+            onCancel={onCancel}
+          />
         ) : null}
       </AnimatePresence>
       <div ref={bottomRef} aria-hidden="true" />

@@ -21,6 +21,12 @@ export function AuthShell({ aside, children, className }: AuthShellProps) {
         className,
       )}
     >
+      {/* Full-page dot grid — absolute child so bg-background on the wrapper
+          is never clobbered; dots paint on top of the background-color. */}
+      <div
+        aria-hidden="true"
+        className="dot-grid-animated pointer-events-none absolute inset-0"
+      />
       <div className="hidden lg:block">{aside}</div>
 
       <main className="relative flex min-h-screen flex-col">
@@ -34,12 +40,7 @@ export function AuthShell({ aside, children, className }: AuthShellProps) {
           <div className="motion-safe:animate-pulse absolute bottom-0 right-1/4 h-56 w-56 rounded-full bg-purple-500/10 blur-3xl [animation-delay:1.5s]" />
         </div>
 
-        <header className="flex items-center justify-between px-6 py-5 lg:px-10">
-          {/* Wordmark intentionally inert — `/` redirects elsewhere depending
-              on auth state and we don't want surprise navigation. */}
-          <span className="font-heading text-lg font-semibold tracking-tight">
-            Swarm
-          </span>
+        <header className="flex items-center justify-end px-6 py-5 lg:px-10">
           <Link
             href="/login"
             className="text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:underline"

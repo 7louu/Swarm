@@ -26,6 +26,8 @@ export const chatKeys = {
     [...chatKeys.all, "history", sessionId] as const,
   streamPhase: (sessionId: string) =>
     [...chatKeys.all, "stream-phase", sessionId] as const,
+  liveTrail: (sessionId: string) =>
+    [...chatKeys.all, "live-trail", sessionId] as const,
   saved: (sessionId: string) =>
     [...chatKeys.all, "saved", sessionId] as const,
 };
@@ -48,6 +50,23 @@ export function useStreamPhase(sessionId: string | null) {
     enabled: Boolean(sessionId),
     staleTime: Infinity,
     initialData: { status: "idle" },
+  });
+}
+
+/**
+ * Live agent hop trail for the in-flight turn. Populated as
+ * `supervisor_decision` events arrive and reset when a new turn starts.
+ * Consumed by `ThinkingTrace` to render the inline thinking timeline.
+ */
+export function useLiveTrail(sessionId: string | null) {
+  return useQuery<TrailEntry[]>({
+    queryKey: sessionId
+      ? chatKeys.liveTrail(sessionId)
+      : [...chatKeys.all, "live-trail", "none"],
+    queryFn: () => [],
+    enabled: Boolean(sessionId),
+    staleTime: Infinity,
+    initialData: [],
   });
 }
 
@@ -337,6 +356,12 @@ async function runWsTurn(
               ts: new Date().toISOString(),
             },
           ];
+          // Mirror to the live-trail cache so the inline ThinkingTrace
+          // can render hop progress while the turn is still streaming.
+          qc.setQueryData<TrailEntry[]>(
+            chatKeys.liveTrail(sessionId),
+            finalTrail
+          );
           break;
         }
         case "agent_started": {
@@ -575,6 +600,9 @@ export function useSendMessageMutation() {
       qc.setQueryData<ChatStreamPhase>(chatKeys.streamPhase(sessionId), {
         status: "sending",
       });
+      // Reset the live hop trail for the new turn so the ThinkingTrace
+      // starts from a clean slate.
+      qc.setQueryData<TrailEntry[]>(chatKeys.liveTrail(sessionId), []);
 
       return { optimisticId, provisionalId, sessionId };
     },
@@ -728,6 +756,7 @@ export function useResumeMutation() {
       qc.setQueryData<ChatStreamPhase>(chatKeys.streamPhase(sessionId), {
         status: "sending",
       });
+      qc.setQueryData<TrailEntry[]>(chatKeys.liveTrail(sessionId), []);
 
       return { optimisticId, provisionalId, sessionId };
     },

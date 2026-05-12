@@ -237,9 +237,10 @@ export const MessageComposer = forwardRef<
         handleSubmit();
       }}
       className={cn(
-        "relative flex flex-col gap-2 rounded-3xl border border-border/70 bg-card/80 p-2.5 shadow-sm backdrop-blur",
-        "transition-colors focus-within:border-primary/60 focus-within:shadow-md focus-within:ring-2 focus-within:ring-ring/20",
-        "before:pointer-events-none before:absolute before:inset-0 before:rounded-3xl before:bg-gradient-to-br before:from-primary/0 before:via-primary/0 before:to-primary/10 before:opacity-0 focus-within:before:opacity-100 before:transition-opacity",
+        "relative flex flex-col gap-2 rounded-[28px] border border-black/25 bg-card/85 p-3 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_16px_-8px_rgba(0,0,0,0.08)] backdrop-blur-md dark:border-white/20",
+        "transition-all duration-200 ease-out",
+        "focus-within:border-primary/50 focus-within:shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_28px_-12px_rgba(0,0,0,0.18)] focus-within:ring-2 focus-within:ring-primary/15",
+        "before:pointer-events-none before:absolute before:inset-0 before:rounded-[28px] before:bg-gradient-to-br before:from-primary/0 before:via-primary/0 before:to-primary/[0.06] before:opacity-0 focus-within:before:opacity-100 before:transition-opacity before:duration-300",
         className
       )}
     >
@@ -257,7 +258,7 @@ export const MessageComposer = forwardRef<
         <div
           ref={highlightRef}
           aria-hidden
-          className="pointer-events-none absolute inset-0 select-none overflow-hidden whitespace-pre-wrap break-words px-3 py-2 text-sm leading-5"
+          className="pointer-events-none absolute inset-0 select-none overflow-hidden whitespace-pre-wrap break-words px-3 py-3 text-sm leading-5"
         >
           {getHighlightSegments(value).map((seg, i) =>
             seg.highlight ? (
@@ -291,15 +292,15 @@ export const MessageComposer = forwardRef<
           rows={1}
           aria-label="Message"
           className={cn(
-            "relative min-h-9 resize-none border-0 bg-transparent px-3 py-2 text-sm shadow-none",
+            "relative min-h-[80px] resize-none border-0 bg-transparent px-3 py-3 text-sm leading-5 shadow-none",
             "focus-visible:ring-0 focus-visible:ring-offset-0",
             value && "text-transparent",
           )}
           style={{ caretColor: "var(--foreground)" }}
         />
       </div>
-      <div className="relative flex items-center justify-between gap-2 px-1">
-        <div className="flex items-center gap-1">
+      <div className="relative flex items-center justify-between gap-2 px-1.5 pb-0.5">
+        <div className="flex items-center gap-0.5">
           {/* Slash skills button */}
           <Tooltip>
             <TooltipTrigger asChild>
@@ -332,8 +333,8 @@ export const MessageComposer = forwardRef<
                 : "Insert skill"
             }
             className={cn(
-              "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground/60",
-              "hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-40",
+              "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground/70 transition-colors",
+              "hover:bg-muted/70 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground/70",
             )}
           >
             <Slash className="h-4 w-4" aria-hidden="true" />
@@ -352,8 +353,8 @@ export const MessageComposer = forwardRef<
               disabled
               aria-label={`${label} (coming soon)`}
               className={cn(
-                "inline-flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-full text-muted-foreground/60",
-                "hover:bg-transparent disabled:opacity-60"
+                "inline-flex h-8 w-8 cursor-not-allowed items-center justify-center rounded-full text-muted-foreground/60 transition-colors",
+                "hover:bg-transparent disabled:opacity-50"
               )}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
@@ -366,7 +367,7 @@ export const MessageComposer = forwardRef<
         <div className="flex items-center gap-2">
           <span
             className={cn(
-              "text-[10px] uppercase tracking-wider text-muted-foreground/70 transition-opacity",
+              "hidden text-[10px] uppercase tracking-[0.12em] text-muted-foreground/60 transition-opacity sm:inline",
               showHint ? "opacity-100" : "opacity-0"
             )}
             aria-hidden={!showHint}
@@ -378,7 +379,11 @@ export const MessageComposer = forwardRef<
             size="icon-sm"
             disabled={!canSend}
             aria-label="Send message"
-            className="shrink-0 rounded-full"
+            className={cn(
+              "h-9 w-9 shrink-0 rounded-full transition-all duration-200",
+              canSend && "scale-100 shadow-sm",
+              !canSend && "scale-95 opacity-60"
+            )}
           >
             {isSending ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

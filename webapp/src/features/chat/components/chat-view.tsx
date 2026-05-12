@@ -10,20 +10,19 @@ import { HitlPromptBubble } from "@/features/chat/components/hitl-prompt-bubble"
 import { MessageComposer } from "@/features/chat/components/message-composer";
 import type { MessageComposerHandle } from "@/features/chat/components/message-composer";
 import { MessageList } from "@/features/chat/components/message-list";
-import { ThinkingStrip } from "@/features/chat/components/thinking-strip";
-import { normalizeAgentName } from "@/features/chat/lib/message-utils";
 import {
   cancelWsStream,
   chatKeys,
   historyToViewMessages,
   useCreateSessionMutation,
   useHistoryQuery,
+  useLiveTrail,
   useResumeMutation,
   useSendMessageMutation,
   useStreamPhase,
 } from "@/features/chat/queries";
 import type { ChatStreamPhase } from "@/features/chat/queries";
-import type { AgentName, ChatHistoryResponse } from "@/types";
+import type { ChatHistoryResponse } from "@/types";
 import type { ChatViewMessage } from "@/features/chat/types";
 import { useSkillsQuery } from "@/features/studio/queries";
 import { closeSessionWs, sendDismiss } from "@/features/chat/lib/ws";
@@ -41,6 +40,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
   const resumeMessage = useResumeMutation();
   const streamPhaseQuery = useStreamPhase(sessionId);
   const streamPhase = streamPhaseQuery.data ?? { status: "idle" as const };
+  const liveTrailQuery = useLiveTrail(sessionId);
+  const liveTrail = liveTrailQuery.data ?? [];
   const skillsQuery = useSkillsQuery();
   const skills = skillsQuery.data?.skills ?? [];
 
@@ -51,16 +52,6 @@ export function ChatView({ sessionId }: ChatViewProps) {
     [historyQuery.data]
   );
 
-  const currentAgent: AgentName | null = useMemo(() => {
-    if (historyQuery.data?.current_agent) {
-      return normalizeAgentName(historyQuery.data.current_agent);
-    }
-    for (let i = viewMessages.length - 1; i >= 0; i--) {
-      const m = viewMessages[i];
-      if (m.type === "assistant" && m.agent_name) return m.agent_name;
-    }
-    return null;
-  }, [historyQuery.data, viewMessages]);
 
   useEffect(() => {
     if (sessionId) {
@@ -203,8 +194,9 @@ export function ChatView({ sessionId }: ChatViewProps) {
             >
               <MessageList
                 messages={viewMessages}
-                isAgentTyping={isSending}
-                typingAgent={currentAgent}
+                phase={streamPhase}
+                liveTrail={liveTrail}
+                onCancel={handleCancel}
                 onRetryMessage={handleRetryMessage}
                 onEditMessage={handleEditMessage}
               />
@@ -213,9 +205,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
         </AnimatePresence>
       </ScrollArea>
 
-      <div className="border-t border-border bg-background/80 backdrop-blur-sm">
+      <div className="border-t border-border/60 bg-background/70 backdrop-blur-md">
         <div className="mx-auto w-full max-w-3xl px-4 py-3 md:px-6 md:py-4">
-          <ThinkingStrip phase={streamPhase} className="mb-2" onCancel={handleCancel} />
           {isInterrupted ? (
             <HitlPromptBubble
               question={streamPhase.question}

@@ -172,6 +172,30 @@
   }
 }
 
+@keyframes shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+
+@keyframes thinking-pulse {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.18); }
+}
+
+@keyframes dot-grid-drift {
+  0%   { background-position: 0px 0px; }
+  25%  { background-position: 8px 4px; }
+  50%  { background-position: 14px 14px; }
+  75%  { background-position: 4px 10px; }
+  100% { background-position: 0px 0px; }
+}
+
+.dot-grid-animated {
+  background-image: radial-gradient(circle, rgba(120,120,120,0.25) 1.5px, transparent 1.5px);
+  background-size: 22px 22px;
+  animation: dot-grid-drift 16s ease-in-out infinite;
+}
+
 /* ── Syntax highlighting (highlight.js / rehype-highlight) ─────────────────
    Custom theme matched to "The Ethereal Workshop" palette.
    Reuses agent accent colors for syntax categories. */
