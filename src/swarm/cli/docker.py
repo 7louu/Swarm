@@ -14,7 +14,7 @@ def up(
     no_detach: bool = typer.Option(False, "--no-detach", help="Run in foreground instead of detached."),
 ) -> None:
     """Start Docker Compose services."""
-    cmd = ["docker", "compose", "-f", COMPOSE_FILE, "up"]
+    cmd = ["docker", "compose", "--env-file", ".env", "-f", COMPOSE_FILE, "up"]
     if not no_detach:
         cmd.append("-d")
     if services:
@@ -28,7 +28,7 @@ def down(
     volumes: bool = typer.Option(False, "--volumes", "-v", help="Remove named volumes."),
 ) -> None:
     """Stop Docker Compose services."""
-    cmd = ["docker", "compose", "-f", COMPOSE_FILE, "down"]
+    cmd = ["docker", "compose", "--env-file", ".env", "-f", COMPOSE_FILE, "down"]
     if volumes:
         cmd.append("-v")
 
