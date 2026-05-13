@@ -112,7 +112,7 @@ async def _reset_state(_engine):
 async def app_instance():
     from swarm.api.routes.main import app
 
-    async with LifespanManager(app) as manager:
+    async with LifespanManager(app, startup_timeout=120) as manager:
         yield manager.app
 
 

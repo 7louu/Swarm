@@ -8,6 +8,7 @@ stages:
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  FASTEMBED_CACHE_PATH: "$CI_PROJECT_DIR/.cache/fastembed"
   POSTGRES_DB: swarm_test
   POSTGRES_USER: test
   POSTGRES_PASSWORD: test
@@ -26,6 +27,7 @@ cache:
   key: "$CI_COMMIT_REF_SLUG"
   paths:
     - .cache/pip
+    - .cache/fastembed
 
 workflow:
   rules:
