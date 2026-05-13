@@ -10,8 +10,11 @@
 lint:
   extends: .python
   stage: lint
-  script:
+  before_script:
+    - python -m venv .venv
     - . .venv/bin/activate
+    - pip install ruff
+  script:
     - ruff check src/ tests/
     - ruff format --check src/ tests/
 
@@ -24,5 +27,4 @@ webapp-lint:
     - corepack enable
     - cd webapp && pnpm install --frozen-lockfile
   script:
-    - cd webapp
     - pnpm lint
