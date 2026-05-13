@@ -22,11 +22,17 @@ export const test = base.extend<Fixtures>({
     await use(ctx);
     await ctx.dispose();
   },
-  authedContext: async ({ browser, apiRequest, uniqueEmail }, use) => {
+  authedContext: async ({ browser, apiRequest, uniqueEmail, apiBaseUrl }, use) => {
     await signupViaApi(apiRequest, uniqueEmail);
     const cookies = await loginViaApi(apiRequest, uniqueEmail);
     const context = await browser.newContext();
     await context.addCookies(cookies);
+    const patch = await context.request.patch(`${apiBaseUrl}/api/auth/me`, {
+      data: { onboarding_completed: true },
+    });
+    if (!patch.ok()) {
+      throw new Error(`onboarding patch failed: ${patch.status()} ${await patch.text()}`);
+    }
     await use(context);
     await context.close();
   },
@@ -75,24 +81,57 @@ export async function loginViaApi(
   if (!response.ok()) {
     throw new Error(`login failed: ${response.status()} ${await response.text()}`);
   }
-  const storage = await request.storageState();
-  const cookies = storage.cookies
-    .filter((cookie) => ALLOWED_COOKIES.has(cookie.name))
-    .map<Cookie>((cookie) => ({
-      name: cookie.name,
-      value: cookie.value,
-      // The API may bind cookies to "localhost" while the browser context
-      // navigates to 127.0.0.1; we rewrite the domain so the browser sends
-      // them on subsequent requests. Only safe because we filter the allow-list above.
+
+  const setCookieHeaders = response
+    .headersArray()
+    .filter((h) => h.name.toLowerCase() === "set-cookie")
+    .map((h) => h.value);
+
+  const cookies: Cookie[] = [];
+  for (const header of setCookieHeaders) {
+    const [nameValue, ...attrs] = header.split(";").map((p) => p.trim());
+    const eqIdx = nameValue.indexOf("=");
+    if (eqIdx === -1) continue;
+    const name = nameValue.slice(0, eqIdx).trim();
+    const value = nameValue.slice(eqIdx + 1).trim();
+
+    if (!ALLOWED_COOKIES.has(name)) continue;
+
+    let path = "/";
+    let httpOnly = false;
+    let sameSite: SameSite = "Lax";
+    let expires = -1;
+
+    for (const attr of attrs) {
+      const lower = attr.toLowerCase();
+      if (lower.startsWith("path=")) {
+        path = attr.slice(5);
+      } else if (lower === "httponly") {
+        httpOnly = true;
+      } else if (lower.startsWith("samesite=")) {
+        sameSite = normalizeSameSite(attr.slice(9));
+      } else if (lower.startsWith("max-age=")) {
+        const maxAge = parseInt(attr.slice(8), 10);
+        if (!isNaN(maxAge)) expires = Math.floor(Date.now() / 1000) + maxAge;
+      } else if (lower.startsWith("expires=")) {
+        const d = new Date(attr.slice(8));
+        if (!isNaN(d.getTime())) expires = Math.floor(d.getTime() / 1000);
+      }
+    }
+
+    cookies.push({
+      name,
+      value,
+      // Pin to 127.0.0.1 regardless of what Domain= the server advertised,
+      // so the browser context sends the cookie to the right test host.
       domain: "127.0.0.1",
-      path: cookie.path || "/",
-      httpOnly: cookie.httpOnly,
-      // Test runs are plain http; never preserve the secure flag.
+      path,
+      httpOnly,
       secure: false,
-      sameSite: normalizeSameSite(cookie.sameSite),
-      // Session cookies (no Max-Age) come back as -1, which addCookies accepts as "session".
-      expires: cookie.expires,
-    }));
+      sameSite,
+      expires,
+    });
+  }
 
   if (cookies.length === 0) {
     throw new Error(
