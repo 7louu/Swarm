@@ -4,12 +4,11 @@ build-api-image:
   tags:
     - docker
   services:
-    - docker:25-dind
+    - name: docker:25-dind
+      command: ["--tls=false"]
   variables:
-    DOCKER_HOST: tcp://docker:2376
-    DOCKER_TLS_CERTDIR: "/certs"
-    DOCKER_CERT_PATH: "/certs/client"
-    DOCKER_TLS_VERIFY: "1"
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
     IMAGE: "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA"
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
@@ -28,12 +27,11 @@ build-webapp-image:
   tags:
     - docker
   services:
-    - docker:25-dind
+    - name: docker:25-dind
+      command: ["--tls=false"]
   variables:
-    DOCKER_HOST: tcp://docker:2376
-    DOCKER_TLS_CERTDIR: "/certs"
-    DOCKER_CERT_PATH: "/certs/client"
-    DOCKER_TLS_VERIFY: "1"
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
     IMAGE: "$CI_REGISTRY_IMAGE/webapp:$CI_COMMIT_SHA"
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
