@@ -1,24 +1,21 @@
 import os
 
-os.environ["SWARM_DATABASE_URL"] = "postgresql+asyncpg://test:test@localhost:55432/swarm_test"
-os.environ["SWARM_REDIS_HOST"] = "localhost"
-os.environ["SWARM_REDIS_PORT"] = "56379"
-os.environ["SWARM_REDIS_PASSWORD"] = "testpassword"
-os.environ["SWARM_QDRANT_HOST"] = "localhost"
-os.environ["SWARM_QDRANT_PORT"] = "56333"
-os.environ["SWARM_SMTP_HOST"] = ""
-os.environ["SWARM_SMTP_USERNAME"] = ""
-os.environ["SWARM_SMTP_PASSWORD"] = ""
-os.environ["SWARM_LOCAL_LLM_BACKEND"] = "fake"
-os.environ["SWARM_AUTH_REQUIRE_EMAIL_VERIFICATION"] = "false"
+os.environ.setdefault("SWARM_DATABASE_URL", "postgresql+asyncpg://test:test@localhost:55432/swarm_test")
+os.environ.setdefault("SWARM_REDIS_HOST", "localhost")
+os.environ.setdefault("SWARM_REDIS_PORT", "56379")
+os.environ.setdefault("SWARM_REDIS_PASSWORD", "testpassword")
+os.environ.setdefault("SWARM_QDRANT_HOST", "localhost")
+os.environ.setdefault("SWARM_QDRANT_PORT", "56333")
+os.environ.setdefault("SWARM_SMTP_HOST", "")
+os.environ.setdefault("SWARM_SMTP_USERNAME", "")
+os.environ.setdefault("SWARM_SMTP_PASSWORD", "")
+os.environ.setdefault("SWARM_LOCAL_LLM_BACKEND", "fake")
+os.environ.setdefault("SWARM_AUTH_REQUIRE_EMAIL_VERIFICATION", "false")
 
 import asyncio
 import sys
 from pathlib import Path
 from typing import AsyncIterator
-
-if sys.platform == "win32":
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 import pytest
 import pytest_asyncio
@@ -36,6 +33,14 @@ from swarm.database.models.user import AuthProvider, User, UserRole
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DATABASE_URL = os.environ["SWARM_DATABASE_URL"]
+
+
+@pytest.fixture(scope="session")
+def event_loop_policy():
+    if sys.platform == "win32":
+        return asyncio.WindowsSelectorEventLoopPolicy()
+    return asyncio.DefaultEventLoopPolicy()
+
 
 FEATURE_FLAG_SEEDS = [
     ("agent_tech_support", "Enable the tech support agent"),
@@ -95,7 +100,11 @@ async def _reset_state(_engine):
 
     import redis.asyncio as redis_asyncio
 
-    client = redis_asyncio.Redis(host="localhost", port=56379, password="testpassword")
+    client = redis_asyncio.Redis(
+        host=os.environ.get("SWARM_REDIS_HOST", "localhost"),
+        port=int(os.environ.get("SWARM_REDIS_PORT", "56379")),
+        password=os.environ.get("SWARM_REDIS_PASSWORD", "testpassword"),
+    )
     try:
         await client.flushdb()
     finally:
