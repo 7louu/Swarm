@@ -36,7 +36,6 @@ from swarm.database.models.user import AuthProvider, User, UserRole
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DATABASE_URL = os.environ["SWARM_DATABASE_URL"]
-SYNC_DATABASE_URL = DATABASE_URL.replace("postgresql+asyncpg", "postgresql+psycopg2")
 
 FEATURE_FLAG_SEEDS = [
     ("agent_tech_support", "Enable the tech support agent"),
@@ -57,18 +56,19 @@ def event_loop():
 
 @pytest.fixture(scope="session", autouse=True)
 def _migrate_database():
-    from sqlalchemy import create_engine
+    async def _reset_and_migrate():
+        engine = create_async_engine(DATABASE_URL, future=True)
+        async with engine.begin() as conn:
+            await conn.exec_driver_sql("DROP SCHEMA public CASCADE")
+            await conn.exec_driver_sql("CREATE SCHEMA public")
+        await engine.dispose()
 
-    sync_engine = create_engine(SYNC_DATABASE_URL, future=True)
-    with sync_engine.begin() as conn:
-        conn.exec_driver_sql("DROP SCHEMA public CASCADE")
-        conn.exec_driver_sql("CREATE SCHEMA public")
-    sync_engine.dispose()
+        cfg = AlembicConfig(str(REPO_ROOT / "alembic.ini"))
+        cfg.set_main_option("script_location", str(REPO_ROOT / "alembic"))
+        cfg.set_main_option("sqlalchemy.url", DATABASE_URL)
+        command.upgrade(cfg, "head")
 
-    cfg = AlembicConfig(str(REPO_ROOT / "alembic.ini"))
-    cfg.set_main_option("script_location", str(REPO_ROOT / "alembic"))
-    cfg.set_main_option("sqlalchemy.url", DATABASE_URL)
-    command.upgrade(cfg, "head")
+    asyncio.get_event_loop().run_until_complete(_reset_and_migrate())
     yield
 
 
