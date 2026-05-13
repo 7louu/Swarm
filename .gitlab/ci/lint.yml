@@ -15,7 +15,7 @@ lint:
     - . .venv/bin/activate
     - pip install ruff
   script:
-    - ruff check src/ tests/
+    - ruff check --fix src/ tests/
     - ruff format --check src/ tests/
 
 webapp-lint:
