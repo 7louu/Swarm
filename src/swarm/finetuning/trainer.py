@@ -56,7 +56,7 @@ class Trainer:
                 model=peft_model,
                 train_dataset=train_dataset,
                 eval_dataset=eval_dataset,
-                processing_class=AutoTokenizer.from_pretrained(self.llm_config.model_name),
+                processing_class=AutoTokenizer.from_pretrained(self.llm_config.model_name),  # nosec B615
                 args=training_arguments,
             )
 

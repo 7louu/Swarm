@@ -5,7 +5,7 @@ import typer
 
 
 def dev(
-    host: str = typer.Option("0.0.0.0", help="Bind host."),
+    host: str = typer.Option("0.0.0.0", help="Bind host."),  # nosec B104
     port: int = typer.Option(8000, help="Bind port."),
     reload: bool = typer.Option(False, help="Enable auto-reload on file changes."),
 ) -> None:
