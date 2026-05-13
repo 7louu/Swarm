@@ -45,15 +45,6 @@ FEATURE_FLAG_SEEDS = [
 ]
 
 
-@pytest.fixture(scope="session")
-def event_loop():
-    if sys.platform == "win32":
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    loop = asyncio.new_event_loop()
-    yield loop
-    loop.close()
-
-
 @pytest.fixture(scope="session", autouse=True)
 def _migrate_database():
     async def _reset_and_migrate():
@@ -68,7 +59,7 @@ def _migrate_database():
         cfg.set_main_option("sqlalchemy.url", DATABASE_URL)
         command.upgrade(cfg, "head")
 
-    asyncio.get_event_loop().run_until_complete(_reset_and_migrate())
+    asyncio.run(_reset_and_migrate())
     yield
 
 

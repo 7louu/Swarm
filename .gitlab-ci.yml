@@ -26,7 +26,6 @@ cache:
   key: "$CI_COMMIT_REF_SLUG"
   paths:
     - .cache/pip
-    - .venv/
 
 workflow:
   rules:
