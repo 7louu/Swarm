@@ -1,8 +1,10 @@
 .python:
-  image: python:3.14-slim
+  image: python:3.14
   tags:
     - docker
   before_script:
+    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+    - . "$HOME/.cargo/env"
     - python -m venv .venv
     - . .venv/bin/activate
     - pip install -e ".[test]"

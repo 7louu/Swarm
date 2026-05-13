@@ -32,5 +32,4 @@ pnpm-audit:
     - corepack enable
     - cd webapp && pnpm install --frozen-lockfile
   script:
-    - cd webapp
     - pnpm audit --prod
