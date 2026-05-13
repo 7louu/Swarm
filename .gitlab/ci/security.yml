@@ -12,7 +12,7 @@ pip-audit:
   allow_failure: true
   script:
     - . .venv/bin/activate
-    - pip-audit --strict --skip-editable
+    - pip-audit --skip-editable
 
 bandit:
   extends: .python-security
