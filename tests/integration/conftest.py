@@ -50,21 +50,18 @@ FEATURE_FLAG_SEEDS = [
 ]
 
 
-@pytest.fixture(scope="session", autouse=True)
-def _migrate_database():
-    async def _reset_and_migrate():
-        engine = create_async_engine(DATABASE_URL, future=True)
-        async with engine.begin() as conn:
-            await conn.exec_driver_sql("DROP SCHEMA public CASCADE")
-            await conn.exec_driver_sql("CREATE SCHEMA public")
-        await engine.dispose()
+@pytest_asyncio.fixture(scope="session", autouse=True)
+async def _migrate_database():
+    engine = create_async_engine(DATABASE_URL, future=True)
+    async with engine.begin() as conn:
+        await conn.exec_driver_sql("DROP SCHEMA public CASCADE")
+        await conn.exec_driver_sql("CREATE SCHEMA public")
+    await engine.dispose()
 
-        cfg = AlembicConfig(str(REPO_ROOT / "alembic.ini"))
-        cfg.set_main_option("script_location", str(REPO_ROOT / "alembic"))
-        cfg.set_main_option("sqlalchemy.url", DATABASE_URL)
-        command.upgrade(cfg, "head")
-
-    asyncio.run(_reset_and_migrate())
+    cfg = AlembicConfig(str(REPO_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(REPO_ROOT / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", DATABASE_URL)
+    await asyncio.to_thread(command.upgrade, cfg, "head")
     yield
 
 
