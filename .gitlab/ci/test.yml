@@ -41,7 +41,7 @@ integration:
 
 e2e-browser:
   stage: test
-  image: mcr.microsoft.com/playwright:v1.49.0-jammy
+  image: mcr.microsoft.com/playwright:v1.60.0-jammy
   tags:
     - docker
   services: *backend-services
