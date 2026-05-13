@@ -1,0 +1,43 @@
+# Version control
+.git
+.gitignore
+
+# Python runtime artefacts — never needed in the API image
+.venv
+.cache
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+*.egg-info
+.pytest_cache
+.ruff_cache
+coverage.xml
+report-*.xml
+
+# Local env / secrets
+.env
+.env.local
+
+# Dev tooling config that has no runtime use
+lefthook.yml
+lefthook/
+alembic.ini.bak
+
+# The webapp is a separate image; exclude it entirely from the API build context
+webapp/
+
+# Docker and compose files — not needed inside the image
+deploy/docker/compose*.yml
+Dockerfile
+
+# Docs and planning files
+*.md
+PLAN.md
+Track.md
+Issues.md
+graph_redesign.md
+remaining.md
+
+# Test artefacts
+tests/

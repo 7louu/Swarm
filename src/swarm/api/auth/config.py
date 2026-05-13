@@ -22,7 +22,7 @@ class AuthConfig(BaseSettings):
     )
     cookie_secure: bool = Field(validation_alias="SWARM_AUTH_COOKIE_SECURE")
     cookie_samesite: str = Field(validation_alias="SWARM_AUTH_COOKIE_SAMESITE")
-    cookie_domain: str | None = Field(validation_alias="SWARM_AUTH_COOKIE_DOMAIN")
+    cookie_domain: str | None = Field(default=None, validation_alias="SWARM_AUTH_COOKIE_DOMAIN")
     require_email_verification: bool = Field(default=False, validation_alias="SWARM_AUTH_REQUIRE_EMAIL_VERIFICATION")
 
     model_config = SettingsConfigDict(extra="ignore", env_file=".env", env_file_encoding="utf-8", populate_by_name=True)

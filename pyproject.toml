@@ -30,7 +30,6 @@ dependencies = [
     "httpx",
     "anyio>=3.1.0",
     "pydantic-settings",
-    "pytest",
     "jsonschema",
     "peft==0.18.1",
     "trl",
@@ -42,7 +41,6 @@ dependencies = [
     "arq",
     "authlib",
     "PyJWT",
-    "pytest-asyncio",
     "redis[hiredis]",
     "fakeredis",
     "qdrant-client[fastembed]",
@@ -52,6 +50,14 @@ dependencies = [
     "bcrypt",
     "email-validator",
     "pyyaml>=6.0"
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest",
+    "pytest-asyncio",
+    "pytest-cov",
+    "asgi-lifespan",
 ]
 
 [project.scripts]
@@ -64,8 +70,15 @@ where = ["src"]
 "swarm.integrations.email.templates" = ["*.html"]
 
 [tool.pytest.ini_options]
-markers = ["gpu: requires GPU to run"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
+markers = [
+    "unit: fast, no IO",
+    "integration: real DB/Redis/Qdrant",
+]
 
 [tool.ruff]
 target-version = "py310"

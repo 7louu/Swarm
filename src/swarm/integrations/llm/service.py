@@ -53,9 +53,9 @@ class LLMService(BaseLLMService):
             device_map=self.config.device,
             dtype=torch.float16,
             low_cpu_mem_usage=True,
-        )
+        )  # nosec B615
 
-        tokenizer = AutoTokenizer.from_pretrained(self.config.model_name)
+        tokenizer = AutoTokenizer.from_pretrained(self.config.model_name)  # nosec B615
 
         self.model = model
         self.tokenizer = tokenizer

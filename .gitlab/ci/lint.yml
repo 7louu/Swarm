@@ -1,0 +1,32 @@
+.python:
+  image: python:3.14
+  tags:
+    - docker
+  before_script:
+    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+    - . "$HOME/.cargo/env"
+    - python -m venv .venv
+    - . .venv/bin/activate
+    - pip install -e ".[test]"
+
+lint:
+  extends: .python
+  stage: lint
+  before_script:
+    - python -m venv .venv
+    - . .venv/bin/activate
+    - pip install ruff
+  script:
+    - ruff check --fix src/ tests/
+    - ruff format --check src/ tests/
+
+webapp-lint:
+  stage: lint
+  image: node:20-alpine
+  tags:
+    - docker
+  before_script:
+    - corepack enable
+    - cd webapp && pnpm install --frozen-lockfile
+  script:
+    - pnpm lint

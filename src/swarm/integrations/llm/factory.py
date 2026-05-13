@@ -12,6 +12,12 @@ def make_llm_service(
 ) -> BaseLLMService:
     backend = config.local_llm_backend
 
+    if backend == "fake":
+        from swarm.integrations.llm.fake_chat_model import FakeLLMService
+
+        logging.info("LLM backend: fake for testing")
+        return FakeLLMService()
+
     if backend == "transformers":
         from swarm.integrations.llm.service import LLMService
 
@@ -45,5 +51,5 @@ def make_llm_service(
         return GroqLLMService(config=config)
 
     raise ValueError(
-        f"Unknown SWARM_LOCAL_LLM_BACKEND value: {backend!r}. Expected 'transformers', 'ollama', or 'groq'."
+        f"Unknown SWARM_LOCAL_LLM_BACKEND value: {backend!r}. Expected 'transformers', 'ollama', 'groq', or 'fake'."
     )

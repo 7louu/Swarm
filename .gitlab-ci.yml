@@ -1,35 +1,44 @@
 stages:
   - lint
   - test
+  - build
+  - security
+  - deploy
 
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  FASTEMBED_CACHE_PATH: "$CI_PROJECT_DIR/.cache/fastembed"
+  POSTGRES_DB: swarm_test
+  POSTGRES_USER: test
+  POSTGRES_PASSWORD: test
+  REDIS_PASSWORD: testpassword
+  SWARM_DATABASE_URL: "postgresql+asyncpg://test:test@postgres:5432/swarm_test"
+  SWARM_REDIS_HOST: redis
+  SWARM_REDIS_PORT: "6379"
+  SWARM_REDIS_PASSWORD: testpassword
+  SWARM_QDRANT_HOST: qdrant
+  SWARM_QDRANT_PORT: "6333"
+  SWARM_SMTP_HOST: ""
+  SWARM_LOCAL_LLM_BACKEND: fake
+  SWARM_AUTH_REQUIRE_EMAIL_VERIFICATION: "false"
 
 cache:
   key: "$CI_COMMIT_REF_SLUG"
   paths:
     - .cache/pip
+    - .cache/fastembed
 
 workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
 
-lint:
-  stage: lint
-  image: python:3.10
-  tags:
-    - docker
-  script:
-    - pip install ruff
-    - ruff check src/ tests/
-    - ruff format --check src/ tests/
-
-test:
-  stage: test
-  image: python:3.10
-  tags:
-    - docker
-  script:
-    - pip install -e .
-    - pytest -m "not gpu" tests/
+include:
+  - local: .gitlab/ci/lint.yml
+  - local: .gitlab/ci/test.yml
+  - local: .gitlab/ci/build.yml
+  - local: .gitlab/ci/security.yml
+  - template: Security/SAST.gitlab-ci.yml
+  - template: Security/Secret-Detection.gitlab-ci.yml

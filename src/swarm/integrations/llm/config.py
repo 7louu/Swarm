@@ -17,7 +17,7 @@ class LLMIntegrationConfig(BaseSettings):
     do_sample: bool = True
     device: str = "cuda:0"
 
-    local_llm_backend: Literal["transformers", "ollama", "groq"] = Field(
+    local_llm_backend: Literal["transformers", "ollama", "groq", "fake"] = Field(
         default="groq", validation_alias="SWARM_LOCAL_LLM_BACKEND"
     )
     ollama_base_url: str = Field(default="http://localhost:11434/v1", validation_alias="SWARM_OLLAMA_BASE_URL")
