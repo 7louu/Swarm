@@ -13,6 +13,7 @@ import { AgentHandle } from "./agent-handle";
 import { AgentTrailChip } from "./agent-trail-chip";
 import { MarkdownContent } from "./markdown-content";
 import { MessageTimestamp } from "./message-timestamp";
+import { ToolCallStrip } from "./tool-call-strip";
 
 interface AssistantMessageProps {
   message: ChatViewMessage;
@@ -81,6 +82,9 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
           <AgentHandle agent={persona} />
           {isDisabled ? <AgentDisabledBadge size="sm" /> : null}
         </div>
+        {!isDisabled && !message.provisional ? (
+          <ToolCallStrip trail={trail} toolCalls={message.tool_calls} />
+        ) : null}
         <div
           className={cn(
             "relative rounded-2xl rounded-tl-sm px-4 py-3 shadow-sm",

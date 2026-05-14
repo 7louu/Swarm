@@ -16,6 +16,7 @@ import {
   historyToViewMessages,
   useCreateSessionMutation,
   useHistoryQuery,
+  useLiveToolCalls,
   useLiveTrail,
   useResumeMutation,
   useSendMessageMutation,
@@ -42,6 +43,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
   const streamPhase = streamPhaseQuery.data ?? { status: "idle" as const };
   const liveTrailQuery = useLiveTrail(sessionId);
   const liveTrail = liveTrailQuery.data ?? [];
+  const liveToolCallsQuery = useLiveToolCalls(sessionId);
+  const liveToolCalls = liveToolCallsQuery.data ?? [];
   const skillsQuery = useSkillsQuery();
   const skills = skillsQuery.data?.skills ?? [];
 
@@ -196,6 +199,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
                 messages={viewMessages}
                 phase={streamPhase}
                 liveTrail={liveTrail}
+                liveToolCalls={liveToolCalls}
                 onCancel={handleCancel}
                 onRetryMessage={handleRetryMessage}
                 onEditMessage={handleEditMessage}
@@ -206,7 +210,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
       </ScrollArea>
 
       <div className="border-t border-border/60 bg-background/70 backdrop-blur-md">
-        <div className="mx-auto w-full max-w-3xl px-4 py-3 md:px-6 md:py-4">
+        <div className="mx-auto w-full max-w-2xl px-4 py-3 md:px-6 md:py-4">
           {isInterrupted ? (
             <HitlPromptBubble
               question={streamPhase.question}

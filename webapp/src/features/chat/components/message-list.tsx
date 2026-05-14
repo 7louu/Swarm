@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/utils";
-import type { TrailEntry } from "@/types";
+import type { ToolCallEntry, TrailEntry } from "@/types";
 import type { ChatViewMessage } from "../types";
 import type { ChatStreamPhase } from "../queries";
 import { AssistantMessage } from "./assistant-message";
@@ -14,6 +14,7 @@ interface MessageListProps {
   messages: readonly ChatViewMessage[];
   phase: ChatStreamPhase;
   liveTrail: readonly TrailEntry[];
+  liveToolCalls: readonly ToolCallEntry[];
   onCancel?: () => void;
   className?: string;
   onRetryMessage?: (message: ChatViewMessage) => void;
@@ -31,6 +32,7 @@ export function MessageList({
   messages,
   phase,
   liveTrail,
+  liveToolCalls,
   onCancel,
   className,
   onRetryMessage,
@@ -80,12 +82,19 @@ export function MessageList({
           );
         })}
         {traceVisible ? (
-          <ThinkingTrace
-            key="thinking-trace"
-            phase={phase}
-            trail={liveTrail}
-            onCancel={onCancel}
-          />
+          <div className="flex gap-3">
+            <div className="w-8 shrink-0" aria-hidden="true" />
+            <div className="flex min-w-0 flex-1">
+              <ThinkingTrace
+                key="thinking-trace"
+                phase={phase}
+                trail={liveTrail}
+                toolCalls={liveToolCalls}
+                onCancel={onCancel}
+                className="flex-1"
+              />
+            </div>
+          </div>
         ) : null}
       </AnimatePresence>
       <div ref={bottomRef} aria-hidden="true" />

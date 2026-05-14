@@ -34,6 +34,7 @@ class ChatHistoryMessage(BaseModel):
     agent_name: Optional[str] = None
     disabled_agent: Optional[str] = None
     trail: Optional[list[dict]] = None
+    tool_calls: Optional[list[dict]] = None
 
 
 class ChatHistoryResponse(BaseModel):

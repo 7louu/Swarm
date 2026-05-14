@@ -1,9 +1,9 @@
 import os
 
-os.environ.setdefault("SWARM_DATABASE_URL", "postgresql+asyncpg://test:test@localhost:5432/testdb")
+os.environ.setdefault("SWARM_DATABASE_URL", "postgresql+asyncpg://test:test@localhost:55432/swarm_test")
 os.environ.setdefault("SWARM_DB_ENCRYPTION_KEY", "a" * 64)
 os.environ.setdefault("SWARM_REDIS_HOST", "localhost")
-os.environ.setdefault("SWARM_REDIS_PORT", "6379")
+os.environ.setdefault("SWARM_REDIS_PORT", "56379")
 os.environ.setdefault("SWARM_REDIS_PASSWORD", "testpassword")
 os.environ.setdefault("SWARM_OPENROUTER_API_KEY", "test-key")
 os.environ.setdefault("SWARM_OPENROUTER_MODEL", "test-model")
@@ -47,6 +47,6 @@ os.environ.setdefault("SWARM_SMTP_USE_TLS", "false")
 os.environ.setdefault("SWARM_EMAIL_FROM_ADDRESS", "no-reply@example.com")
 os.environ.setdefault("SWARM_EMAIL_FROM_NAME", "Swarm Test")
 os.environ.setdefault("SWARM_QDRANT_HOST", "localhost")
-os.environ.setdefault("SWARM_QDRANT_PORT", "6333")
+os.environ.setdefault("SWARM_QDRANT_PORT", "56333")
 os.environ["LANGCHAIN_TRACING_V2"] = "false"
 os.environ["LANGSMITH_TRACING_V2"] = "false"

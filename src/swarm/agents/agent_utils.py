@@ -9,6 +9,7 @@ from uuid import UUID
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
+from langgraph.config import get_stream_writer
 from langgraph.graph import END
 from langgraph.types import Command
 from sqlalchemy import select
@@ -19,8 +20,9 @@ from swarm.agents.handoff_tools import (
     FinishTurnTool,
     RequestHandoffTool,
 )
-from swarm.agents.registry import AGENT_REGISTRY
+from swarm.agents.registry import AGENT_REGISTRY, get_display_name
 from swarm.agents.state import AgentState
+from swarm.agents.tool_labels import get_tool_label
 from swarm.agents.tool_registry import ToolRegistry
 from swarm.database.models.user_agent_preference import UserAgentPreference
 from swarm.integrations.llm.base import BaseLLMService
@@ -94,6 +96,18 @@ def _format_rag_results(results: list[SearchResult]) -> str:
         source = hit.metadata.get("filename") or "unknown"
         sections.append(f"[{idx}] {title} (source: {source})\n{hit.document}")
     return "\n\n---\n\n".join(sections)
+
+
+def _emit_tool_event(name: str, data: dict) -> None:
+    try:
+        writer = get_stream_writer()
+    except Exception:
+        return
+    try:
+        writer({"name": name, "data": data})
+    except Exception:
+        # Writer failures must never break agent execution.
+        pass
 
 
 def _format_tool_result(result: Any) -> str:
@@ -363,6 +377,16 @@ async def execute_agent_node(
                     if tool_name == FINISH_TURN_TOOL_NAME:
                         finish_signal = dict(tool_args)
                         signal_seen_this_iteration = True
+                        _emit_tool_event(
+                            "tool_end",
+                            {
+                                "call_id": tool_call_id,
+                                "tool_name": tool_name,
+                                "display_label": get_tool_label(tool_name),
+                                "agent": agent_name,
+                                "success": True,
+                            },
+                        )
                         ack = ToolMessage(
                             content="acknowledged",
                             tool_call_id=tool_call_id,
@@ -378,12 +402,24 @@ async def execute_agent_node(
                             handoff_signal = dict(tool_args)
                             signal_seen_this_iteration = True
                             ack_content = "acknowledged"
+                            handoff_label = f"Handing off to {get_display_name(target)}"
                         else:
                             # Invalid target: surface error in tool message
                             # so the LLM can correct on the next iteration.
                             ack_content = f"Error: unknown target_agent '{target}'. Valid: " + ", ".join(
                                 sorted(AGENT_REGISTRY.keys())
                             )
+                            handoff_label = get_tool_label(tool_name)
+                        _emit_tool_event(
+                            "tool_end",
+                            {
+                                "call_id": tool_call_id,
+                                "tool_name": tool_name,
+                                "display_label": handoff_label,
+                                "agent": agent_name,
+                                "success": target in AGENT_REGISTRY,
+                            },
+                        )
                         ack = ToolMessage(
                             content=ack_content,
                             tool_call_id=tool_call_id,
@@ -401,6 +437,16 @@ async def execute_agent_node(
                             tool_call_id=tool_call_id,
                             name=tool_name,
                         )
+                        _emit_tool_event(
+                            "tool_end",
+                            {
+                                "call_id": tool_call_id,
+                                "tool_name": tool_name,
+                                "display_label": get_tool_label(tool_name),
+                                "agent": agent_name,
+                                "success": False,
+                            },
+                        )
                         await _log_tool_call(
                             session,
                             session_id=session_id,
@@ -412,6 +458,15 @@ async def execute_agent_node(
                             error_message="ToolNotFound",
                         )
                     else:
+                        _emit_tool_event(
+                            "tool_start",
+                            {
+                                "call_id": tool_call_id,
+                                "tool_name": tool_name,
+                                "display_label": get_tool_label(tool_name),
+                                "agent": agent_name,
+                            },
+                        )
                         tool_start = time.perf_counter()
                         try:
                             result = await asyncio.wait_for(
@@ -422,6 +477,16 @@ async def execute_agent_node(
                                 content=_format_tool_result(result),
                                 tool_call_id=tool_call_id,
                                 name=tool_name,
+                            )
+                            _emit_tool_event(
+                                "tool_end",
+                                {
+                                    "call_id": tool_call_id,
+                                    "tool_name": tool_name,
+                                    "display_label": get_tool_label(tool_name),
+                                    "agent": agent_name,
+                                    "success": True,
+                                },
                             )
                             await _log_tool_call(
                                 session,
@@ -449,6 +514,16 @@ async def execute_agent_node(
                                 tool_call_id=tool_call_id,
                                 name=tool_name,
                             )
+                            _emit_tool_event(
+                                "tool_end",
+                                {
+                                    "call_id": tool_call_id,
+                                    "tool_name": tool_name,
+                                    "display_label": get_tool_label(tool_name),
+                                    "agent": agent_name,
+                                    "success": False,
+                                },
+                            )
                             await _log_tool_call(
                                 session,
                                 session_id=session_id,
@@ -472,6 +547,16 @@ async def execute_agent_node(
                                 content=f"Error executing tool: {type(tool_err).__name__}",
                                 tool_call_id=tool_call_id,
                                 name=tool_name,
+                            )
+                            _emit_tool_event(
+                                "tool_end",
+                                {
+                                    "call_id": tool_call_id,
+                                    "tool_name": tool_name,
+                                    "display_label": get_tool_label(tool_name),
+                                    "agent": agent_name,
+                                    "success": False,
+                                },
                             )
                             await _log_tool_call(
                                 session,

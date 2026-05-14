@@ -4,13 +4,14 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronRight, Sparkles, Square } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { AgentName, TrailEntry } from "@/types";
+import type { AgentName, ToolCallEntry, TrailEntry } from "@/types";
 import { getAgentMeta } from "../lib/agent-meta";
 import type { ChatStreamPhase } from "../queries";
 
 interface ThinkingTraceProps {
   phase: ChatStreamPhase;
   trail: readonly TrailEntry[];
+  toolCalls: readonly ToolCallEntry[];
   onCancel?: () => void;
   className?: string;
 }
@@ -20,6 +21,7 @@ interface Step {
   label: string;
   agent: AgentName | null;
   done: boolean;
+  failed?: boolean;
 }
 
 /**
@@ -36,6 +38,7 @@ interface Step {
 export function ThinkingTrace({
   phase,
   trail,
+  toolCalls,
   onCancel,
   className,
 }: ThinkingTraceProps) {
@@ -46,7 +49,7 @@ export function ThinkingTrace({
     phase.status === "thinking" ||
     phase.status === "agent_active";
 
-  const steps = useMemo<Step[]>(() => buildSteps(phase, trail), [phase, trail]);
+  const steps = useMemo<Step[]>(() => buildSteps(phase, trail, toolCalls), [phase, trail, toolCalls]);
   const activeStep = steps[steps.length - 1];
   const completedSteps = steps.slice(0, -1);
 
@@ -156,7 +159,11 @@ export function ThinkingTrace({
                   transition={{ duration: 0.18, delay: i * 0.02 }}
                   className="flex items-center gap-2 text-xs text-muted-foreground/90"
                 >
-                  <CompletedDot agent={step.agent} />
+                  {step.failed ? (
+                    <FailedDot />
+                  ) : (
+                    <CompletedDot agent={step.agent} />
+                  )}
                   <span className="truncate">{step.label}</span>
                 </motion.li>
               ))}
@@ -208,6 +215,15 @@ function CompletedDot({ agent }: { agent: AgentName | null }) {
   );
 }
 
+function FailedDot() {
+  return (
+    <span
+      className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-destructive/70"
+      aria-hidden="true"
+    />
+  );
+}
+
 /**
  * Derive an ordered list of steps for the trace. The active step is always
  * the last one. Trail entries are exposed as completed steps; the active
@@ -218,7 +234,8 @@ function CompletedDot({ agent }: { agent: AgentName | null }) {
  */
 function buildSteps(
   phase: ChatStreamPhase,
-  trail: readonly TrailEntry[]
+  trail: readonly TrailEntry[],
+  toolCalls: readonly ToolCallEntry[]
 ): Step[] {
   const steps: Step[] = [];
 
@@ -252,6 +269,25 @@ function buildSteps(
   } else if (phase.status === "thinking") {
     // Same — keep "Thinking" but mark earlier steps as done.
   } else if (phase.status === "agent_active") {
+    // Inject completed/pending tool call sub-steps before the active agent step.
+    for (const tc of toolCalls) {
+      if (tc.status === "pending") {
+        steps.push({
+          key: `tool-${tc.call_id}`,
+          label: tc.display_label,
+          agent: null,
+          done: false,
+        });
+      } else {
+        steps.push({
+          key: `tool-${tc.call_id}`,
+          label: tc.display_label,
+          agent: null,
+          done: true,
+          failed: tc.status === "failed",
+        });
+      }
+    }
     const meta = phase.agent ? getAgentMeta(phase.agent) : null;
     steps.push({
       key: `step-active-${phase.agent ?? "unknown"}`,

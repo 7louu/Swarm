@@ -72,6 +72,14 @@ export interface ChatMessageResponse {
   disabled_agent?: string | null;
 }
 
+export interface ToolCallEntry {
+  call_id: string;
+  tool_name: string;
+  display_label: string;
+  agent: string;
+  status: "pending" | "done" | "failed";
+}
+
 export interface TrailEntry {
   hop: number;
   from: AgentName | null;
@@ -106,6 +114,7 @@ export interface ChatHistoryMessage {
   // `content` field is empty and `_streaming_content` accumulates tokens.
   _provisional?: boolean;
   _streaming_content?: string;
+  tool_calls?: ToolCallEntry[];
 }
 
 export interface ChatErrorEnvelope {

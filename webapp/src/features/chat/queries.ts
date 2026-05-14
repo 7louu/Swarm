@@ -11,6 +11,7 @@ import type {
   ChatMessageResponse,
   ChatSession,
   ChatSessionListResponse,
+  ToolCallEntry,
   TrailEntry,
 } from "@/types";
 import { ApiResponseError } from "@/lib/api";
@@ -28,6 +29,8 @@ export const chatKeys = {
     [...chatKeys.all, "stream-phase", sessionId] as const,
   liveTrail: (sessionId: string) =>
     [...chatKeys.all, "live-trail", sessionId] as const,
+  liveToolCalls: (sessionId: string) =>
+    [...chatKeys.all, "live-tool-calls", sessionId] as const,
   saved: (sessionId: string) =>
     [...chatKeys.all, "saved", sessionId] as const,
 };
@@ -63,6 +66,18 @@ export function useLiveTrail(sessionId: string | null) {
     queryKey: sessionId
       ? chatKeys.liveTrail(sessionId)
       : [...chatKeys.all, "live-trail", "none"],
+    queryFn: () => [],
+    enabled: Boolean(sessionId),
+    staleTime: Infinity,
+    initialData: [],
+  });
+}
+
+export function useLiveToolCalls(sessionId: string | null) {
+  return useQuery<ToolCallEntry[]>({
+    queryKey: sessionId
+      ? chatKeys.liveToolCalls(sessionId)
+      : [...chatKeys.all, "live-tool-calls", "none"],
     queryFn: () => [],
     enabled: Boolean(sessionId),
     staleTime: Infinity,
@@ -219,6 +234,21 @@ interface WsTurnResult {
  * provisional streaming bubble (token accumulation), and the saved-indicator
  * flash on `done`. Throws `WsStreamError` on server-side `error` events.
  */
+
+/**
+ * Strip trailing JSON blobs that some models echo into the content field
+ * alongside tool_calls. This mirrors the backend _TRAILING_JSON_RE regex
+ * and acts as a client-side safety net in case a format slips through.
+ */
+function stripToolCallJson(raw: string): string {
+  return raw
+    .replace(
+      /\s*\{\s*"(?:tool|summary|success|arguments|data|name|signal)"\s*:[\s\S]*$/,
+      "",
+    )
+    .trim();
+}
+
 async function runWsTurn(
   qc: ReturnType<typeof useQueryClient>,
   sessionId: string,
@@ -373,6 +403,43 @@ async function runWsTurn(
           );
           break;
         }
+        case "tool_start": {
+          const callId = data.call_id as string;
+          qc.setQueryData<ToolCallEntry[]>(
+            chatKeys.liveToolCalls(sessionId),
+            (prev) => {
+              const existing = prev ?? [];
+              if (existing.some((e) => e.call_id === callId)) return existing;
+              return [
+                ...existing,
+                {
+                  call_id: callId,
+                  tool_name: data.tool_name as string,
+                  display_label: data.display_label as string,
+                  agent: data.agent as string,
+                  status: "pending",
+                },
+              ];
+            }
+          );
+          break;
+        }
+        case "tool_end": {
+          const callId = data.call_id as string;
+          const success = data.success as boolean;
+          qc.setQueryData<ToolCallEntry[]>(
+            chatKeys.liveToolCalls(sessionId),
+            (prev) => {
+              if (!prev) return prev;
+              return prev.map((e) =>
+                e.call_id === callId
+                  ? { ...e, status: success ? "done" : "failed" }
+                  : e
+              );
+            }
+          );
+          break;
+        }
         case "token": {
           const chunk = (data.chunk as string) ?? "";
           if (!chunk) break;
@@ -399,7 +466,7 @@ async function runWsTurn(
         case "final": {
           sawTerminal = true;
           finalAgent = (data.agent as string) ?? finalAgent;
-          finalContent = (data.content as string) ?? "";
+          finalContent = stripToolCallJson((data.content as string) ?? "");
           finalDisabledAgent =
             (data.disabled_agent as string | null) ?? null;
           const trailFromEvent = data.trail as TrailEntry[] | undefined;
@@ -435,6 +502,7 @@ async function runWsTurn(
                     agent_name: finalAgent,
                     disabled_agent: finalDisabledAgent,
                     _trail: finalTrail,
+                    tool_calls: (data.tool_calls as ToolCallEntry[]) ?? [],
                   } as ChatHistoryResponse["messages"][number] & {
                     _trail?: TrailEntry[];
                   },
@@ -470,6 +538,7 @@ async function runWsTurn(
                 ? { ...prev, pending_interrupt: { question, hop } }
                 : prev
           );
+          qc.setQueryData<ToolCallEntry[]>(chatKeys.liveToolCalls(sessionId), []);
           break;
         }
         case "done": {
@@ -478,6 +547,7 @@ async function runWsTurn(
             chatKeys.streamPhase(sessionId),
             { status: "done" }
           );
+          qc.setQueryData<ToolCallEntry[]>(chatKeys.liveToolCalls(sessionId), []);
           // Phase C: brief "saved" flash so the UI can show a checkpoint
           // indicator next to the active session.
           qc.setQueryData<boolean>(chatKeys.saved(sessionId), true);
@@ -489,6 +559,7 @@ async function runWsTurn(
         case "error": {
           sawTerminal = true;
           removeProvisionalBubble();
+          qc.setQueryData<ToolCallEntry[]>(chatKeys.liveToolCalls(sessionId), []);
           const err = new Error(
             (data.message as string) ?? "Agent stream failed"
           ) as WsStreamError;
@@ -603,6 +674,7 @@ export function useSendMessageMutation() {
       // Reset the live hop trail for the new turn so the ThinkingTrace
       // starts from a clean slate.
       qc.setQueryData<TrailEntry[]>(chatKeys.liveTrail(sessionId), []);
+      qc.setQueryData<ToolCallEntry[]>(chatKeys.liveToolCalls(sessionId), []);
 
       return { optimisticId, provisionalId, sessionId };
     },

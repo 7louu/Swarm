@@ -22,23 +22,32 @@ from swarm.memory import RedisStore
 from swarm.prompts.context_builder import ContextBuilder
 
 _TOOL_RESPONSE_REPR_RE = re.compile(r"^\s*ToolResponse\(.*\)\s*$", re.DOTALL)
-_SUMMARY_JSON_RE = re.compile(r'^\s*\{\s*"summary"\s*:\s*"(.+?)"\s*\}\s*$', re.DOTALL)
+_TRAILING_JSON_RE = re.compile(
+    r"\s*\{\s*\"(?:tool|summary|success|arguments|data|name)\"\s*:.*$",
+    re.DOTALL,
+)
+# Matches a content string that is *entirely* a JSON object (possibly
+# wrapped in whitespace) — used to detect tool-call arg blobs that some
+# models emit in the content field alongside the function call.
+_PURE_JSON_RE = re.compile(r"^\s*\{.*\}\s*$", re.DOTALL)
 
 
-def _sanitize_wire_content(content: str) -> str:
+def _sanitize_wire_content(content: str, strip_leading_json: bool = False) -> str:
     if not isinstance(content, str):
         return content
     stripped = content.strip()
     if not stripped:
         return content
-    # finish_turn args leak: `{"summary": "..."}` rendered as the whole reply.
-    m = _SUMMARY_JSON_RE.match(stripped)
-    if m:
-        return ""
     # Pure ToolResponse(...) repr leak: drop entirely (caller will fall back).
     if _TOOL_RESPONSE_REPR_RE.match(stripped):
         return ""
-    return content
+    # When the caller knows this is a message that also has tool_calls, apply
+    # aggressive sanitization: if the entire content is a JSON object it is
+    # almost certainly a tool-call arg blob, not user-facing prose.
+    if strip_leading_json and _PURE_JSON_RE.match(stripped):
+        return ""
+    cleaned = _TRAILING_JSON_RE.sub("", content)
+    return cleaned
 
 
 def _trail_to_wire(trail: list[dict]) -> list[dict]:
@@ -218,11 +227,19 @@ class ConversationService:
         start_time: float,
     ):
         accumulated_trail: list[dict] = []
+        accumulated_tool_calls: list[dict] = []
         last_content: str = ""
         last_agent: str = "supervisor"
         last_disabled_agent: Optional[str] = None
         last_specialist_agent: Optional[str] = None
         last_supervisor_reason: str = ""
+        # Per-agent rolling buffer of streamed tokens. Each chunk is appended
+        # to the buffer, the full buffer is sanitized (to detect and lop off
+        # trailing JSON-blob leaks), and only the delta vs what was already
+        # emitted is yielded as a `token` event. This keeps the live UI clean
+        # even when the LLM mid-stream starts spilling a JSON tool call as text.
+        token_buffer: dict[str, str] = {}
+        emitted_safe: dict[str, str] = {}
         # Tracks which specialist nodes have emitted at least one streaming
         # token chunk on this turn. Used to (a) emit `agent_started` on the
         # first token instead of waiting for the node to finish, and (b)
@@ -236,8 +253,18 @@ class ConversationService:
             # When a list of modes is passed, each item is a (mode, payload)
             # tuple instead of a bare payload.
             async for mode, chunk in self.agent_graph.astream(
-                stream_input, config=config, stream_mode=["updates", "messages"]
+                stream_input, config=config, stream_mode=["updates", "messages", "custom"]
             ):
+                if mode == "custom":
+                    event_name = chunk.get("name") if isinstance(chunk, dict) else None
+                    event_data = chunk.get("data", {}) if isinstance(chunk, dict) else {}
+                    if event_name == "tool_start":
+                        yield {"event": "tool_start", "data": event_data}
+                    elif event_name == "tool_end":
+                        yield {"event": "tool_end", "data": event_data}
+                        accumulated_tool_calls.append(event_data)
+                    continue
+
                 if mode == "messages":
                     # `chunk` is (AIMessageChunk, metadata). The supervisor's
                     # streaming JSON output is internal; only specialist
@@ -245,6 +272,10 @@ class ConversationService:
                     msg_chunk, meta = chunk
                     node_name = (meta or {}).get("langgraph_node")
                     if node_name in (None, "supervisor"):
+                        continue
+                    # Chunks with tool_call_chunks carry streaming tool-call
+                    # argument JSON — never surface these as visible tokens.
+                    if getattr(msg_chunk, "tool_call_chunks", None):
                         continue
                     content = getattr(msg_chunk, "content", "")
                     if not isinstance(content, str) or not content:
@@ -255,10 +286,24 @@ class ConversationService:
                             "event": "agent_started",
                             "data": {"agent": node_name},
                         }
-                    yield {
-                        "event": "token",
-                        "data": {"agent": node_name, "chunk": content},
-                    }
+                    # Append to running buffer, sanitize the whole buffer
+                    # (so trailing JSON leaks are stripped even mid-stream),
+                    # and emit only the delta vs what we already sent.
+                    buf = token_buffer.get(node_name, "") + content
+                    token_buffer[node_name] = buf
+                    safe = _sanitize_wire_content(buf)
+                    prev = emitted_safe.get(node_name, "")
+                    if safe.startswith(prev) and len(safe) > len(prev):
+                        delta = safe[len(prev) :]
+                        emitted_safe[node_name] = safe
+                        yield {
+                            "event": "token",
+                            "data": {"agent": node_name, "chunk": delta},
+                        }
+                    # If `safe` shrank vs `prev` (the buffer crossed into a
+                    # JSON blob that got stripped), we just stop emitting —
+                    # the prior tokens are already rendered and the final
+                    # canonical `last_content` will reconcile on commit.
                     continue
 
                 # mode == "updates": chunk is {node_name: update_dict}
@@ -316,7 +361,14 @@ class ConversationService:
                         }
                     for msg in node_update.get("messages") or []:
                         if isinstance(msg, AIMessage) and isinstance(msg.content, str) and msg.content.strip():
-                            sanitized = _sanitize_wire_content(msg.content)
+                            # If this message also carries tool_calls it is an
+                            # internal routing signal. Apply aggressive JSON
+                            # stripping so args blobs never reach the UI.
+                            has_tool_calls = bool(getattr(msg, "tool_calls", None))
+                            sanitized = _sanitize_wire_content(
+                                msg.content,
+                                strip_leading_json=has_tool_calls,
+                            )
                             if not sanitized.strip():
                                 # Pure tool/handoff payload leaked through —
                                 # do not render an empty bubble for it.
@@ -430,6 +482,33 @@ class ConversationService:
 
         wire_trail = _trail_to_wire(accumulated_trail)
 
+        # Persist trail + tool_calls on the last AIMessage in the checkpoint
+        # so they survive page reload and are returned by the history endpoint.
+        if snap is not None:
+            snap_values = getattr(snap, "values", None) or {}
+            snap_messages = snap_values.get("messages") or []
+            for raw_msg in reversed(snap_messages):
+                if isinstance(raw_msg, AIMessage):
+                    try:
+                        old_kwargs = dict(getattr(raw_msg, "additional_kwargs", None) or {})
+                        old_kwargs["trail"] = wire_trail
+                        old_kwargs["tool_calls_made"] = accumulated_tool_calls
+                        updated = AIMessage(
+                            content=raw_msg.content,
+                            id=raw_msg.id,
+                            name=getattr(raw_msg, "name", None),
+                            tool_calls=list(getattr(raw_msg, "tool_calls", None) or []),
+                            additional_kwargs=old_kwargs,
+                        )
+                        await self.agent_graph.aupdate_state(config, {"messages": [updated]})
+                    except Exception as exc:
+                        logging.warning(
+                            "ConversationService: failed to persist trail/tool_calls to checkpoint: %s",
+                            exc,
+                            extra={"session_id": session_id},
+                        )
+                    break
+
         yield {
             "event": "final",
             "data": {
@@ -438,6 +517,7 @@ class ConversationService:
                 "trail": wire_trail,
                 "disabled_agent": last_disabled_agent,
                 "reason": last_supervisor_reason,
+                "tool_calls": accumulated_tool_calls,
             },
         }
 

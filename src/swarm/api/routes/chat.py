@@ -188,12 +188,16 @@ async def get_history(
                 timestamp=ts,
                 agent_name=getattr(raw, "name", None),
                 disabled_agent=extras.get("disabled_agent") if wire_type == "assistant" else None,
-                trail=None,
+                trail=extras.get("trail"),
+                tool_calls=extras.get("tool_calls_made"),
             )
         )
 
-    # Surface the per-conversation trail on the most recent assistant
-    if wire_trail:
+    # For any assistant message that doesn't yet have a per-message trail
+    # (older turns written before trail persistence was added), fall back to
+    # surfacing the full session trail on the most recent assistant message.
+    has_per_msg_trail = any(m.trail is not None for m in messages if m.type == "assistant")
+    if not has_per_msg_trail and wire_trail:
         for msg in reversed(messages):
             if msg.type == "assistant":
                 msg.trail = wire_trail

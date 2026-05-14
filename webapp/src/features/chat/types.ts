@@ -1,4 +1,4 @@
-import type { AgentName, ChatHistoryMessage, MessageType, TrailEntry } from "@/types";
+import type { AgentName, ChatHistoryMessage, MessageType, ToolCallEntry, TrailEntry } from "@/types";
 import { normalizeAgentName } from "./lib/message-utils";
 
 /**
@@ -29,6 +29,7 @@ export interface ChatViewMessage {
   // suppress the copy button.
   provisional?: boolean;
   streaming_content?: string;
+  tool_calls?: ToolCallEntry[];
 }
 
 export function toViewMessage(
@@ -51,5 +52,6 @@ export function toViewMessage(
     trail: msg._trail ?? msg.trail ?? undefined,
     provisional: msg._provisional,
     streaming_content: msg._streaming_content,
+    tool_calls: msg.tool_calls,
   };
 }
