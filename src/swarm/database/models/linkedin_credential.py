@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy import Column, ForeignKey, Unicode, UniqueConstraint, text
-from sqlalchemy_utils import EncryptedType
+from sqlalchemy_utils import StringEncryptedType
 from sqlalchemy_utils.types.encrypted.encrypted_type import AesEngine
 from sqlmodel import Field, SQLModel
 
@@ -31,10 +31,10 @@ class LinkedinCredential(SQLModel, table=True):
             index=True,
         )
     )
-    access_token: str = Field(sa_column=Column(EncryptedType(Unicode, config.encryption_key, AesEngine, "pkcs5")))
+    access_token: str = Field(sa_column=Column(StringEncryptedType(Unicode, config.encryption_key, AesEngine, "pkcs5")))
     refresh_token: Optional[str] = Field(
         sa_column=Column(
-            EncryptedType(Unicode, config.encryption_key, AesEngine, "pkcs5"),
+            StringEncryptedType(Unicode, config.encryption_key, AesEngine, "pkcs5"),
             nullable=True,
         )
     )

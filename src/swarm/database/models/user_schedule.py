@@ -4,6 +4,7 @@ from enum import Enum
 from typing import Optional
 
 from sqlalchemy import Column, ForeignKey, text
+from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
@@ -25,7 +26,17 @@ class UserSchedule(SQLModel, table=True):
         )
     )
     label: str
-    frequency: ScheduleFrequency = Field(default=ScheduleFrequency.DAILY)
+    frequency: ScheduleFrequency = Field(
+        default=ScheduleFrequency.DAILY,
+        sa_column=Column(
+            SAEnum(
+                ScheduleFrequency,
+                name="schedulefrequency",
+                values_callable=lambda enum_cls: [e.value for e in enum_cls],
+            ),
+            nullable=False,
+        ),
+    )
     hour: int = Field(default=9, ge=0, le=23)
     day_of_week: Optional[int] = Field(default=None, ge=0, le=6)
     action: str = Field(default="content_generation")
