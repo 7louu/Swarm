@@ -7,7 +7,10 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from swarm.database.repositories.ticket_repository import HubspotNotConnectedError
+from swarm.database.repositories.ticket_repository import (
+    HubspotNotConnectedError,
+    _ensure_valid_hubspot_token,
+)
 
 
 class LeadSource(str, Enum):
@@ -212,4 +215,5 @@ async def make_lead_repository(
     if credential is None:
         raise HubspotNotConnectedError("User has not connected a HubSpot account.")
 
-    return HubspotLeadRepository(hubspot_client, credential.access_token)
+    access_token = await _ensure_valid_hubspot_token(credential, hubspot_client, session)
+    return HubspotLeadRepository(hubspot_client, access_token)

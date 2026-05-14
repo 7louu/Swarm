@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from enum import Enum
 from typing import Optional
 from uuid import UUID
@@ -185,6 +185,34 @@ class HubspotTicketRepository:
         return to_dto(full)
 
 
+# Refresh the access token when it is within this window of expiry.
+_HUBSPOT_REFRESH_BUFFER = timedelta(minutes=5)
+
+
+async def _ensure_valid_hubspot_token(
+    credential,
+    hubspot_client,
+    session: AsyncSession,
+) -> str:
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if credential.token_expires_at > now + _HUBSPOT_REFRESH_BUFFER:
+        return credential.access_token
+
+    if not credential.refresh_token:
+        raise HubspotNotConnectedError("HubSpot access token is expired and no refresh token is available.")
+
+    token_data = await hubspot_client.refresh_access_token(credential.refresh_token)
+    if not token_data:
+        raise HubspotNotConnectedError("Failed to refresh HubSpot access token — please reconnect.")
+
+    credential.access_token = token_data["access_token"]
+    if "refresh_token" in token_data:
+        credential.refresh_token = token_data["refresh_token"]
+    credential.token_expires_at = now + timedelta(seconds=token_data["expires_in"])
+    await session.commit()
+    return credential.access_token
+
+
 async def make_ticket_repository(
     user_id: UUID,
     session: AsyncSession,
@@ -206,4 +234,5 @@ async def make_ticket_repository(
     if credential is None:
         raise HubspotNotConnectedError("User has not connected a HubSpot account.")
 
-    return HubspotTicketRepository(hubspot_client, credential.access_token)
+    access_token = await _ensure_valid_hubspot_token(credential, hubspot_client, session)
+    return HubspotTicketRepository(hubspot_client, access_token)

@@ -8,7 +8,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from swarm.database.models.jira_credential import JiraCredential
-from swarm.database.repositories.task_repository import JiraNotConnectedError
+from swarm.database.repositories.task_repository import (
+    JiraNotConnectedError,
+    _ensure_valid_atlassian_token,
+)
 from swarm.integrations.atlassian.client import AtlassianApiError
 
 
@@ -157,5 +160,6 @@ async def make_project_repository(
     if credential is None:
         raise JiraNotConnectedError("User has not connected an Atlassian account.")
 
+    access_token = await _ensure_valid_atlassian_token(credential, atlassian_client, session)
     sites = list(credential.accessible_sites or [])
-    return JiraProjectRepository(atlassian_client, credential.access_token), sites
+    return JiraProjectRepository(atlassian_client, access_token), sites

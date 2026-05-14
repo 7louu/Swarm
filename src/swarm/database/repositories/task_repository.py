@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from enum import Enum
 from typing import Literal, Optional
 from uuid import UUID
@@ -205,6 +205,39 @@ class JiraTaskRepository:
         return issue_to_dto(full, cloud_id)
 
 
+# Refresh the Atlassian access token when it is within this window of expiry.
+_ATLASSIAN_REFRESH_BUFFER = timedelta(minutes=5)
+
+
+async def _ensure_valid_atlassian_token(
+    credential,
+    atlassian_client,
+    session: AsyncSession,
+) -> str:
+    """Return a valid Atlassian access token, refreshing proactively if needed.
+
+    Raises JiraNotConnectedError when refresh is impossible (no refresh token
+    stored, or Atlassian rejects the refresh request).
+    """
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if credential.token_expires_at > now + _ATLASSIAN_REFRESH_BUFFER:
+        return credential.access_token
+
+    if not credential.refresh_token:
+        raise JiraNotConnectedError("Atlassian access token is expired and no refresh token is available.")
+
+    token_data = await atlassian_client.refresh_access_token(credential.refresh_token)
+    if not token_data:
+        raise JiraNotConnectedError("Failed to refresh Atlassian access token — please reconnect.")
+
+    credential.access_token = token_data["access_token"]
+    if "refresh_token" in token_data:
+        credential.refresh_token = token_data["refresh_token"]
+    credential.token_expires_at = now + timedelta(seconds=token_data.get("expires_in", 3600))
+    await session.commit()
+    return credential.access_token
+
+
 async def make_task_repository(
     user_id: UUID,
     session: AsyncSession,
@@ -225,5 +258,6 @@ async def make_task_repository(
     if credential is None:
         raise JiraNotConnectedError("User has not connected an Atlassian account.")
 
+    access_token = await _ensure_valid_atlassian_token(credential, atlassian_client, session)
     sites = list(credential.accessible_sites or [])
-    return JiraTaskRepository(atlassian_client, credential.access_token), sites
+    return JiraTaskRepository(atlassian_client, access_token), sites

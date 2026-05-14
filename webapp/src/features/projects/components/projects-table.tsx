@@ -27,8 +27,8 @@ interface ProjectsTableProps {
 
 function isIntegrationRequiredError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
-  const e = err as { status?: number; data?: { error?: string } };
-  return e.status === 409 && e.data?.error === "integration_required";
+  const e = err as { status?: number; data?: { detail?: { error?: string } } };
+  return e.status === 409 && e.data?.detail?.error === "integration_required";
 }
 
 export function ProjectsTable({ onRowClick, cloudId }: ProjectsTableProps = {}) {
