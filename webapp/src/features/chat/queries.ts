@@ -40,6 +40,7 @@ export type ChatStreamPhase =
   | { status: "sending" }
   | { status: "thinking" }
   | { status: "agent_active"; agent: AgentName | null }
+  | { status: "slow" }
   | { status: "interrupted"; question: string; hop: number | null }
   | { status: "done" }
   | { status: "error"; code: string; message: string };
@@ -167,9 +168,11 @@ interface SendMessageContext {
   sessionId: string;
 }
 
-// Hard ceiling on agent processing. Matches backend expectations and prevents
-// indefinite "sending" spinners when something upstream is wedged.
-const SEND_TIMEOUT_MS = 90_000;
+// Soft warning threshold: show a "still working" hint without aborting.
+const SEND_WARN_MS = 60_000;
+// Hard ceiling: abort the turn if the backend has not completed by this point.
+// 3 min covers even slow Jira/HubSpot tool chains (typically 60-90 s).
+const SEND_TIMEOUT_MS = 180_000;
 
 // Per-session AbortController registry. The Stop button aborts the in-flight
 // turn; the WS module sends a `stop` control frame when this fires. A
@@ -261,6 +264,16 @@ async function runWsTurn(
 
   const controller = new AbortController();
   activeTurnControllers.set(sessionId, controller);
+  // Soft warning at 60 s: flip the stream phase to "slow" so the UI can
+  // render a "still working" hint without interrupting the turn.
+  const warnId = setTimeout(() => {
+    if (!controller.signal.aborted) {
+      qc.setQueryData<ChatStreamPhase>(
+        chatKeys.streamPhase(sessionId),
+        { status: "slow" },
+      );
+    }
+  }, SEND_WARN_MS);
   const timeoutId = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
   const onAbort = () => {
     sendStop(sessionId);
@@ -575,6 +588,12 @@ async function runWsTurn(
     // never saw a terminal event the connection dropped mid-turn; surface
     // an explicit error so the phase transitions out of "thinking".
     if (!sawTerminal) {
+      if (controller.signal.aborted) {
+        // Throw a standard AbortError so onError can distinguish between
+        // a user-initiated Stop (wasUserCancelled=true) and the hard
+        // 3-minute safety timeout (wasUserCancelled=false).
+        throw new DOMException("Turn aborted", "AbortError");
+      }
       const err = new Error(
         "Connection closed before the agent finished. Please retry."
       ) as WsStreamError;
@@ -586,6 +605,7 @@ async function runWsTurn(
     removeProvisionalBubble();
     throw err;
   } finally {
+    clearTimeout(warnId);
     clearTimeout(timeoutId);
     controller.signal.removeEventListener("abort", onAbort);
     // Only delete if this controller is still the active one. A second

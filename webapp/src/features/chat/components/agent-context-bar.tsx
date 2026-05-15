@@ -21,6 +21,7 @@ function describePhase(
   }
   if (phase.status === "sending") return "Sending your message...";
   if (phase.status === "thinking") return "Drafting reply...";
+  if (phase.status === "slow") return "Still working...";
   if (phase.status === "agent_active") {
     const activeMeta = getAgentMeta(phase.agent);
     return `${activeMeta.label} is responding...`;

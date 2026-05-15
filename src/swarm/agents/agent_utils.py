@@ -36,7 +36,7 @@ from swarm.memory import RedisStore
 from swarm.prompts.context_builder import ContextBuilder
 
 MAX_TOOL_ITERATIONS = 5
-RAG_TOP_K = 5
+RAG_TOP_K = 2
 
 # Cap for the full-text knowledge fallback when Qdrant RAG is unavailable.
 # Prevents 30k+ char domain dumps from blowing the context window and
@@ -330,11 +330,11 @@ async def execute_agent_node(
             llm_with_tools = llm.bind_tools(tools) if tools else llm
 
             # 7. Build initial messages
-            # Keep only the most recent turns so the conversation history never
-            # exceeds the context window on the GPU. We retain the last 10
-            # messages (5 user+assistant pairs) which is enough for coherent
-            # multi-turn dialogue while staying well within a 4096-token budget.
-            MAX_HISTORY_MESSAGES = 10
+            # Cap history to prevent context from ballooning across turns.
+            # 6 messages covers roughly one prior agent turn with tool calls,
+            # which is enough for short-term continuity without carrying stale
+            # cross-turn noise into every LLM call.
+            MAX_HISTORY_MESSAGES = 6
             history = list(state["messages"])
             if len(history) > MAX_HISTORY_MESSAGES:
                 history = history[-MAX_HISTORY_MESSAGES:]
@@ -645,20 +645,25 @@ async def execute_agent_node(
                 },
             )
 
-        # Default: specialist finished its turn without a structured signal.
-        # Hand control back to the supervisor; it will likely decide FINISH.
+        # Default: specialist responded without a structured signal. Treat this
+        # as an implicit finish_turn rather than handing back to the supervisor.
+        # Routing to the supervisor here triggers a self-loop: the supervisor
+        # sees a partial-looking response and re-routes to the same agent,
+        # burning a full supervisor + agent round-trip (~5 000 tokens) for no
+        # gain. If the agent genuinely needed a handoff it would have called
+        # request_handoff.
         logging.info(
-            "%s agent node: no signal, default handback to supervisor",
+            "%s agent node: no signal, treating as implicit finish",
             agent_name,
             extra={"session_id": session_id, "new_messages": len(new_messages)},
         )
         return Command(
-            goto="supervisor",
+            goto=END,
             update={
                 "messages": new_messages,
                 "current_agent": agent_name,
                 "handoff_context": {
-                    "reason": "default_handback",
+                    "reason": "implicit_finish",
                     "from_agent": agent_name,
                     "summary": last_ai_excerpt,
                 },

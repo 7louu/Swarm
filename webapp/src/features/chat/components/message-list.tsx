@@ -42,7 +42,8 @@ export function MessageList({
   const traceVisible =
     phase.status === "sending" ||
     phase.status === "thinking" ||
-    phase.status === "agent_active";
+    phase.status === "agent_active" ||
+    phase.status === "slow";
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });

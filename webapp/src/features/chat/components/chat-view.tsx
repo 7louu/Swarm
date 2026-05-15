@@ -85,7 +85,8 @@ export function ChatView({ sessionId }: ChatViewProps) {
       streamPhase.status === "interrupted" ||
       streamPhase.status === "sending" ||
       streamPhase.status === "thinking" ||
-      streamPhase.status === "agent_active"
+      streamPhase.status === "agent_active" ||
+      streamPhase.status === "slow"
     ) {
       return;
     }

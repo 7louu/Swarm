@@ -47,7 +47,8 @@ export function ThinkingTrace({
   const visible =
     phase.status === "sending" ||
     phase.status === "thinking" ||
-    phase.status === "agent_active";
+    phase.status === "agent_active" ||
+    phase.status === "slow";
 
   const steps = useMemo<Step[]>(() => buildSteps(phase, trail, toolCalls), [phase, trail, toolCalls]);
   const activeStep = steps[steps.length - 1];

@@ -321,13 +321,33 @@ async def _ws_run_turn(
         else:
             stream = conversation_service.stream_web_message(session_id, content, user_id=user_id)
         async for event in stream:
-            await websocket.send_json({"event": event["event"], "data": event["data"]})
+            try:
+                await websocket.send_json({"event": event["event"], "data": event["data"]})
+            except WebSocketDisconnect:
+                # Client disconnected while we were mid-stream. Clean the
+                # service generator so _stream_supervisor_mode can finish its
+                # execution (state writes, trail persistence, _write_message_logs)
+                # without the generator being closed prematurely — which would
+                # surface as a false error in LangSmith even though the graph
+                # work completed successfully.
+                logging.info(
+                    "WS chat: client disconnected mid-stream; cleaning service generator",
+                    extra={"session_id": session_id},
+                )
+                async for _ in stream:
+                    pass
+                return
     except asyncio.CancelledError:
         logging.info(
             "WS chat: turn cancelled",
             extra={"session_id": session_id},
         )
         raise
+    except WebSocketDisconnect:
+        logging.info(
+            "WS chat: client disconnected before or between events",
+            extra={"session_id": session_id},
+        )
     except Exception:
         logging.exception(
             "WS chat: unexpected exception leaked from service",

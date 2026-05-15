@@ -97,17 +97,17 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
           )}
         >
           <div className={cn(!isDisabled && "text-foreground")}>
-            <MarkdownContent>
-              {message.provisional
-                ? message.streaming_content ?? ""
-                : message.content}
-            </MarkdownContent>
             {message.provisional ? (
-              <span
-                aria-hidden="true"
-                className="ml-0.5 inline-block w-[2px] h-[1em] -mb-0.5 bg-current animate-pulse"
-              />
-            ) : null}
+              <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
+                {message.streaming_content ?? ""}
+                <span
+                  aria-hidden="true"
+                  className="ml-0.5 inline-block w-[2px] h-[1em] -mb-0.5 align-middle bg-current animate-pulse"
+                />
+              </p>
+            ) : (
+              <MarkdownContent>{message.content}</MarkdownContent>
+            )}
           </div>
           {isDisabled ? (
             <p className="mt-2 text-xs text-amber-900/80 dark:text-amber-200/80">
