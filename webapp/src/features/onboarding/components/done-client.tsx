@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { api, ApiResponseError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { AGENT_META } from "@/features/chat/lib/agent-meta";
+import { AgentAvatar } from "@/features/chat/components/agent-avatar";
 import type { AgentName, User } from "@/types";
 
 const AGENTS: AgentName[] = [
@@ -83,16 +84,7 @@ export function DoneClient() {
               transition={{ delay: 0.3 + idx * 0.06, duration: 0.3 }}
               className="flex flex-col items-center gap-1.5"
             >
-              <div
-                className="flex h-10 w-10 items-center justify-center rounded-full text-sm font-semibold"
-                style={{
-                  backgroundColor: `${meta.accentHex}26`,
-                  color: meta.accentHex,
-                }}
-                aria-hidden="true"
-              >
-                {meta.initial}
-              </div>
+              <AgentAvatar agent={name} size="lg" />
               <span className="text-xs text-muted-foreground">
                 {meta.firstName}
               </span>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { AGENT_META } from "@/features/chat/lib/agent-meta";
+import { AgentAvatar } from "@/features/chat/components/agent-avatar";
 import { AgentDisabledBadge } from "@/features/studio/agents/components/agent-disabled-badge";
 import { useAgentAvailability } from "@/features/studio/agents/use-agent-availability";
 import type { AgentName, PrimaryUseCase } from "@/types";
@@ -86,16 +87,7 @@ export function AgentQuickStartGrid({
                   <AgentDisabledBadge size="sm" />
                 </span>
                 <div className="flex items-center gap-3 opacity-60">
-                  <span
-                    className={cn(
-                      "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white grayscale",
-                      meta.tokenClass.bg,
-                    )}
-                    style={{ backgroundColor: meta.accentHex }}
-                    aria-hidden="true"
-                  >
-                    {meta.initial}
-                  </span>
+                  <AgentAvatar agent={agentName} size="lg" className="grayscale" />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold leading-tight">
                       {meta.firstName}
@@ -166,16 +158,7 @@ export function AgentQuickStartGrid({
               ) : null}
 
               <div className="flex items-center gap-3">
-                <span
-                  className={cn(
-                    "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white",
-                    meta.tokenClass.bg
-                  )}
-                  style={{ backgroundColor: meta.accentHex }}
-                  aria-hidden="true"
-                >
-                  {meta.initial}
-                </span>
+                <AgentAvatar agent={agentName} size="lg" />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold leading-tight">
                     {meta.firstName}

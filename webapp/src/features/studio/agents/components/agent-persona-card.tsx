@@ -8,6 +8,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { AgentAvatar } from "@/features/chat/components/agent-avatar";
+import type { AgentName } from "@/types";
 
 import type { AgentProfile } from "../api";
 import { usePreferencesQuery } from "../../queries";
@@ -24,7 +26,6 @@ function chatDeepLink(agent: string, prompt: string): string {
 }
 
 export function AgentPersonaCard({ profile }: AgentPersonaCardProps) {
-  const initial = profile.first_name.charAt(0).toUpperCase();
   const disabled = !profile.enabled;
   const { data: prefsData } = usePreferencesQuery();
   const pref = prefsData?.preferences.find((p) => p.agent_name === profile.name);
@@ -68,15 +69,14 @@ export function AgentPersonaCard({ profile }: AgentPersonaCardProps) {
       >
         <div
           className={cn(
-            "flex h-14 w-14 items-center justify-center rounded-full text-lg font-semibold text-white shadow-sm transition-transform duration-200",
+            "transition-transform duration-200",
             disabled ? "grayscale" : "group-hover:scale-105",
           )}
-          style={{
-            background: `linear-gradient(135deg, ${profile.accent_hex} 0%, ${profile.accent_hex}99 100%)`,
-          }}
-          aria-hidden
         >
-          {initial}
+          <AgentAvatar
+            agent={profile.name as AgentName}
+            size="xl"
+          />
         </div>
         <div className="flex flex-col">
           <span className="font-heading text-lg font-semibold leading-tight">

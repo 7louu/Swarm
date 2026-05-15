@@ -4,6 +4,7 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { buttonVariants } from "@/components/ui/button";
 import { AGENT_META } from "@/features/chat/lib/agent-meta";
+import { AgentAvatar } from "@/features/chat/components/agent-avatar";
 import type { AgentName } from "@/types";
 
 const AGENTS: AgentName[] = [
@@ -44,16 +45,7 @@ export function WelcomeScreen() {
               transition={{ delay: 0.15 + idx * 0.07, duration: 0.3 }}
               className="flex flex-col items-center gap-2"
             >
-              <div
-                className="flex h-14 w-14 items-center justify-center rounded-full text-lg font-semibold"
-                style={{
-                  backgroundColor: `${meta.accentHex}26`,
-                  color: meta.accentHex,
-                }}
-                aria-hidden="true"
-              >
-                {meta.initial}
-              </div>
+              <AgentAvatar agent={name} size="xl" />
               <span className="text-xs font-medium text-muted-foreground">
                 {meta.label}
               </span>

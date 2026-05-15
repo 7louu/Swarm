@@ -77,7 +77,7 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
               isDisabled ? "text-muted-foreground" : meta.tokenClass.text,
             )}
           >
-            {meta.label}
+            {meta.firstName}
           </span>
           <AgentHandle agent={persona} />
           {isDisabled ? <AgentDisabledBadge size="sm" /> : null}

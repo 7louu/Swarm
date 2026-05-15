@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { AGENT_META } from "../lib/agent-meta";
+import { AgentAvatar } from "./agent-avatar";
 import type { AgentName, PrimaryUseCase } from "@/types";
 import { SuggestionChip } from "./suggestion-chip";
 
@@ -220,15 +221,13 @@ export function EmptyState({ onSelectPrompt, className }: EmptyStateProps) {
                 animate={{ scale: isHovered ? 1.15 : 1 }}
                 transition={{ duration: 0.15, ease: "easeOut" }}
                 className={cn(
-                  "flex h-12 w-12 items-center justify-center rounded-full",
-                  "text-base font-semibold cursor-default select-none",
+                  "overflow-hidden rounded-full",
+                  "cursor-default select-none",
                   "ring-2 ring-offset-2 ring-offset-background",
-                  meta.tokenClass.bgSoft,
-                  meta.tokenClass.text,
                   meta.tokenClass.border
                 )}
               >
-                {meta.initial}
+                <AgentAvatar agent={agentName} size="xl" noBorder className="h-12 w-12" />
               </motion.div>
             </motion.div>
           );

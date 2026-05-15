@@ -4,6 +4,7 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { Sparkles } from "lucide-react";
 import { AGENT_META } from "@/features/chat/lib/agent-meta";
+import { AgentAvatar } from "@/features/chat/components/agent-avatar";
 import { useAgentAvailability } from "@/features/studio/agents/use-agent-availability";
 import type { AgentName } from "@/types";
 import { cn } from "@/lib/utils";
@@ -99,13 +100,7 @@ export function AgentHeroSection({ agents }: AgentHeroSectionProps) {
                 </span>
 
                 <div className="flex items-center gap-4">
-                  <span
-                    className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold text-white"
-                    style={{ backgroundColor: meta.accentHex }}
-                    aria-hidden="true"
-                  >
-                    {meta.initial}
-                  </span>
+                  <AgentAvatar agent={agentName} size="xl" />
                   <div className="min-w-0">
                     <p className="font-heading text-lg font-semibold leading-tight">
                       {meta.firstName}

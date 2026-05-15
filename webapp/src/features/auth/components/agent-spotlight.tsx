@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { Zap, Link2, ShieldCheck } from "lucide-react";
 import { AGENT_META } from "@/features/chat/lib/agent-meta";
+import { AgentAvatar } from "@/features/chat/components/agent-avatar";
 import type { AgentName } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -165,18 +166,15 @@ export function AgentSpotlight({ className }: AgentSpotlightProps) {
                 aria-label={`Show ${m.firstName} — ${m.role}`}
                 aria-pressed={isActive}
                 className={cn(
-                  "flex h-11 w-11 items-center justify-center rounded-full text-sm font-semibold text-white shadow-sm transition-all",
+                  "rounded-full transition-all",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                   isActive
                     ? "scale-110 ring-2 ring-offset-2 ring-offset-background"
                     : "opacity-50 hover:opacity-100",
                 )}
-                style={{
-                  backgroundColor: m.accentHex,
-                  ...(isActive ? { boxShadow: `0 0 0 2px ${m.accentHex}` } : {}),
-                }}
+                style={isActive ? { boxShadow: `0 0 0 2px ${m.accentHex}` } : {}}
               >
-                {m.initial}
+                <AgentAvatar agent={agent} size="xl" />
               </button>
             );
           })}
@@ -222,13 +220,7 @@ export function AgentSpotlight({ className }: AgentSpotlightProps) {
                 </div>
               </div>
               <div className="flex items-end gap-2">
-                <div
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-white shadow-sm"
-                  style={{ backgroundColor: meta.accentHex }}
-                  aria-hidden="true"
-                >
-                  {meta.initial}
-                </div>
+                <AgentAvatar agent={activeAgent} size="xs" className="shadow-sm" />
                 <div
                   className="max-w-[85%] rounded-2xl rounded-bl-sm border bg-background/70 px-3 py-2 text-xs leading-relaxed text-foreground shadow-sm"
                   style={{ borderColor: `${meta.accentHex}35` }}

@@ -17,6 +17,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { AGENT_META } from "@/features/chat/lib/agent-meta";
+import { AgentAvatar } from "@/features/chat/components/agent-avatar";
 import {
   useCreateSessionMutation,
   useSessionsQuery,
@@ -178,14 +179,7 @@ export function CommandPalette() {
                         key={a}
                         value={`new chat ${meta.firstName} ${meta.label}`}
                         onSelect={() => go(`/chat?agent=${a}`)}
-                        icon={
-                          <span
-                            className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-semibold text-white"
-                            style={{ backgroundColor: meta.accentHex }}
-                          >
-                            {meta.initial}
-                          </span>
-                        }
+                        icon={<AgentAvatar agent={a} size="xs" className="h-4 w-4" />}
                         label={`Chat with ${meta.firstName}`}
                         hint={meta.role}
                       />
