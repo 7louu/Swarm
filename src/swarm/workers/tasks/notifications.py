@@ -15,15 +15,28 @@ async def create_draft_ready_notification(
     title: str,
     redis_pool=None,
 ) -> Notification:
-    payload = {
-        "draft_id": str(draft_id),
-        "title": title,
-    }
-    notification = Notification(user_id=user_id, type="draft_ready", payload=payload)
+    payload = {"draft_id": str(draft_id), "title": title}
+    return await _persist_and_push(
+        session,
+        user_id=user_id,
+        notification_type="draft_ready",
+        payload=payload,
+        redis_pool=redis_pool,
+    )
+
+
+async def _persist_and_push(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    notification_type: str,
+    payload: dict,
+    redis_pool=None,
+) -> Notification:
+    notification = Notification(user_id=user_id, type=notification_type, payload=payload)
     session.add(notification)
     await session.commit()
     await session.refresh(notification)
-
     if redis_pool is not None:
         try:
             await redis_pool.enqueue_job(
@@ -38,6 +51,43 @@ async def create_draft_ready_notification(
         except Exception:
             logging.exception("Failed to enqueue push_notification")
     return notification
+
+
+async def create_automation_fired_notification(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    label: str,
+    action: str,
+    count: int = 1,
+    redis_pool=None,
+) -> Notification:
+    payload = {"label": label, "action": action, "count": count}
+    return await _persist_and_push(
+        session,
+        user_id=user_id,
+        notification_type="automation_fired",
+        payload=payload,
+        redis_pool=redis_pool,
+    )
+
+
+async def create_linkedin_published_notification(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    draft_id: uuid.UUID,
+    content_preview: str,
+    redis_pool=None,
+) -> Notification:
+    payload = {"draft_id": str(draft_id), "content_preview": content_preview}
+    return await _persist_and_push(
+        session,
+        user_id=user_id,
+        notification_type="linkedin_published",
+        payload=payload,
+        redis_pool=redis_pool,
+    )
 
 
 async def push_notification(ctx, user_id: str, payload: dict) -> None:

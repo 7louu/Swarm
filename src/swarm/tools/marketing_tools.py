@@ -72,6 +72,19 @@ class CreateDraftTool(SwarmBaseTool):
             await self.session.commit()
             await self.session.refresh(draft)
 
+            try:
+                from swarm.workers.tasks.notifications import create_draft_ready_notification
+
+                await create_draft_ready_notification(
+                    self.session,
+                    user_id=self.user_id,
+                    draft_id=draft.id,
+                    title=content[:80],
+                    redis_pool=None,
+                )
+            except Exception:
+                pass
+
             return self._build_success_response(
                 data={
                     "draft_id": str(draft.id),
@@ -390,6 +403,19 @@ class PublishDraftTool(SwarmBaseTool):
 
             await self.session.commit()
             await self.session.refresh(draft)
+
+            try:
+                from swarm.workers.tasks.notifications import create_linkedin_published_notification
+
+                await create_linkedin_published_notification(
+                    self.session,
+                    user_id=self.user_id,
+                    draft_id=draft.id,
+                    content_preview=draft.content[:80],
+                    redis_pool=None,
+                )
+            except Exception:
+                pass
 
             return self._build_success_response(
                 data={

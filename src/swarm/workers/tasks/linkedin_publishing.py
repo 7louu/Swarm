@@ -92,4 +92,17 @@ async def linkedin_publishing(ctx, draft_id) -> None:
         )
         await session.commit()
 
+        try:
+            from swarm.workers.tasks.notifications import create_linkedin_published_notification
+
+            await create_linkedin_published_notification(
+                session,
+                user_id=content_draft.owner_id,
+                draft_id=content_draft.id,
+                content_preview=content_draft.content[:80],
+                redis_pool=ctx.get("redis"),
+            )
+        except Exception:
+            logging.warning("Failed to create linkedin_published notification for draft %s", draft_id)
+
         return None

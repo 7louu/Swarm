@@ -27,6 +27,7 @@ export function DraftDetail({ id }: { id: string }) {
   const reject = useRejectDraftMutation(id);
   const { user } = useAuth();
   const isAdmin = isAdminRole(user?.role);
+  const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState("");
 
   if (isLoading) {
@@ -43,7 +44,7 @@ export function DraftDetail({ id }: { id: string }) {
 
   const isOwner = Boolean(draft.owner_id && user?.id && draft.owner_id === user.id);
   const canModerate =
-    (isAdmin || isOwner) && (draft.status === "pending" || draft.status === "draft");
+    (isAdmin || isOwner) && draft.status === "pending_approval";
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-6">
@@ -66,38 +67,71 @@ export function DraftDetail({ id }: { id: string }) {
         {draft.content}
       </div>
 
+      {draft.status === "rejected" && draft.rejection_reason ? (
+        <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4">
+          <p className="text-xs font-medium text-destructive mb-1">Rejection reason</p>
+          <p className="text-sm text-muted-foreground">{draft.rejection_reason}</p>
+        </div>
+      ) : null}
+
       {canModerate ? (
-        <div className="grid gap-4 rounded-md border p-4">
+        <div className="rounded-md border p-4 space-y-3">
           <div className="flex gap-2">
             <Button
               type="button"
-              disabled={approve.isPending}
+              disabled={approve.isPending || reject.isPending}
               onClick={() => approve.mutate()}
             >
               Approve
             </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={approve.isPending || reject.isPending}
+              onClick={() => {
+                setRejectOpen(true);
+              }}
+            >
+              Reject
+            </Button>
           </div>
-          <div className="grid gap-2">
-            <Textarea
-              placeholder="Reason for rejection (optional)"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={reject.isPending}
-                onClick={() =>
-                  reject.mutate(reason.trim() || undefined, {
-                    onSuccess: () => setReason(""),
-                  })
-                }
-              >
-                Reject
-              </Button>
+          {rejectOpen ? (
+            <div className="grid gap-2">
+              <Textarea
+                placeholder="Reason for rejection (optional)"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                autoFocus
+              />
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setRejectOpen(false);
+                    setReason("");
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={reject.isPending}
+                  onClick={() =>
+                    reject.mutate(reason.trim() || undefined, {
+                      onSuccess: () => {
+                        setRejectOpen(false);
+                        setReason("");
+                      },
+                    })
+                  }
+                >
+                  Confirm rejection
+                </Button>
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
       ) : null}
     </div>

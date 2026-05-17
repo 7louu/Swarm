@@ -22,12 +22,19 @@ function formatDate(value: string | null) {
   return new Date(value).toLocaleString();
 }
 
+function utcHourToLocal(h: number): number {
+  const offsetHours = Math.round(new Date().getTimezoneOffset() / 60);
+  return ((h - offsetHours) % 24 + 24) % 24;
+}
+
 function describeCadence(
   frequency: "daily" | "weekly",
   hour: number,
   dayOfWeek: number | null,
 ) {
-  const time = `${hour.toString().padStart(2, "0")}:00 UTC`;
+  const localH = utcHourToLocal(hour).toString().padStart(2, "0");
+  const utcH = hour.toString().padStart(2, "0");
+  const time = `${localH}:00 local (${utcH}:00 UTC)`;
   if (frequency === "daily") return `Daily at ${time}`;
   return `Weekly, ${dayOfWeek != null ? DAYS[dayOfWeek] : "Mon"} at ${time}`;
 }

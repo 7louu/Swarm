@@ -20,8 +20,6 @@ dependencies = [
     "pillow>=7.1.0",
     "protobuf>=3.20",
     "packaging>=16.8",
-    "bitsandbytes>=0.43.0",
-    "optimum>=1.23.0",
     "transformers",
     "huggingface_hub[hf_xet]",
     "fastapi",
@@ -31,8 +29,7 @@ dependencies = [
     "anyio>=3.1.0",
     "pydantic-settings",
     "jsonschema",
-    "peft==0.18.1",
-    "trl",
+
     "sqlmodel",
     "sqlalchemy",
     "sqlalchemy-utils",
@@ -53,6 +50,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+finetuning = [
+    "bitsandbytes>=0.43.0",
+    "optimum>=1.23.0",
+    "peft==0.18.1",
+    "trl",
+]
 test = [
     "pytest",
     "pytest-asyncio",
@@ -68,6 +71,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "swarm.integrations.email.templates" = ["*.html"]
+"swarm.prompts" = ["*.yaml"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

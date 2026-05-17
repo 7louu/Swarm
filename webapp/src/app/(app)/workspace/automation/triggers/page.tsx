@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { Copy, Loader2, Play, Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -11,6 +11,7 @@ import {
   useTriggersQuery,
   useDeleteTriggerMutation,
   useUpdateTriggerMutation,
+  useRunTriggerMutation,
 } from "@/features/automation/queries";
 import { TriggerFormDialog } from "@/features/automation/components/trigger-form-dialog";
 import { apiUrl } from "@/lib/api";
@@ -26,7 +27,9 @@ export default function TriggersPage() {
   const [open, setOpen] = useState(false);
   const updateMut = useUpdateTriggerMutation();
   const deleteMut = useDeleteTriggerMutation();
+  const runMut = useRunTriggerMutation();
   const [error, setError] = useState<string | null>(null);
+  const [runningId, setRunningId] = useState<string | null>(null);
 
   async function copyUrl(slug: string) {
     const url = apiUrl(`/api/webhook/${slug}`);
@@ -42,6 +45,18 @@ export default function TriggersPage() {
       await updateMut.mutateAsync({ id, input: { enabled } });
     } catch (err) {
       setError(err instanceof ApiResponseError ? err.message : "Failed to update trigger");
+    }
+  }
+
+  async function runNow(id: string) {
+    setError(null);
+    setRunningId(id);
+    try {
+      await runMut.mutateAsync(id);
+    } catch (err) {
+      setError(err instanceof ApiResponseError ? err.message : "Failed to run trigger");
+    } finally {
+      setRunningId(null);
     }
   }
 
@@ -97,6 +112,7 @@ export default function TriggersPage() {
               <tbody>
                 {data.items.map((trigger) => {
                   const url = apiUrl(`/api/webhook/${trigger.slug}`);
+                  const isRunning = runningId === trigger.id;
                   return (
                     <tr key={trigger.id} className="border-t border-border/60">
                       <td className="px-3 py-2 font-medium">{trigger.label}</td>
@@ -126,16 +142,32 @@ export default function TriggersPage() {
                           onCheckedChange={(value) => toggleEnabled(trigger.id, value)}
                         />
                       </td>
-                      <td className="px-3 py-2 text-right">
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => remove(trigger.id)}
-                          aria-label="Delete trigger"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                      <td className="px-3 py-2">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => runNow(trigger.id)}
+                            disabled={!trigger.enabled || isRunning}
+                            aria-label="Run now"
+                          >
+                            {isRunning ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Play className="h-3.5 w-3.5" />
+                            )}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => remove(trigger.id)}
+                            aria-label="Delete trigger"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );

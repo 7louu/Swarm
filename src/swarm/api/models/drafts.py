@@ -33,4 +33,4 @@ class ContentDraftListResponse(PaginatedResponse[ContentDraftResponse]):
 
 
 class RejectDraftRequest(BaseModel):
-    rejection_reason: str
+    rejection_reason: Optional[str] = None

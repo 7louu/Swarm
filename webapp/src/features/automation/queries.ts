@@ -18,6 +18,11 @@ import {
   type TriggerUpdateInput,
 } from "./api";
 
+export interface TriggerRunResponse {
+  status: string;
+  run_id: string | null;
+}
+
 export const triggerKeys = {
   all: ["automation", "triggers"] as const,
 };
@@ -51,6 +56,16 @@ export function useUpdateTriggerMutation() {
     onSuccess: (data: Trigger) => {
       qc.invalidateQueries({ queryKey: triggerKeys.all });
       return data;
+    },
+  });
+}
+
+export function useRunTriggerMutation() {
+  const qc = useQueryClient();
+  return useMutation<TriggerRunResponse, Error, string>({
+    mutationFn: (id: string) => automationApi.runTrigger(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: triggerKeys.all });
     },
   });
 }

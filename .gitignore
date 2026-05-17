@@ -91,6 +91,8 @@ Issues.md
 TESTING.md
 DEPLOYMENT_GUIDE.md
 Final_Testing.md
+E2E.md
+
 # Node / Next.js (webapp)
 node_modules/
 .next/

@@ -80,6 +80,9 @@ export const automationApi = {
   deleteTrigger: (id: string) =>
     api.delete<void>(`/api/automation/triggers/${encodeURIComponent(id)}`),
 
+  runTrigger: (id: string) =>
+    api.post<{ status: string; run_id: string | null }>(`/api/automation/triggers/${encodeURIComponent(id)}/run`, {}),
+
   listSchedules: () => api.get<ScheduleListResponse>("/api/automation/schedules"),
   createSchedule: (input: ScheduleCreateInput) =>
     api.post<Schedule>("/api/automation/schedules", input),

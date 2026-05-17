@@ -95,14 +95,13 @@ export function toneForTaskStatusCategory(category: string): Tone {
 
 export function toneForDraftStatus(status: string): Tone {
   switch (status) {
-    case "pending":
+    case "pending_approval":
     case "draft":
       return "neutral";
     case "approved":
+    case "in_progress":
       return "info";
-    case "scheduled":
-      return "warning";
-    case "published":
+    case "posted":
       return "success";
     case "rejected":
     case "failed":

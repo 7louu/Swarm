@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Check, FileText } from "lucide-react";
+import { Bell, Check, FileText, Share2, Zap } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -42,6 +42,13 @@ function notificationHref(notification: NotificationItem): string | null {
     const draftId = notification.payload?.draft_id;
     if (typeof draftId === "string") return `/workspace/drafts/${draftId}`;
   }
+  if (notification.type === "linkedin_published") {
+    const draftId = notification.payload?.draft_id;
+    if (typeof draftId === "string") return `/workspace/drafts/${draftId}`;
+  }
+  if (notification.type === "automation_fired") {
+    return "/workspace/automation";
+  }
   return null;
 }
 
@@ -50,7 +57,23 @@ function notificationTitle(notification: NotificationItem): string {
     const title = notification.payload?.title;
     return typeof title === "string" ? `Draft ready: ${title}` : "Draft ready for review";
   }
+  if (notification.type === "automation_fired") {
+    const label = notification.payload?.label;
+    const count = notification.payload?.count;
+    const suffix = typeof count === "number" && count > 1 ? ` (${count} drafts queued)` : "";
+    return typeof label === "string" ? `Automation fired: ${label}${suffix}` : "Automation fired";
+  }
+  if (notification.type === "linkedin_published") {
+    const preview = notification.payload?.content_preview;
+    return typeof preview === "string" ? `Published on LinkedIn: ${preview}` : "Published on LinkedIn";
+  }
   return notification.type;
+}
+
+function notificationIcon(notification: NotificationItem) {
+  if (notification.type === "automation_fired") return Zap;
+  if (notification.type === "linkedin_published") return Share2;
+  return FileText;
 }
 
 export function NotificationBell() {
@@ -103,7 +126,7 @@ export function NotificationBell() {
               {data.items.map((notification) => {
                 const href = notificationHref(notification);
                 const isUnread = notification.read_at === null;
-                const Icon = FileText;
+                const Icon = notificationIcon(notification);
                 const inner = (
                   <div
                     className={cn(

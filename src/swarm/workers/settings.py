@@ -99,3 +99,10 @@ class WorkerSettings:
     job_timeout: int = 300
     on_startup = on_startup
     on_shutdown = on_shutdown
+
+
+if __name__ == "__main__":
+    from arq import run_worker
+
+    asyncio.set_event_loop(asyncio.new_event_loop())
+    run_worker(WorkerSettings)

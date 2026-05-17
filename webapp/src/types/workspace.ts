@@ -188,12 +188,12 @@ export interface UpdateTaskRequest {
 
 // -- Drafts --
 export type ContentStatus =
-  | "pending"
   | "draft"
+  | "pending_approval"
   | "approved"
+  | "in_progress"
   | "rejected"
-  | "scheduled"
-  | "published"
+  | "posted"
   | "failed";
 export type Platform = "linkedin" | "twitter" | "facebook" | "instagram" | "reddit";
 
@@ -204,6 +204,7 @@ export interface ContentDraft {
   platform: Platform;
   content: string;
   status: ContentStatus;
+  rejection_reason: string | null;
   scheduled_at: string | null;
   published_at: string | null;
   created_at: string;

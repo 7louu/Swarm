@@ -161,15 +161,21 @@ def authenticate(client: AsyncClient, user: User) -> AsyncClient:
 
 
 @pytest_asyncio.fixture
-async def user_client(client: AsyncClient, user: User) -> AsyncClient:
-    return authenticate(client, user)
+async def user_client(app_instance, user: User) -> AsyncIterator[AsyncClient]:
+    transport = ASGITransport(app=app_instance)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
+        yield authenticate(ac, user)
 
 
 @pytest_asyncio.fixture
-async def admin_client(client: AsyncClient, admin: User) -> AsyncClient:
-    return authenticate(client, admin)
+async def admin_client(app_instance, admin: User) -> AsyncIterator[AsyncClient]:
+    transport = ASGITransport(app=app_instance)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
+        yield authenticate(ac, admin)
 
 
 @pytest_asyncio.fixture
-async def super_admin_client(client: AsyncClient, super_admin: User) -> AsyncClient:
-    return authenticate(client, super_admin)
+async def super_admin_client(app_instance, super_admin: User) -> AsyncIterator[AsyncClient]:
+    transport = ASGITransport(app=app_instance)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
+        yield authenticate(ac, super_admin)

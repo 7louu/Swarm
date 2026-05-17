@@ -18,6 +18,6 @@ export const draftsApi = {
   reject: (id: string, reason?: string) =>
     api.patch<ContentDraft>(
       `/api/content/drafts/${encodeURIComponent(id)}/reject`,
-      reason ? { reason } : undefined
+      reason ? { reason } : {}
     ),
 };

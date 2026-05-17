@@ -148,6 +148,40 @@ async def fire_webhook(
     return WebhookFireResponse(status="queued", run_id=run_id)
 
 
+@router.post("/automation/triggers/{trigger_id}/run", response_model=WebhookFireResponse)
+async def run_trigger(
+    trigger_id: uuid.UUID,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> WebhookFireResponse:
+    result = await session.execute(
+        select(UserWebhookToken).where(
+            UserWebhookToken.id == trigger_id,
+            UserWebhookToken.user_id == current_user.id,
+        )
+    )
+    trigger = result.scalars().first()
+    if trigger is None:
+        raise HTTPException(status_code=404, detail="Trigger not found")
+    if not trigger.enabled:
+        raise HTTPException(status_code=403, detail="Trigger disabled")
+
+    redis_pool = request.app.state.redis_pool
+    payload = dict(trigger.payload_template or {})
+    run_id = await trigger_action(
+        session=session,
+        redis_pool=redis_pool,
+        user_id=current_user.id,
+        action=trigger.action,
+        payload=payload,
+        source_label=trigger.label,
+    )
+    trigger.last_triggered_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    await session.commit()
+    return WebhookFireResponse(status="queued", run_id=run_id)
+
+
 @router.get("/automation/schedules", response_model=ScheduleListResponse)
 async def list_schedules(
     session: AsyncSession = Depends(get_session),
