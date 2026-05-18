@@ -12,12 +12,6 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/use-auth";
 
-/**
- * Soft modal that surfaces when the silent refresh flow has failed and the
- * client received an `auth:expired` event. Crucially does NOT navigate away
- * on its own — the user stays on the current page (preserving any composer
- * draft) and chooses when to sign in again.
- */
 export function SessionExpiredModal() {
   const { sessionExpired, dismissSessionExpired } = useAuth();
   const router = useRouter();

@@ -298,10 +298,6 @@ export function ChartLegendContent({
   );
 }
 
-// --------------------------------------------------------------------------
-// Helpers
-// --------------------------------------------------------------------------
-
 function getPayloadConfigFromPayload(
   config: ChartConfig,
   payload: unknown,

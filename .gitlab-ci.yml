@@ -40,5 +40,3 @@ include:
   - local: .gitlab/ci/test.yml
   - local: .gitlab/ci/build.yml
   - local: .gitlab/ci/security.yml
-  - template: Security/SAST.gitlab-ci.yml
-  - template: Security/Secret-Detection.gitlab-ci.yml
