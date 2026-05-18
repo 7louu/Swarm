@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Check, FileText, Share2, Zap } from "lucide-react";
+import { Bell, Calendar, Check, FileText, Share2, Zap } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -49,6 +49,10 @@ function notificationHref(notification: NotificationItem): string | null {
   if (notification.type === "automation_fired") {
     return "/workspace/automation";
   }
+  if (notification.type === "calendar_event_created") {
+    const link = notification.payload?.html_link;
+    if (typeof link === "string") return link;
+  }
   return null;
 }
 
@@ -67,12 +71,23 @@ function notificationTitle(notification: NotificationItem): string {
     const preview = notification.payload?.content_preview;
     return typeof preview === "string" ? `Published on LinkedIn: ${preview}` : "Published on LinkedIn";
   }
+  if (notification.type === "calendar_event_created") {
+    const summary = notification.payload?.summary;
+    const start = notification.payload?.start;
+    const dateStr =
+      typeof start === "string"
+        ? new Date(start).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+        : null;
+    const base = typeof summary === "string" ? summary : "Calendar event created";
+    return dateStr ? `${base} — ${dateStr}` : base;
+  }
   return notification.type;
 }
 
 function notificationIcon(notification: NotificationItem) {
   if (notification.type === "automation_fired") return Zap;
   if (notification.type === "linkedin_published") return Share2;
+  if (notification.type === "calendar_event_created") return Calendar;
   return FileText;
 }
 

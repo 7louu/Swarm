@@ -90,6 +90,25 @@ async def create_linkedin_published_notification(
     )
 
 
+async def create_calendar_event_notification(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    summary: str,
+    start: str,
+    html_link: str | None = None,
+    redis_pool=None,
+) -> Notification:
+    payload = {"summary": summary, "start": start, "html_link": html_link}
+    return await _persist_and_push(
+        session,
+        user_id=user_id,
+        notification_type="calendar_event_created",
+        payload=payload,
+        redis_pool=redis_pool,
+    )
+
+
 async def push_notification(ctx, user_id: str, payload: dict) -> None:
     redis_store = ctx.get("redis_store")
     if redis_store is None:

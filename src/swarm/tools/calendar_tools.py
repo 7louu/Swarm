@@ -128,14 +128,32 @@ class CreateCalendarEventTool(SwarmBaseTool):
         if event is None:
             return self._build_error_response("Google Calendar API call failed. Check your connection and try again.")
 
+        event_start = event.get("start", {}).get("dateTime") or start.isoformat()
+        event_html_link = event.get("htmlLink")
+
+        try:
+            from swarm.workers.tasks.notifications import create_calendar_event_notification
+
+            await create_calendar_event_notification(
+                self.session,
+                user_id=self.user_id,
+                summary=summary,
+                start=event_start,
+                html_link=event_html_link,
+            )
+        except Exception:
+            import logging
+
+            logging.warning("Failed to create calendar_event_created notification")
+
         return self._build_success_response(
             data={
                 "event_id": event.get("id"),
                 "summary": event.get("summary"),
-                "start": event.get("start", {}).get("dateTime"),
+                "start": event_start,
                 "end": event.get("end", {}).get("dateTime"),
                 "recurrence": event.get("recurrence"),
-                "html_link": event.get("htmlLink"),
+                "html_link": event_html_link,
                 "attendees": [a.get("email") for a in event.get("attendees", [])],
             }
         )
