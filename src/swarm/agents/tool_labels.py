@@ -21,6 +21,8 @@ TOOL_LABELS: dict[str, str] = {
     "create_schedule": "Creating schedule",
     "finish_turn": "Completing task",
     "request_handoff": "Coordinating with team",
+    "create_calendar_event": "Creating calendar event",
+    "list_calendar_events": "Fetching calendar events",
 }
 
 

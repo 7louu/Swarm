@@ -11,6 +11,7 @@ from swarm.api.models.integrations import (
     IntegrationResponse,
     IntegrationSite,
 )
+from swarm.database.models.google_calendar_credential import GoogleCalendarCredential
 from swarm.database.models.hubspot_credential import HubspotCredential
 from swarm.database.models.jira_credential import JiraCredential
 from swarm.database.models.linkedin_credential import LinkedinCredential
@@ -110,6 +111,23 @@ async def _atlassian_connection(session: AsyncSession, user_id) -> IntegrationCo
     )
 
 
+async def _google_calendar_connection(session: AsyncSession, user_id) -> IntegrationConnection:
+    result = await session.execute(
+        select(GoogleCalendarCredential).where(
+            GoogleCalendarCredential.user_id == user_id,
+            GoogleCalendarCredential.is_active.is_(True),
+        )
+    )
+    credential = result.scalars().first()
+    if not credential:
+        return _empty_connection()
+    return IntegrationConnection(
+        connected=True,
+        account_name=credential.google_email,
+        connected_at=credential.created_at,
+    )
+
+
 @router.get("/integrations", response_model=IntegrationListResponse)
 async def list_integrations(
     session: AsyncSession = Depends(get_session),
@@ -119,6 +137,7 @@ async def list_integrations(
     linkedin_conn = await _linkedin_connection(session, current_user.id)
     hubspot_conn = await _hubspot_connection(session, current_user.id)
     atlassian_conn = await _atlassian_connection(session, current_user.id)
+    google_calendar_conn = await _google_calendar_connection(session, current_user.id)
     responses: list[IntegrationResponse] = []
     for provider in get_providers():
         if provider.id == "linkedin":
@@ -127,6 +146,8 @@ async def list_integrations(
             connection = hubspot_conn
         elif provider.id == "atlassian":
             connection = atlassian_conn
+        elif provider.id == "google_calendar":
+            connection = google_calendar_conn
         else:
             connection = _empty_connection()
         responses.append(_provider_to_response(provider, connection))
@@ -148,6 +169,8 @@ async def get_integration(
         connection = await _hubspot_connection(session, current_user.id)
     elif provider.id == "atlassian":
         connection = await _atlassian_connection(session, current_user.id)
+    elif provider.id == "google_calendar":
+        connection = await _google_calendar_connection(session, current_user.id)
     else:
         connection = _empty_connection()
     return _provider_to_response(provider, connection)
@@ -216,4 +239,26 @@ async def disconnect_atlassian(
     )
     await session.commit()
     logging.info("User %s disconnected Atlassian", current_user.id)
+    return None
+
+
+@router.delete("/integrations/google_calendar", status_code=204)
+async def disconnect_google_calendar(
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    provider = get_provider("google_calendar")
+    if provider is None or provider.status != IntegrationStatus.LIVE:
+        raise HTTPException(status_code=404, detail="Integration not available")
+
+    await session.execute(
+        update(GoogleCalendarCredential)
+        .where(
+            GoogleCalendarCredential.user_id == current_user.id,
+            GoogleCalendarCredential.is_active.is_(True),
+        )
+        .values(is_active=False)
+    )
+    await session.commit()
+    logging.info("User %s disconnected Google Calendar", current_user.id)
     return None

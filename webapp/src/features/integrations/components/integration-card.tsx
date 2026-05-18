@@ -20,6 +20,7 @@ import type { Integration } from "../api";
 import {
   useDisconnectIntegrationMutation,
   useStartAtlassianAuthMutation,
+  useStartGoogleCalendarAuthMutation,
   useStartHubspotAuthMutation,
   useStartLinkedinAuthMutation,
 } from "../queries";
@@ -50,6 +51,7 @@ export function IntegrationCard({
   const startAuth = useStartLinkedinAuthMutation();
   const startHubspotAuth = useStartHubspotAuthMutation();
   const startAtlassianAuth = useStartAtlassianAuthMutation();
+  const startGoogleCalendarAuth = useStartGoogleCalendarAuthMutation();
   const disconnect = useDisconnectIntegrationMutation();
 
   const isLive = integration.status === "live";
@@ -57,7 +59,8 @@ export function IntegrationCard({
   const isLinkedin = integration.id === "linkedin";
   const isHubspot = integration.id === "hubspot";
   const isAtlassian = integration.id === "atlassian";
-  const supportsConnect = isLinkedin || isHubspot || isAtlassian;
+  const isGoogleCalendar = integration.id === "google_calendar";
+  const supportsConnect = isLinkedin || isHubspot || isAtlassian || isGoogleCalendar;
 
   const handleConnect = async () => {
     if (!supportsConnect) return;
@@ -71,6 +74,8 @@ export function IntegrationCard({
       ({ auth_url } = await startHubspotAuth.mutateAsync(target));
     } else if (isAtlassian) {
       ({ auth_url } = await startAtlassianAuth.mutateAsync(target));
+    } else if (isGoogleCalendar) {
+      ({ auth_url } = await startGoogleCalendarAuth.mutateAsync(target));
     } else {
       ({ auth_url } = await startAuth.mutateAsync(target));
     }

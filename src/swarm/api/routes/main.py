@@ -25,6 +25,7 @@ from swarm.api.routes import (
     drafts,
     events,
     feature_flags,
+    google_calendar,
     hubspot,
     integrations,
     leads,
@@ -45,6 +46,8 @@ from swarm.integrations.chatwoot.client import ChatwootClient
 from swarm.integrations.chatwoot.config import get_chatwoot_config
 from swarm.integrations.email.config import get_email_config
 from swarm.integrations.email.service import EmailService
+from swarm.integrations.google_calendar.client import GoogleCalendarClient
+from swarm.integrations.google_calendar.config import get_google_calendar_config
 from swarm.integrations.hubspot.client import HubspotClient
 from swarm.integrations.hubspot.config import get_hubspot_config
 from swarm.integrations.linkedin.client import LinkedinClient
@@ -97,6 +100,19 @@ async def lifespan(app: FastAPI):
         linkedin_config.client_secret,
         linkedin_config.redirect_uri,
     )
+    try:
+        google_calendar_config = get_google_calendar_config()
+        app.state.google_calendar_client = GoogleCalendarClient(
+            google_calendar_config.client_id,
+            google_calendar_config.client_secret,
+            google_calendar_config.redirect_uri,
+        )
+    except Exception as exc:
+        logging.warning(
+            "Google Calendar config missing/invalid; calendar integration disabled until env is set: %s",
+            exc,
+        )
+        app.state.google_calendar_client = None
     try:
         hubspot_config = get_hubspot_config()
         app.state.hubspot_client = HubspotClient(
@@ -164,6 +180,7 @@ async def lifespan(app: FastAPI):
         linkedin_client=app.state.linkedin_client,
         hubspot_client=app.state.hubspot_client,
         atlassian_client=app.state.atlassian_client,
+        google_calendar_client=app.state.google_calendar_client,
     )
     app.state.tool_registry = tool_registry
     agent_graph = build_supervisor_graph(checkpointer=checkpointer)
@@ -191,6 +208,8 @@ async def lifespan(app: FastAPI):
         await app.state.hubspot_client.close()
     if app.state.atlassian_client is not None:
         await app.state.atlassian_client.close()
+    if app.state.google_calendar_client is not None:
+        await app.state.google_calendar_client.close()
     if qdrant_service is not None:
         qdrant_service.close()
     if checkpointer is not None and getattr(checkpointer, "_owns_its_client", False):
@@ -283,6 +302,7 @@ app.include_router(content.router, prefix="/api", tags=["Content"])
 app.include_router(feature_flags.router, prefix="/api", tags=["Feature Flags"])
 app.include_router(drafts.router, prefix="/api", tags=["Drafts"])
 app.include_router(linkedin.router, prefix="/api", tags=["LinkedIn"])
+app.include_router(google_calendar.router, prefix="/api", tags=["Google Calendar"])
 app.include_router(hubspot.router, prefix="/api", tags=["HubSpot"])
 app.include_router(atlassian.router, prefix="/api", tags=["Atlassian"])
 app.include_router(integrations.router, prefix="/api", tags=["Integrations"])

@@ -54,3 +54,10 @@ export function useStartAtlassianAuthMutation() {
       integrationsApi.startAtlassianAuth(returnTo),
   });
 }
+
+export function useStartGoogleCalendarAuthMutation() {
+  return useMutation({
+    mutationFn: (returnTo: string) =>
+      integrationsApi.startGoogleCalendarAuth(returnTo),
+  });
+}

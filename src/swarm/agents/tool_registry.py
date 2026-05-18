@@ -4,9 +4,11 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from swarm.integrations.atlassian.client import AtlassianClient
+from swarm.integrations.google_calendar.client import GoogleCalendarClient
 from swarm.integrations.hubspot.client import HubspotClient
 from swarm.integrations.linkedin.client import LinkedinClient
 from swarm.integrations.qdrant.client import QdrantService
+from swarm.tools.calendar_tools import CreateCalendarEventTool, ListCalendarEventsTool
 from swarm.tools.crm_tools import CreateLeadTool, QualifyLeadTool, UpdateLeadTool
 from swarm.tools.knowledge_search import KnowledgeSearchTool
 from swarm.tools.marketing_tools import (
@@ -30,12 +32,14 @@ class ToolRegistry:
         linkedin_client: Optional[LinkedinClient] = None,
         hubspot_client: Optional[HubspotClient] = None,
         atlassian_client: Optional[AtlassianClient] = None,
+        google_calendar_client: Optional[GoogleCalendarClient] = None,
     ):
         self.session_factory = session_factory
         self.qdrant_service = qdrant_service
         self.linkedin_client = linkedin_client
         self.hubspot_client = hubspot_client
         self.atlassian_client = atlassian_client
+        self.google_calendar_client = google_calendar_client
 
     def get_tech_support_tools(self, session, user_id: Optional[UUID] = None) -> list:
         return [
@@ -61,6 +65,12 @@ class ToolRegistry:
             CreateTaskTool(session=session, user_id=user_id, atlassian_client=self.atlassian_client),
             UpdateTaskTool(session=session, user_id=user_id, atlassian_client=self.atlassian_client),
             ListTasksTool(session=session, user_id=user_id, atlassian_client=self.atlassian_client),
+            CreateCalendarEventTool(
+                session=session, user_id=user_id, google_calendar_client=self.google_calendar_client
+            ),
+            ListCalendarEventsTool(
+                session=session, user_id=user_id, google_calendar_client=self.google_calendar_client
+            ),
             KnowledgeSearchTool(qdrant_service=self.qdrant_service),
         ]
 

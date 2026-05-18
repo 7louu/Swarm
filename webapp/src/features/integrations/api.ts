@@ -50,4 +50,8 @@ export const integrationsApi = {
     api.get<IntegrationAuthUrlResponse>(
       `/api/atlassian/auth?return_to=${encodeURIComponent(returnTo)}`
     ),
+  startGoogleCalendarAuth: (returnTo: string) =>
+    api.get<IntegrationAuthUrlResponse>(
+      `/api/google-calendar/auth?return_to=${encodeURIComponent(returnTo)}`
+    ),
 };

@@ -111,10 +111,11 @@ _PROVIDERS: list[IntegrationProvider] = [
         id="google_calendar",
         name="Google Calendar",
         category=IntegrationCategory.CALENDAR,
-        status=IntegrationStatus.COMING_SOON,
+        status=IntegrationStatus.LIVE,
         auth_type=IntegrationAuthType.OAUTH2,
         description="Schedule posts and meetings against your Google Calendar.",
         logo_slug="google-calendar",
+        scopes=["openid", "email", "https://www.googleapis.com/auth/calendar.events"],
     ),
 ]
 
