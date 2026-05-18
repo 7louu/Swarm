@@ -152,7 +152,7 @@ export function SessionsEdgeRail() {
         className={cn(
           "group fixed left-2 top-1/2 z-30 hidden -translate-y-1/2 md:flex",
           "h-20 w-7 items-center justify-center rounded-full",
-          "border border-border/60 bg-card/80 shadow-sm backdrop-blur-md",
+          "border border-border/60 bg-card/80 backdrop-blur-md",
           "text-muted-foreground transition-colors hover:text-foreground hover:bg-card",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           isOpen ? "opacity-0 pointer-events-none" : "opacity-100"
@@ -187,7 +187,7 @@ export function SessionsEdgeRail() {
               className={cn(
                 "fixed left-3 top-24 bottom-4 z-50 w-[320px]",
                 "flex flex-col overflow-hidden rounded-2xl",
-                "border border-border/60 bg-card/95 shadow-2xl backdrop-blur-md"
+                "border border-border/60 bg-card/95 backdrop-blur-md"
               )}
             >
               <div className="flex items-center gap-2 border-b border-border/60 px-3 py-3">

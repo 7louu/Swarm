@@ -105,7 +105,7 @@ export function WorkspaceRail() {
                       "group relative flex items-center gap-2.5 rounded-lg px-3 py-2",
                       "text-sm transition-colors",
                       active
-                        ? "bg-background text-foreground shadow-sm"
+                        ? "bg-background text-foreground"
                         : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
                     )}
                   >

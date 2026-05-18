@@ -42,7 +42,7 @@ export function ToolCallStrip({ trail, toolCalls, className }: ToolCallStripProp
   return (
     <div
       className={cn(
-        "mt-2 w-full overflow-hidden rounded-2xl border border-border/60 bg-card/60 px-3.5 py-2 shadow-sm backdrop-blur-sm",
+        "mt-2 w-full overflow-hidden rounded-2xl border border-border/60 bg-card/60 px-3.5 py-2 backdrop-blur-sm",
         className,
       )}
     >

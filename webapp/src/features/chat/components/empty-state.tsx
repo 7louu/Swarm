@@ -196,7 +196,7 @@ export function EmptyState({ onSelectPrompt, className }: EmptyStateProps) {
                     transition={{ duration: 0.14, ease: "easeOut" }}
                     className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none"
                   >
-                    <div className="relative whitespace-nowrap rounded-lg bg-[#1A1A1E] px-3 py-2 text-center shadow-lg ring-1 ring-white/10">
+                    <div className="relative whitespace-nowrap rounded-lg bg-[#1A1A1E] px-3 py-2 text-center ring-1 ring-white/10">
                       <p className="text-xs font-semibold leading-tight text-white">
                         {meta.firstName}{" "}
                         <span className="font-normal text-white/60">

@@ -53,7 +53,7 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
     return (
       <div className="group flex">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="rounded-2xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground shadow-sm">
+          <div className="rounded-2xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
             <MarkdownContent>{message.content}</MarkdownContent>
           </div>
           <MessageTimestamp timestamp={message.timestamp} showOnHover className="px-1" />
@@ -87,7 +87,7 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
         ) : null}
         <div
           className={cn(
-            "relative rounded-2xl rounded-tl-sm px-4 py-3 shadow-sm",
+            "relative rounded-2xl rounded-tl-sm px-4 py-3",
             // Left accent strip in the agent's color when not disabled.
             !isDisabled &&
               "border-l-2 border-l-current",

@@ -153,7 +153,7 @@ export function UserIslandChip() {
             transition={{ duration: 0.15, ease: "easeOut" }}
             className={cn(
               "absolute right-0 top-full mt-2 w-64",
-              "rounded-xl border border-border/60 bg-card/95 p-1.5 shadow-xl backdrop-blur-md"
+              "rounded-xl border border-border/60 bg-card/95 p-1.5 backdrop-blur-md"
             )}
           >
             <div className="flex items-center gap-3 border-b border-border/60 px-3 py-3">

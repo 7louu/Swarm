@@ -75,7 +75,7 @@ export function HitlPromptBubble({
       role="region"
       aria-label="Clarification request"
     >
-      <div className="flex w-full max-w-[90%] flex-col gap-2 rounded-2xl rounded-bl-sm border border-border bg-muted/40 px-4 py-3 shadow-sm sm:max-w-[85%]">
+      <div className="flex w-full max-w-[90%] flex-col gap-2 rounded-2xl rounded-bl-sm border border-border bg-muted/40 px-4 py-3 sm:max-w-[85%]">
         <p className="whitespace-pre-wrap text-sm text-foreground">{question}</p>
         <div className="flex items-end gap-2">
           <textarea

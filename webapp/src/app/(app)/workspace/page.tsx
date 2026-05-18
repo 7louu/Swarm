@@ -87,8 +87,8 @@ export default function WorkspaceOverviewPage() {
                 style={{ animationDelay: `${index * 40}ms` }}
                 className={cn(
                   "group relative flex flex-col gap-3 rounded-2xl border border-border/60 bg-card p-5",
-                  "shadow-[0px_4px_12px_rgba(26,26,30,0.04)] transition-all",
-                  "hover:-translate-y-0.5 hover:border-border hover:shadow-[0px_8px_20px_rgba(26,26,30,0.06)]",
+                  "transition-all",
+                  "hover:-translate-y-0.5 hover:border-border",
                   "animate-in fade-in-0 slide-in-from-bottom-2 duration-300 motion-reduce:animate-none"
                 )}
               >

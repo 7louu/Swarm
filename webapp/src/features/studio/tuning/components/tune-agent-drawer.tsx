@@ -166,7 +166,7 @@ export function TuneAgentDrawer({
       className={cn(
         "group/tune relative inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-full px-3 text-xs font-medium",
         "border transition-all duration-200",
-        "hover:-translate-y-0.5 hover:shadow-md",
+        "hover:-translate-y-0.5",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
       )}
       style={{
@@ -226,7 +226,7 @@ export function TuneAgentDrawer({
             <SheetHeader className="relative gap-3">
               <div className="flex items-center gap-3">
                 <div
-                  className="flex h-12 w-12 items-center justify-center rounded-full text-base font-semibold text-white shadow-lg ring-2 ring-white/40"
+                  className="flex h-12 w-12 items-center justify-center rounded-full text-base font-semibold text-white ring-2 ring-white/40"
                   style={{
                     background: `linear-gradient(135deg, ${accentHex} 0%, ${accentHex}99 100%)`,
                   }}

@@ -205,7 +205,7 @@ export function EntityList<T>(props: EntityListProps<T>) {
             style={{ animationDelay: `${Math.min(index, 10) * 30}ms` }}
             className={cn(
               "rounded-xl border border-border/60 bg-card p-4",
-              "shadow-[0px_2px_6px_rgba(26,26,30,0.03)] transition-colors",
+              "transition-colors",
               "hover:border-border active:bg-muted/40",
               "animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none"
             )}

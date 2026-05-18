@@ -177,7 +177,7 @@ interface SkillRowProps {
 
 function SkillRow({ skill, onEdit, onDelete }: SkillRowProps) {
   return (
-    <Card className="group flex items-start gap-4 px-4 py-3 transition-all duration-150 hover:border-border hover:shadow-sm">
+    <Card className="group flex items-start gap-4 px-4 py-3 transition-all duration-150 hover:border-border">
       <Badge
         variant="outline"
         className="mt-0.5 shrink-0 font-mono text-[11px] font-medium"

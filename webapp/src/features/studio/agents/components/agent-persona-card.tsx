@@ -39,7 +39,7 @@ export function AgentPersonaCard({ profile }: AgentPersonaCardProps) {
         "group relative flex w-full flex-col gap-5 overflow-hidden p-6 transition-all duration-200",
         disabled
           ? "border-dashed bg-muted/30"
-          : "hover:-translate-y-0.5 hover:border-border hover:shadow-[0px_8px_20px_rgba(26,26,30,0.06)]",
+          : "hover:-translate-y-0.5 hover:border-border",
       )}
     >
       {/* Accent spotlight */}

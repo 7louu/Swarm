@@ -57,7 +57,7 @@ export function ProjectsTable({ onRowClick, cloudId }: ProjectsTableProps = {}) 
         action={
           <Link
             href="/studio/integrations"
-            className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow hover:bg-primary/90"
+            className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
           >
             Open Integrations
           </Link>

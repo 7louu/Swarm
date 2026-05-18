@@ -237,9 +237,9 @@ export const MessageComposer = forwardRef<
         handleSubmit();
       }}
       className={cn(
-        "relative flex flex-col gap-2 rounded-[28px] border border-black/25 bg-card/85 p-3 shadow-[0_1px_2px_rgba(0,0,0,0.04),0_4px_16px_-8px_rgba(0,0,0,0.08)] backdrop-blur-md dark:border-white/20",
+        "relative flex flex-col gap-2 rounded-[28px] border border-black/25 bg-card/85 p-3 backdrop-blur-md dark:border-white/20",
         "transition-all duration-200 ease-out",
-        "focus-within:border-primary/50 focus-within:shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_28px_-12px_rgba(0,0,0,0.18)] focus-within:ring-2 focus-within:ring-primary/15",
+        "focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15",
         "before:pointer-events-none before:absolute before:inset-0 before:rounded-[28px] before:bg-gradient-to-br before:from-primary/0 before:via-primary/0 before:to-primary/[0.06] before:opacity-0 focus-within:before:opacity-100 before:transition-opacity before:duration-300",
         className
       )}
@@ -292,7 +292,7 @@ export const MessageComposer = forwardRef<
           rows={1}
           aria-label="Message"
           className={cn(
-            "relative min-h-[80px] resize-none border-0 bg-transparent px-3 py-3 text-sm leading-5 shadow-none",
+            "relative min-h-[80px] resize-none border-0 bg-transparent px-3 py-3 text-sm leading-5",
             "focus-visible:ring-0 focus-visible:ring-offset-0",
             value && "text-transparent",
           )}
@@ -381,7 +381,7 @@ export const MessageComposer = forwardRef<
             aria-label="Send message"
             className={cn(
               "h-9 w-9 shrink-0 rounded-full transition-all duration-200",
-              canSend && "scale-100 shadow-sm",
+              canSend && "scale-100",
               !canSend && "scale-95 opacity-60"
             )}
           >

@@ -119,7 +119,7 @@ export function AgentHeroSection({ agents }: AgentHeroSectionProps) {
                 </p>
 
                 <span
-                  className="mt-6 inline-flex w-fit items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-white shadow-sm transition-transform group-hover:translate-x-0.5"
+                  className="mt-6 inline-flex w-fit items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold text-white transition-transform group-hover:translate-x-0.5"
                   style={{ backgroundColor: meta.accentHex }}
                 >
                   Start a chat &rarr;

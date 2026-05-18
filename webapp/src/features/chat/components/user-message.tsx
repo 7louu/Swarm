@@ -20,7 +20,7 @@ export function UserMessage({ message, onRetry, onEdit }: UserMessageProps) {
       <div className="flex max-w-[80%] flex-col items-end gap-1">
         <div
           className={cn(
-            "rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-foreground shadow-sm",
+            "rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-foreground",
             isSending && "opacity-70",
             isFailed && "border border-destructive bg-destructive/10 text-foreground",
             isCancelled && "border border-border bg-muted text-foreground"

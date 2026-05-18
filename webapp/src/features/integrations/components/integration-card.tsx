@@ -107,7 +107,7 @@ export function IntegrationCard({
       <Card
         className={cn(
           "group relative flex w-full flex-col gap-4 overflow-hidden p-5 transition-all duration-200",
-          "hover:-translate-y-0.5 hover:border-border hover:shadow-[0px_8px_20px_rgba(26,26,30,0.06)]",
+          "hover:-translate-y-0.5 hover:border-border",
           !isLive && "opacity-90",
           compact && "gap-3 p-4",
         )}

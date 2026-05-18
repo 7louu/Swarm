@@ -25,8 +25,8 @@ export function AuthCard({
     <section
       aria-labelledby="auth-card-title"
       className={cn(
-        "relative w-full max-w-md rounded-3xl border border-border/70 bg-card/80 p-6 shadow-sm backdrop-blur transition-shadow sm:p-8",
-        "focus-within:border-primary/60 focus-within:shadow-md focus-within:ring-2 focus-within:ring-ring/20",
+        "relative w-full max-w-md rounded-3xl border border-border/70 bg-card/80 p-6 backdrop-blur sm:p-8",
+        "focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-ring/20",
         // Subtle gradient ring on focus, ported from message-composer.tsx so
         // the auth card lights up while the user types.
         "before:pointer-events-none before:absolute before:inset-0 before:rounded-3xl before:bg-gradient-to-br before:from-primary/0 before:via-primary/0 before:to-primary/10 before:opacity-0 focus-within:before:opacity-100 before:transition-opacity",

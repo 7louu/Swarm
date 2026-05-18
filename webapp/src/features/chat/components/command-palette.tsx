@@ -118,7 +118,7 @@ export function CommandPalette() {
             transition={{ duration: 0.15, ease: "easeOut" }}
             className={cn(
               "fixed left-1/2 top-[18vh] z-[70] w-[min(640px,calc(100vw-2rem))] -translate-x-1/2",
-              "overflow-hidden rounded-2xl border border-border/60 bg-card/95 shadow-2xl backdrop-blur-md"
+              "overflow-hidden rounded-2xl border border-border/60 bg-card/95 backdrop-blur-md"
             )}
           >
             <Command

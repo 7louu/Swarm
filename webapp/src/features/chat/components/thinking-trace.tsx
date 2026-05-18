@@ -69,7 +69,7 @@ export function ThinkingTrace({
       exit={{ opacity: 0, y: 4 }}
       transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       className={cn(
-        "group/trace relative w-full overflow-hidden rounded-2xl border border-border/60 bg-card/60 px-3.5 py-2.5 shadow-sm backdrop-blur-sm",
+        "group/trace relative w-full overflow-hidden rounded-2xl border border-border/60 bg-card/60 px-3.5 py-2.5 backdrop-blur-sm",
         className
       )}
       role="status"

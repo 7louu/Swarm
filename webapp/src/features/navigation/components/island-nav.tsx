@@ -82,7 +82,7 @@ export function IslandNav() {
         aria-label="Primary"
         className={cn(
           "pointer-events-auto relative flex items-center gap-1.5",
-          "rounded-full border border-border/60 bg-card/80 shadow-lg backdrop-blur-md",
+          "rounded-full border border-border/60 bg-card/80 backdrop-blur-md",
           "py-1 pl-1.5 pr-1"
         )}
         onMouseLeave={scheduleClose}
@@ -168,7 +168,7 @@ function GroupedSubmenu({
             </button>
 
             {isActive && gItems.length > 0 && (
-              <div className="absolute left-full top-0 ml-2 flex w-52 flex-col gap-0.5 rounded-xl border border-border/60 bg-card/95 p-2 shadow-xl backdrop-blur-md">
+              <div className="absolute left-full top-0 ml-2 flex w-52 flex-col gap-0.5 rounded-xl border border-border/60 bg-card/95 p-2 backdrop-blur-md">
                 {gItems.map((child) => {
                   const isChildActive =
                     child.href === "/workspace"
@@ -380,7 +380,7 @@ function IslandNavItem({
               transition={{ duration: 0.15, ease: "easeOut" }}
               className={cn(
                 "absolute left-1/2 top-full mt-2 -translate-x-1/2",
-                "rounded-xl border border-border/60 bg-card/95 shadow-xl backdrop-blur-md",
+                "rounded-xl border border-border/60 bg-card/95 backdrop-blur-md",
                 item.groupedSubmenu ? "p-0" : "w-72 p-1.5"
               )}
             >

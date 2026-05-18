@@ -41,7 +41,7 @@ export function SlashSkillPicker({
       aria-label="Skill suggestions"
       className={cn(
         "absolute bottom-full left-0 right-0 mb-2 z-50",
-        "rounded-xl border border-border/70 bg-card/95 shadow-lg backdrop-blur",
+        "rounded-xl border border-border/70 bg-card/95 backdrop-blur",
         "animate-in fade-in-0 slide-in-from-bottom-2 duration-150",
       )}
     >
