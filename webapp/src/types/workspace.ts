@@ -1,5 +1,3 @@
-// Workspace API types. Mirrors backend Pydantic responses from L16.
-
 export interface OwnerSummary {
   id: string;
   email: string;
@@ -14,11 +12,10 @@ export interface PaginatedResponse<T> {
   has_more: boolean;
 }
 
-// -- Tickets (HubSpot-backed) --
 export type TicketStatus = "open" | "in_progress" | "resolved" | "closed";
 export type TicketPriority = "low" | "medium" | "high" | "urgent";
 
-// HubSpot ticket IDs are opaque numeric strings.
+// HubSpot ticket IDs are numeric strings.
 export interface Ticket {
   id: string;
   title: string;
@@ -56,7 +53,6 @@ export interface IntegrationRequiredError {
   message: string;
 }
 
-// -- Leads --
 export type LeadStatus = "new" | "contacted" | "qualified" | "converted" | "lost";
 export type LeadSource = "linkedin" | "website" | "referral" | "event" | "other";
 
@@ -95,7 +91,6 @@ export interface UpdateLeadRequest {
   notes_to_append?: string;
 }
 
-// -- Projects (Jira-backed) --
 export interface JiraLead {
   account_id: string;
   display_name: string | null;
@@ -136,7 +131,6 @@ export interface UpdateProjectRequest {
   lead_account_id?: string;
 }
 
-// -- Tasks (Jira-backed) --
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
 export type TaskStatusCategory = "new" | "indeterminate" | "done" | "undefined";
 
@@ -186,7 +180,6 @@ export interface UpdateTaskRequest {
   notes_to_append?: string;
 }
 
-// -- Drafts --
 export type ContentStatus =
   | "draft"
   | "pending_approval"
@@ -214,7 +207,6 @@ export interface ContentDraft {
 
 export type ContentDraftListResponse = PaginatedResponse<ContentDraft>;
 
-// -- Events --
 export type EventStatus = "active" | "deleted";
 export type EventPriority = "low" | "medium" | "high";
 export type EventType =
@@ -241,7 +233,6 @@ export interface EventItem {
 
 export type EventListResponse = PaginatedResponse<EventItem>;
 
-// -- Filters --
 export interface WorkspaceFilters {
   q?: string;
   status?: string;
