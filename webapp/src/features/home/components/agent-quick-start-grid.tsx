@@ -112,15 +112,12 @@ export function AgentQuickStartGrid({
                 "group relative flex h-full flex-col overflow-hidden rounded-xl border bg-card p-5 transition-all",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 showSelectedTreatment
-                  ? "shadow-md hover:shadow-lg"
-                  : "border-border hover:border-primary/40 hover:shadow-md"
+                  ? ""
+                  : "border-border hover:border-primary/40"
               )}
               style={
                 showSelectedTreatment
-                  ? {
-                      borderColor: meta.accentHex,
-                      boxShadow: `0 0 0 1px ${meta.accentHex}33`,
-                    }
+                  ? { borderColor: meta.accentHex }
                   : undefined
               }
             >

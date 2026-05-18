@@ -39,12 +39,6 @@ function AnalyticsBody() {
       {/* Platform growth KPIs */}
       <GrowthKpiGrid data={overview.data} loading={overview.isLoading} />
 
-      {/* Activity timeline + top tools side by side */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <MessagesChart data={messages.data} loading={messages.isLoading} />
-        <ToolsChart data={tools.data} loading={tools.isLoading} />
-      </div>
-
       {/* Reliability + integration adoption */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <KpiCard
@@ -59,6 +53,12 @@ function AnalyticsBody() {
           data={overview.data?.integration_adoption}
           loading={overview.isLoading}
         />
+      </div>
+
+      {/* Activity timeline + top tools side by side */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <MessagesChart data={messages.data} loading={messages.isLoading} />
+        <ToolsChart data={tools.data} loading={tools.isLoading} />
       </div>
     </div>
   );

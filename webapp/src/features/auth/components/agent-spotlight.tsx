@@ -169,10 +169,10 @@ export function AgentSpotlight({ className }: AgentSpotlightProps) {
                   "rounded-full transition-all",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                   isActive
-                    ? "scale-110 ring-2 ring-offset-2 ring-offset-background"
+                    ? "scale-110"
                     : "opacity-50 hover:opacity-100",
                 )}
-                style={isActive ? { boxShadow: `0 0 0 2px ${m.accentHex}` } : {}}
+                style={isActive ? { outline: `2px solid ${m.accentHex}`, outlineOffset: "3px" } : {}}
               >
                 <AgentAvatar agent={agent} size="xl" />
               </button>
@@ -189,7 +189,6 @@ export function AgentSpotlight({ className }: AgentSpotlightProps) {
           className="rounded-2xl border bg-card/80 p-5 backdrop-blur-sm"
           style={{
             borderColor: `${meta.accentHex}55`,
-            boxShadow: `0 1px 0 ${meta.accentHex}22, 0 8px 24px -12px ${meta.accentHex}44`,
           }}
         >
           <p

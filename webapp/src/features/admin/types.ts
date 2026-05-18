@@ -40,9 +40,6 @@ export interface AnalyticsOverview {
   users_total: number;
   new_users_7d: number;
   dau: number;
-  wau: number;
-  mau: number;
-  active_sessions: number;
   tool_error_rate: number;
   integration_adoption: IntegrationAdoption;
 }

@@ -61,12 +61,11 @@ export function AgentHeroSection({ agents }: AgentHeroSectionProps) {
                 href={`/chat?agent=${agentName}`}
                 className={cn(
                   "group relative flex h-full flex-col overflow-hidden rounded-2xl border bg-card p-6",
-                  "transition-all hover:shadow-xl",
+                  "transition-all",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 )}
                 style={{
                   borderColor: `${meta.accentHex}66`,
-                  boxShadow: `0 1px 0 ${meta.accentHex}22, 0 8px 24px -12px ${meta.accentHex}55`,
                 }}
               >
                 {/* Accent gradient backdrop. */}

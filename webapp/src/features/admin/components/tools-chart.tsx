@@ -1,11 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import {
-  PolarAngleAxis,
-  RadialBar,
-  RadialBarChart,
-} from "recharts";
+import { Label, Pie, PieChart } from "recharts";
 
 import {
   ChartContainer,
@@ -36,6 +32,11 @@ export function ToolsChart({ data, loading }: ToolsChartProps) {
     [data],
   );
 
+  const totalCalls = useMemo(
+    () => top.reduce((sum, t) => sum + t.total, 0),
+    [top],
+  );
+
   const chartConfig = useMemo<ChartConfig>(() => {
     const cfg: ChartConfig = {};
     top.forEach((t, i) => {
@@ -50,10 +51,8 @@ export function ToolsChart({ data, loading }: ToolsChartProps) {
   const chartData = useMemo(
     () =>
       top.map((t, i) => ({
-        tool: t.tool_name,
-        value: Math.round(t.success_rate * 100),
-        total: t.total,
-        avg_latency_ms: t.avg_latency_ms,
+        name: t.tool_name,
+        value: t.total,
         fill: PALETTE[i % PALETTE.length],
       })),
     [top],
@@ -72,7 +71,7 @@ export function ToolsChart({ data, loading }: ToolsChartProps) {
     );
   }
 
-  if (!chartData.length) {
+  if (!top.length) {
     return (
       <div className="flex h-full min-h-[300px] items-center justify-center rounded-xl border border-dashed border-border/60 bg-card text-sm text-muted-foreground">
         No tool calls in the selected window.
@@ -85,7 +84,7 @@ export function ToolsChart({ data, loading }: ToolsChartProps) {
       <div className="border-b border-border/60 px-5 py-4">
         <h3 className="text-sm font-semibold">Top tools</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          Success rate by tool
+          Call volume by tool
         </p>
       </div>
       <div className="flex flex-col gap-4 p-4">
@@ -93,65 +92,67 @@ export function ToolsChart({ data, loading }: ToolsChartProps) {
           config={chartConfig}
           className="mx-auto h-[220px] w-full max-w-[280px]"
         >
-          <RadialBarChart
-            data={chartData}
-            innerRadius="20%"
-            outerRadius="90%"
-            startAngle={90}
-            endAngle={-270}
-          >
-            <PolarAngleAxis
-              type="number"
-              domain={[0, 100]}
-              tick={false}
-              axisLine={false}
-            />
-            <RadialBar
-              dataKey="value"
-              background={{ fill: "hsl(var(--muted) / 0.5)" }}
-              cornerRadius={4}
-            />
+          <PieChart>
             <ChartTooltip
               cursor={false}
-              content={
-                <ChartTooltipContent
-                  nameKey="tool"
-                  formatter={(value, _name, item) => {
-                    const p = item.payload as
-                      | { tool?: string; total?: number }
-                      | undefined;
-                    return (
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-medium">{p?.tool}</span>
-                        <span className="text-muted-foreground">
-                          {value}% success &middot;{" "}
-                          {p?.total?.toLocaleString()} calls
-                        </span>
-                      </div>
-                    );
-                  }}
-                />
-              }
+              content={<ChartTooltipContent nameKey="name" hideLabel />}
             />
-          </RadialBarChart>
+            <Pie
+              data={chartData}
+              dataKey="value"
+              nameKey="name"
+              innerRadius={65}
+              outerRadius={100}
+              strokeWidth={2}
+              stroke="var(--card)"
+            >
+              <Label
+                content={({ viewBox }) => {
+                  if (viewBox && "cx" in viewBox && "cy" in viewBox) {
+                    const cx = viewBox.cx ?? 0;
+                    const cy = viewBox.cy ?? 0;
+                    return (
+                      <text x={cx} y={cy} textAnchor="middle">
+                        <tspan
+                          x={cx}
+                          y={cy - 8}
+                          style={{
+                            fill: "var(--foreground)",
+                            fontSize: 22,
+                            fontWeight: 700,
+                          }}
+                        >
+                          {totalCalls.toLocaleString()}
+                        </tspan>
+                        <tspan
+                          x={cx}
+                          y={cy + 12}
+                          style={{
+                            fill: "var(--muted-foreground)",
+                            fontSize: 11,
+                          }}
+                        >
+                          total calls
+                        </tspan>
+                      </text>
+                    );
+                  }
+                }}
+              />
+            </Pie>
+          </PieChart>
         </ChartContainer>
 
         <ol className="space-y-2 px-1">
-          {chartData.map((item, idx) => (
-            <li key={item.tool} className="flex items-center gap-3 text-xs">
+          {top.map((item, idx) => (
+            <li key={item.tool_name} className="flex items-center gap-3 text-xs">
               <span
                 aria-hidden
                 className="h-2.5 w-2.5 shrink-0 rounded-sm"
                 style={{ background: PALETTE[idx % PALETTE.length] }}
               />
               <span className="min-w-0 flex-1 truncate font-medium">
-                {item.tool}
-              </span>
-              <span className="tabular-nums text-muted-foreground">
-                {item.value}%
-              </span>
-              <span className="tabular-nums text-muted-foreground/60">
-                {item.total.toLocaleString()}
+                {item.tool_name}
               </span>
             </li>
           ))}

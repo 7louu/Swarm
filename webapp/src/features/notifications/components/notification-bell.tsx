@@ -112,10 +112,8 @@ export function NotificationBell() {
         {unread > 0 ? (
           <span
             aria-hidden="true"
-            className="absolute -right-0.5 -top-0.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground"
-          >
-            {unread > 99 ? "99+" : unread}
-          </span>
+            className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-primary"
+          />
         ) : null}
       </SheetTrigger>
       <SheetContent side="right" className="flex w-full flex-col p-0 sm:max-w-sm">

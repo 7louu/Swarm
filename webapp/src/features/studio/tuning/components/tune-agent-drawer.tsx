@@ -83,12 +83,12 @@ function ToneCard({
         "relative flex flex-col gap-0.5 rounded-xl border px-4 py-3 text-left text-sm transition-all duration-150",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
         selected
-          ? "border-transparent bg-foreground/5 shadow-sm"
+          ? "border-transparent bg-foreground/5"
           : "border-border/60 bg-transparent hover:bg-muted/50",
       )}
       style={
         selected
-          ? { boxShadow: `0 0 0 1.5px ${accentHex}60, 0 2px 8px ${accentHex}18` }
+          ? { outline: `1.5px solid ${accentHex}60`, outlineOffset: "-1px" }
           : undefined
       }
     >
