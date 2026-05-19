@@ -44,7 +44,6 @@ import { formatDate } from "@/features/workspace/lib/utils";
 
 interface UserDetailDrawerProps {
   user: AdminUser | null;
-  /** Current viewer — used to enforce self-mutation guards. */
   viewerId: string | undefined;
   viewerRole: UserRole | undefined;
 }

@@ -44,11 +44,6 @@ interface RowProps {
   superAdminCount: number;
 }
 
-/**
- * Per-row inline role editor. We mirror the server's two guards client-side
- * (cannot self-demote, cannot demote the last super admin) so the dropdown
- * is disabled before the user even tries — avoids a confusing 400 round-trip.
- */
 function PrivilegedUserRow({
   user,
   viewerId,

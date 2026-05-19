@@ -34,12 +34,6 @@ function KpiCard({ icon: Icon, label, value, loading }: KpiCardProps) {
   );
 }
 
-/**
- * Lightweight KPI strip for the /users page. Each card reuses the `list_users`
- * endpoint with `page_size=1` so we only ever pay for the count, and the
- * shared query cache de-duplicates if the filter strings overlap with the
- * main table query.
- */
 export function UsersKpiStrip() {
   const total = useAdminUsersQuery("page_size=1");
   const active = useAdminUsersQuery("page_size=1&is_active=true");

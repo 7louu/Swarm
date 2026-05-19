@@ -34,8 +34,6 @@ export function ChartContainer({
   ...props
 }: React.ComponentProps<"div"> & {
   config: ChartConfig;
-  // Children must be a single recharts chart element (BarChart, RadialBarChart, …)
-  // that accepts numeric width/height props.
   children: React.ReactElement<{ width?: number; height?: number }>;
 }) {
   const uniqueId = React.useId();
@@ -48,7 +46,6 @@ export function ChartContainer({
     const el = containerRef.current;
     if (!el) return;
 
-    // Fire once immediately so the first render already has real dimensions.
     const update = (w: number, h: number) => {
       const rw = Math.floor(w);
       const rh = Math.floor(h);

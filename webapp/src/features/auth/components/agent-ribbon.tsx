@@ -15,11 +15,6 @@ interface AgentRibbonProps {
   className?: string;
 }
 
-/**
- * Compact mobile fallback for the auth split-screen. When the AgentSpotlight
- * panel is hidden (sub-lg viewports), this row keeps the agent personality
- * visible above the form.
- */
 export function AgentRibbon({ className }: AgentRibbonProps) {
   return (
     <div className={cn("flex items-center justify-center gap-2", className)}>

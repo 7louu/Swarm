@@ -7,21 +7,9 @@ interface AdminPageShellProps {
   subtitle?: string;
   actions?: ReactNode;
   children: ReactNode;
-  /**
-   * When true, removes the default horizontal/vertical body padding so the
-   * page can render a full-bleed table or drawer anchor.
-   */
   flushBody?: boolean;
 }
 
-/**
- * Shared page chrome for /(admin) and /(super) routes.
- *
- * Visually mirrors the workspace header (same typographic rhythm, same
- * hairline border) so administrative views feel continuous with the rest
- * of the app, but without the density toggle since these pages are not
- * list-density-driven.
- */
 export function AdminPageShell({
   title,
   subtitle,

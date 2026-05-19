@@ -3,7 +3,16 @@ from typing import Literal, Optional
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from swarm.integrations.llm.quantization import QuantizationType
+try:
+    # torch is only available in GPU environments no need to install it in CI since it won't be used.
+    from swarm.integrations.llm.quantization import QuantizationType
+except ImportError:
+    from enum import Enum
+
+    class QuantizationType(Enum):  # type: ignore[no-redef]
+        NONE = "none"
+        INT8 = "int8"
+        INT4 = "int4"
 
 
 class LLMIntegrationConfig(BaseSettings):

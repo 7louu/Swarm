@@ -11,12 +11,6 @@ type PasswordFieldProps = Omit<
   "type"
 >;
 
-/**
- * Password input with a trailing show/hide toggle.
- *
- * The toggle is a real <button type="button"> with `aria-pressed` so screen
- * readers announce the current state.
- */
 export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
   function PasswordField({ className, disabled, ...props }, ref) {
     const [revealed, setRevealed] = useState(false);

@@ -24,7 +24,6 @@ const VALUE_PROPS: Record<AgentName, string> = {
   marketing: "Turns ideas into campaigns and crisp on-brand copy.",
 };
 
-// One-line features — no descriptions, keeps the bottom zone compact.
 const FEATURES = [
   { icon: Zap, label: "Real-time multi-agent collaboration" },
   { icon: Link2, label: "Jira, HubSpot & LinkedIn — connected" },
@@ -33,8 +32,6 @@ const FEATURES = [
 
 const FACTS = ["Always available", "Onboards in 60s", "Free to start"] as const;
 
-// Conversation preview lives inside the spotlight card so it's always
-// contextually anchored to the agent the user just read about.
 const PREVIEW_MESSAGES: Record<AgentName, { user: string; agent: string }> = {
   tech_support: {
     user: "Our deployment pipeline keeps failing on step 3.",
@@ -83,7 +80,7 @@ export function AgentSpotlight({ className }: AgentSpotlightProps) {
         className,
       )}
     >
-      {/* Ambient gradient blobs */}
+      {/* Gradient blobs */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -105,7 +102,7 @@ export function AgentSpotlight({ className }: AgentSpotlightProps) {
         }}
       />
 
-      {/* ── 1. BRAND + FEATURES ─────────────────────────────────── */}
+      {/* BRAND + FEATURES */}
       <div className="flex flex-col gap-10">
         <div className="flex flex-col gap-2">
           <p className="font-heading text-4xl font-bold tracking-tight text-foreground">
@@ -116,7 +113,7 @@ export function AgentSpotlight({ className }: AgentSpotlightProps) {
           </p>
         </div>
 
-        {/* ── FEATURES (now near the top, right after brand) ───────── */}
+        {/* FEATURES */}
         <div className="flex flex-col gap-3">
           <p className="text-sm font-bold text-foreground">
             What you can do
@@ -144,7 +141,7 @@ export function AgentSpotlight({ className }: AgentSpotlightProps) {
         </div>
       </div>
 
-      {/* ── 2. TEAM + DEMO ─────────────────────────────────────────── */}
+      {/* TEAM + DEMO */}
       <div className="flex flex-col gap-4">
         <p className="text-sm font-bold text-foreground">
           Your team
@@ -232,7 +229,7 @@ export function AgentSpotlight({ className }: AgentSpotlightProps) {
         </motion.div>
       </div>
 
-      {/* ── 3. TRUST CHIPS ─────────────────────────────────────────── */}
+      {/* TRUST CHIPS */}
       <ul className="flex flex-wrap items-center gap-2">
           {FACTS.map((fact) => (
             <li

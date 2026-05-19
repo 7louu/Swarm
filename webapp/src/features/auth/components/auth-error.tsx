@@ -6,11 +6,6 @@ interface AuthErrorProps {
   className?: string;
 }
 
-/**
- * Pre-styled inline error block used by every auth surface so failure states
- * look identical across login, signup, and verify. Renders nothing when there
- * is no message — callers can mount it unconditionally.
- */
 export function AuthError({ message, className }: AuthErrorProps) {
   if (!message) return null;
   return (

@@ -5,26 +5,20 @@ import { cn } from "@/lib/utils";
 
 interface PasswordStrengthProps {
   password: string;
-  /** Minimum signup length enforced by the backend (default 8). */
+  /** Minimum signup length 8 */
   minLength?: number;
   className?: string;
 }
 
 export interface PasswordStrengthScore {
-  /** 0 = empty, 1 = too short, 2 = weak, 3 = fair, 4 = strong, 5 = excellent. */
   score: 0 | 1 | 2 | 3 | 4 | 5;
   label: string;
 }
 
-/**
- * Lightweight password score — no zxcvbn dependency. Heuristics:
- *   - length >= minLength is the gate; below that, score = 1 ("Too short").
- *   - +1 per character class present (lowercase, uppercase, digit, symbol).
- *   - +1 if length >= minLength + 4 (i.e. >= 12 by default).
- *
- * The result is clamped into the 1..5 band so the visual bar always fills at
- * least one segment for any non-empty value, communicating progress.
- */
+// - length >= minLength is the gate; below that, score = 1 ("Too short").
+// - +1 per character class present (lowercase, uppercase, digit, symbol).
+// - +1 if length >= minLength + 4.
+
 export function scorePassword(
   password: string,
   minLength = 8,
@@ -71,8 +65,6 @@ export function PasswordStrength({
     [password, minLength],
   );
 
-  // Hide the meter entirely when the field is empty so we don't draw the user's
-  // attention to a control that isn't relevant yet.
   if (score === 0) return null;
 
   const colorClass = SEGMENT_COLORS[score];

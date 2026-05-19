@@ -15,11 +15,6 @@ interface CheckEmailCardProps {
   email: string;
 }
 
-/**
- * Post-signup success state. Confirms the verification email was sent and
- * offers a rate-limited resend button (30s cooldown client-side; the backend
- * also rate limits, so this is purely UX padding).
- */
 export function CheckEmailCard({ email }: CheckEmailCardProps) {
   const reducedMotion = useReducedMotion();
   const [cooldown, setCooldown] = useState(0);
@@ -39,8 +34,6 @@ export function CheckEmailCard({ email }: CheckEmailCardProps) {
     setError(null);
     setIsResending(true);
     try {
-      // Backend always responds 202 to avoid email enumeration, so a non-error
-      // result here just means "we tried".
       await api.post("/api/auth/resend-verification", { email });
       setResentAt(Date.now());
       setCooldown(COOLDOWN_SECONDS);

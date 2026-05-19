@@ -8,11 +8,6 @@ interface AuthShellProps {
   className?: string;
 }
 
-/**
- * Split-screen layout for /login, /signup, /verify. Aside is hidden below
- * `lg`; the consumer page is responsible for rendering an <AgentRibbon /> as
- * the mobile fallback above its form card.
- */
 export function AuthShell({ aside, children, className }: AuthShellProps) {
   return (
     <div
@@ -21,8 +16,7 @@ export function AuthShell({ aside, children, className }: AuthShellProps) {
         className,
       )}
     >
-      {/* Full-page dot grid — absolute child so bg-background on the wrapper
-          is never clobbered; dots paint on top of the background-color. */}
+      {/* Full-page dot grid */}
       <div
         aria-hidden="true"
         className="dot-grid-animated pointer-events-none absolute inset-0"
@@ -30,8 +24,7 @@ export function AuthShell({ aside, children, className }: AuthShellProps) {
       <div className="hidden lg:block">{aside}</div>
 
       <main className="relative flex min-h-screen flex-col">
-        {/* Subtle blobs on the form side too, so mobile (where aside is
-            hidden) still has visual life. */}
+        {/* Blobs on the form side */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -z-10 overflow-hidden lg:hidden"

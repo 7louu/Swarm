@@ -32,11 +32,6 @@ const STATUS_LABELS: Record<string, string> = {
   [DELETED_VALUE]: "Deleted",
 };
 
-/**
- * Map the visible "Status" select value into the underlying URL params we
- * actually push: `is_active=true|false` for active/inactive, or
- * `deleted_only=true` (with no `is_active`) for the soft-deleted view.
- */
 function statusValue(filters: {
   is_active?: string;
   deleted_only?: string;
@@ -58,19 +53,15 @@ export function UsersFilterBar() {
     filters.q || filters.role || filters.is_active || filters.deleted_only,
   );
 
-  // --- Debounced search input -------------------------------------------------
   const [searchValue, setSearchValue] = useState(filters.q ?? "");
   const lastPushedRef = useRef<string | undefined>(filters.q);
 
-  // If the URL's `q` changes externally (back/forward, reset), pull it back in.
   useEffect(() => {
     if ((filters.q ?? "") !== searchValue) {
-      // External change beats the local edit-in-progress.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSearchValue(filters.q ?? "");
       lastPushedRef.current = filters.q;
     }
-    // We intentionally only react to filters.q here, not searchValue.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.q]);
 
@@ -96,7 +87,6 @@ export function UsersFilterBar() {
     setFilters({ is_active: value, deleted_only: undefined });
   };
 
-  // --- CSV export -------------------------------------------------------------
   const exportParams = new URLSearchParams();
   if (filters.q) exportParams.set("q", filters.q);
   if (filters.role) exportParams.set("role", filters.role);
