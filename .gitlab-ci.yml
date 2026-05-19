@@ -36,6 +36,10 @@ variables:
   SWARM_CHATWOOT_BASE_URL: "http://localhost:3000"
   SWARM_CHATWOOT_API_KEY: "test-api-key"
   SWARM_CHATWOOT_ACCOUNT_ID: "1"
+  SWARM_GOOGLE_CLIENT_ID: "test-google-client-id"
+  SWARM_GOOGLE_CLIENT_SECRET: "test-google-client-secret"
+  SWARM_GOOGLE_REDIRECT_URI: "http://localhost:3100/api/auth/google/callback"
+  SWARM_FRONTEND_URL: "http://127.0.0.1:3100"
 
 cache:
   key: "$CI_COMMIT_REF_SLUG"
