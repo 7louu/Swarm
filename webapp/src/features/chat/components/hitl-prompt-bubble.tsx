@@ -14,17 +14,6 @@ interface HitlPromptBubbleProps {
   className?: string;
 }
 
-/**
- * Inline clarification prompt rendered when the supervisor pauses the
- * graph on an "unknown" intent. Replaces the MessageComposer until the
- * user either answers (resume) or dismisses (client-side phase reset
- * only — the backend interrupt remains pending in the checkpointer until
- * the next reload re-surfaces it).
- *
- * Styled as a neutral assistant-side bubble: no agent avatar, no trail
- * chip, no sender label. Matches the visual language of an internal
- * system message.
- */
 export function HitlPromptBubble({
   question,
   onSubmit,

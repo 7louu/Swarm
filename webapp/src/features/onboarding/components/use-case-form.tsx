@@ -48,9 +48,6 @@ interface UseCaseFormProps {
   initialValue: PrimaryUseCase | null;
 }
 
-// Key used to persist the exact checkbox selections across back/forward navigation.
-// The backend can only store a single PrimaryUseCase value ("all" for 2+ items),
-// so we keep the actual Set in sessionStorage to restore the correct UI state.
 const SELECTION_STORAGE_KEY = "swarm_onboarding_use_cases";
 
 export function UseCaseForm({ initialValue }: UseCaseFormProps) {
@@ -62,11 +59,6 @@ export function UseCaseForm({ initialValue }: UseCaseFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Restore the exact checkbox selections saved when the user last clicked
-  // Continue. This avoids the lossy "all" expansion that happens when 2+ items
-  // were saved to the backend and the user presses Back. Uses the React
-  // "during-render sync" pattern (gated on `hasRestored`) to avoid calling
-  // setState in an effect.
   const [hasRestored, setHasRestored] = useState(false);
   if (!hasRestored && typeof window !== "undefined") {
     setHasRestored(true);
@@ -94,7 +86,7 @@ export function UseCaseForm({ initialValue }: UseCaseFormProps) {
     }
   }
 
-  // SSR-fail recovery: load user from backend if context is empty.
+  // load user from backend if context is empty.
   useEffect(() => {
     if (!user) void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -132,8 +124,6 @@ export function UseCaseForm({ initialValue }: UseCaseFormProps) {
     try {
       await api.patch<User>("/api/auth/me", { primary_use_case: toSave });
       await refresh();
-      // Persist the exact UI selections so Back navigation restores them
-      // correctly (backend stores "all" for 2+ items, losing specificity).
       sessionStorage.setItem(SELECTION_STORAGE_KEY, JSON.stringify([...selected]));
       router.push("/integrations");
     } catch (err) {

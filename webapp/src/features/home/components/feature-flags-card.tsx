@@ -6,8 +6,6 @@ import { Flag, ArrowRight } from "lucide-react";
 import { useFeatureFlagsQuery } from "@/features/super/queries";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// Super-admin governance card. Shows N/M feature flags currently enabled and
-// links to the flags page. Useful at-a-glance signal of what's gated.
 export function FeatureFlagsCard() {
   const { data, isLoading } = useFeatureFlagsQuery();
 

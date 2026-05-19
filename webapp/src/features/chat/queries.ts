@@ -57,11 +57,6 @@ export function useStreamPhase(sessionId: string | null) {
   });
 }
 
-/**
- * Live agent hop trail for the in-flight turn. Populated as
- * `supervisor_decision` events arrive and reset when a new turn starts.
- * Consumed by `ThinkingTrace` to render the inline thinking timeline.
- */
 export function useLiveTrail(sessionId: string | null) {
   return useQuery<TrailEntry[]>({
     queryKey: sessionId
@@ -86,12 +81,6 @@ export function useLiveToolCalls(sessionId: string | null) {
   });
 }
 
-/**
- * Read-only "saved" flash flag for a session. Briefly true (~2s) after a
- * `done` WS event so the UI can surface a checkpoint indicator. Lives in
- * the React Query cache rather than component state so multiple consumers
- * can subscribe and it survives sidebar/route re-renders.
- */
 export function useSavedFlash(sessionId: string | null) {
   return useQuery<boolean>({
     queryKey: sessionId
@@ -168,29 +157,11 @@ interface SendMessageContext {
   sessionId: string;
 }
 
-// Soft warning threshold: show a "still working" hint without aborting.
 const SEND_WARN_MS = 60_000;
-// Hard ceiling: abort the turn if the backend has not completed by this point.
-// 3 min covers even slow Jira/HubSpot tool chains (typically 60-90 s).
 const SEND_TIMEOUT_MS = 180_000;
-
-// Per-session AbortController registry. The Stop button aborts the in-flight
-// turn; the WS module sends a `stop` control frame when this fires. A
-// session can only have one active turn at a time; registering a new
-// controller while one is active aborts the previous one.
 const activeTurnControllers = new Map<string, AbortController>();
-
-// Tracks sessions whose in-flight turn was aborted by the user (vs the 90s
-// safety timeout). The mutation's `onError` consumer reads this once and
-// removes the entry.
 const userCancelledSessions = new Set<string>();
 
-/**
- * Cancel the in-flight WS turn for a session, if any. Sends a `stop`
- * control frame over the WebSocket; the backend cancels the asyncio task
- * and the stream terminates with no `done` event. The mutation's onError
- * handler then flips the optimistic user bubble to status "cancelled".
- */
 export function cancelWsStream(sessionId: string | null | undefined): boolean {
   if (!sessionId) return false;
   const controller = activeTurnControllers.get(sessionId);
@@ -201,7 +172,6 @@ export function cancelWsStream(sessionId: string | null | undefined): boolean {
   return true;
 }
 
-/** True if a turn is currently being streamed for this session. */
 export function isWsActive(sessionId: string | null | undefined): boolean {
   if (!sessionId) return false;
   const controller = activeTurnControllers.get(sessionId);
@@ -226,23 +196,6 @@ interface WsTurnResult {
   disabled_agent: string | null;
 }
 
-/**
- * Run a WebSocket turn (send or resume) and update the React Query cache
- * for each event. Shared by `useSendMessageMutation` and `useResumeMutation`
- * so both flows handle `session_title`, `ack`, `supervisor_decision`,
- * `agent_started`, `token`, `agent_message`, `final`, `done`, `interrupt`,
- * and `error` identically.
- *
- * Sets up the per-session AbortController, the 90s safety timeout, the
- * provisional streaming bubble (token accumulation), and the saved-indicator
- * flash on `done`. Throws `WsStreamError` on server-side `error` events.
- */
-
-/**
- * Strip trailing JSON blobs that some models echo into the content field
- * alongside tool_calls. This mirrors the backend _TRAILING_JSON_RE regex
- * and acts as a client-side safety net in case a format slips through.
- */
 function stripToolCallJson(raw: string): string {
   return raw
     .replace(
@@ -258,14 +211,10 @@ async function runWsTurn(
   payload: Record<string, unknown>,
   provisionalId: string,
 ): Promise<WsTurnResult> {
-  // If a previous turn is still streaming for this session (rare; e.g.
-  // double-submit before the prior promise resolved), cancel it first.
   activeTurnControllers.get(sessionId)?.abort();
 
   const controller = new AbortController();
   activeTurnControllers.set(sessionId, controller);
-  // Soft warning at 60 s: flip the stream phase to "slow" so the UI can
-  // render a "still working" hint without interrupting the turn.
   const warnId = setTimeout(() => {
     if (!controller.signal.aborted) {
       qc.setQueryData<ChatStreamPhase>(
@@ -288,14 +237,8 @@ async function runWsTurn(
   let lastTimestamp: string | null = null;
   let streamingContent = "";
   let provisionalAgent: AgentName | null = null;
-  // Tracks whether we've seen a terminal-ish event before the WS closes.
-  // If the socket closes without any of these we treat it as a premature
-  // disconnect and surface an error to the user (otherwise the UI would
-  // be stuck on "thinking" forever).
   let sawTerminal = false;
 
-  // Provisional bubble: inserted on first `token` event, replaced by the
-  // canonical assistant message on `final` (or removed on error/interrupt).
   const upsertProvisionalBubble = (agent: AgentName | null) => {
     qc.setQueryData<ChatHistoryResponse>(
       chatKeys.history(sessionId),
@@ -387,8 +330,6 @@ async function runWsTurn(
           break;
         }
         case "supervisor_decision": {
-          // Accumulate trail entry. Do not surface supervisor terminology
-          // in any UI string (UX 3C).
           finalTrail = [
             ...finalTrail,
             {
@@ -399,8 +340,6 @@ async function runWsTurn(
               ts: new Date().toISOString(),
             },
           ];
-          // Mirror to the live-trail cache so the inline ThinkingTrace
-          // can render hop progress while the turn is still streaming.
           qc.setQueryData<TrailEntry[]>(
             chatKeys.liveTrail(sessionId),
             finalTrail
@@ -464,9 +403,6 @@ async function runWsTurn(
           break;
         }
         case "agent_message": {
-          // Per-hop intermediate messages: ignored for transcript rendering.
-          // The canonical assistant bubble is committed on `final`. We only
-          // retain the latest agent name for streaming-phase attribution.
           const agent = (data.agent as AgentName | null) ?? null;
           if (agent) {
             qc.setQueryData<ChatStreamPhase>(
@@ -488,8 +424,6 @@ async function runWsTurn(
           }
           transferOccurred = finalTrail.length > 1;
           lastTimestamp = new Date().toISOString();
-          // Replace any provisional streaming bubble with the canonical
-          // assistant message in a single cache write.
           qc.setQueryData<ChatHistoryResponse>(
             chatKeys.history(sessionId),
             (prev) => {
@@ -527,9 +461,6 @@ async function runWsTurn(
         }
         case "interrupt": {
           sawTerminal = true;
-          // HITL: supervisor paused the graph and is asking the user a
-          // clarifying question. Surface it through the phase channel; the
-          // ChatView reads this and renders the HitlPromptBubble.
           const question = (data.question as string) ?? "";
           const hopRaw = data.hop;
           const hop =
@@ -538,12 +469,7 @@ async function runWsTurn(
             chatKeys.streamPhase(sessionId),
             { status: "interrupted", question, hop }
           );
-          // Drop any in-flight provisional bubble so the HITL prompt is
-          // the last visible item in the transcript.
           removeProvisionalBubble();
-          // Mirror onto history so reload after a hard refresh keeps
-          // the prompt visible (the backend also reads pending_interrupt
-          // from the checkpoint snapshot).
           qc.setQueryData<ChatHistoryResponse>(
             chatKeys.history(sessionId),
             (prev) =>
@@ -561,8 +487,6 @@ async function runWsTurn(
             { status: "done" }
           );
           qc.setQueryData<ToolCallEntry[]>(chatKeys.liveToolCalls(sessionId), []);
-          // Phase C: brief "saved" flash so the UI can show a checkpoint
-          // indicator next to the active session.
           qc.setQueryData<boolean>(chatKeys.saved(sessionId), true);
           setTimeout(() => {
             qc.setQueryData<boolean>(chatKeys.saved(sessionId), false);
@@ -584,14 +508,8 @@ async function runWsTurn(
           break;
       }
     }
-    // The WS stream ended (server closed or generator exhausted). If we
-    // never saw a terminal event the connection dropped mid-turn; surface
-    // an explicit error so the phase transitions out of "thinking".
     if (!sawTerminal) {
       if (controller.signal.aborted) {
-        // Throw a standard AbortError so onError can distinguish between
-        // a user-initiated Stop (wasUserCancelled=true) and the hard
-        // 3-minute safety timeout (wasUserCancelled=false).
         throw new DOMException("Turn aborted", "AbortError");
       }
       const err = new Error(
@@ -608,8 +526,6 @@ async function runWsTurn(
     clearTimeout(warnId);
     clearTimeout(timeoutId);
     controller.signal.removeEventListener("abort", onAbort);
-    // Only delete if this controller is still the active one. A second
-    // submit may have replaced it; we don't want to clear someone else's.
     if (activeTurnControllers.get(sessionId) === controller) {
       activeTurnControllers.delete(sessionId);
     }
@@ -633,8 +549,6 @@ export function useSendMessageMutation() {
     SendMessageContext
   >({
     mutationFn: async ({ sessionId, message }, ) => {
-      // The provisionalId for this turn is created in `onMutate` and
-      // surfaced via the per-session map below; we read and consume it.
       const provisionalId = pendingProvisionalIds.get(sessionId)
         ?? `prov-${crypto.randomUUID()}`;
       pendingProvisionalIds.delete(sessionId);
@@ -691,8 +605,6 @@ export function useSendMessageMutation() {
       qc.setQueryData<ChatStreamPhase>(chatKeys.streamPhase(sessionId), {
         status: "sending",
       });
-      // Reset the live hop trail for the new turn so the ThinkingTrace
-      // starts from a clean slate.
       qc.setQueryData<TrailEntry[]>(chatKeys.liveTrail(sessionId), []);
       qc.setQueryData<ToolCallEntry[]>(chatKeys.liveToolCalls(sessionId), []);
 
@@ -700,9 +612,6 @@ export function useSendMessageMutation() {
     },
 
     onError: (err, { sessionId }, context) => {
-      // Keep the optimistic message in place but flip it to "failed" or
-      // "cancelled" so the user can see what they typed, retry it, or copy
-      // it out.
       let code = "unknown";
       let detail = err?.message ?? "Unable to send message";
       let bubbleStatus: "failed" | "cancelled" = "failed";
@@ -761,8 +670,6 @@ export function useSendMessageMutation() {
     },
 
     onSuccess: (_response, { sessionId }, context) => {
-      // Mark the optimistic user bubble as sent. Assistant message and
-      // session title were already written by the WS event handlers.
       qc.setQueryData<ChatHistoryResponse>(
         chatKeys.history(sessionId),
         (prev) => {
@@ -787,16 +694,8 @@ interface ResumeContext {
   sessionId: string;
 }
 
-// Map used to ferry a freshly-minted provisionalId from `onMutate` into
-// `mutationFn` (which doesn't see the context object directly).
 const pendingProvisionalIds = new Map<string, string>();
 
-/**
- * Resume a paused HITL conversation. The user provided a clarification in
- * response to the supervisor's interrupt question; this mutation appends
- * the response as an optimistic user bubble, sends a `resume` frame on the
- * session WebSocket, and reuses the same event loop as the send mutation.
- */
 export function useResumeMutation() {
   const qc = useQueryClient();
   return useMutation<
@@ -824,8 +723,6 @@ export function useResumeMutation() {
       const provisionalId = `prov-${crypto.randomUUID()}`;
       pendingProvisionalIds.set(sessionId, provisionalId);
 
-      // Optimistically append the user's clarification as a user bubble
-      // and clear pending_interrupt so the HITL prompt hides immediately.
       qc.setQueryData<ChatHistoryResponse>(
         chatKeys.history(sessionId),
         (prev) => ({

@@ -23,17 +23,12 @@ interface DensityContextValue {
 const DensityContext = createContext<DensityContextValue | null>(null);
 
 export function DensityProvider({ children }: { children: ReactNode }) {
-  // Mount with the default. Reading localStorage during render would cause a
-  // hydration mismatch; instead we hydrate it from an effect after mount.
   const [density, setDensityState] = useState<Density>("comfortable");
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (stored === "compact" || stored === "comfortable") {
-      // Hydrate from localStorage on mount only. Safe because the effect runs
-      // once (empty deps) and the new value is always one of the two valid
-      // literals, so no loop can occur.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setDensityState(stored);
     }

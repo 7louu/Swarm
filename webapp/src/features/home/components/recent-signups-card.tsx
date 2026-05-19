@@ -23,9 +23,6 @@ function formatRelative(iso: string) {
 
 const QS = "page=1&page_size=3&sort=created_at&order=desc";
 
-// Admin-tier card showing the three most recent signups. Read-only, links
-// each row to the admin users page row (filtered by id query). Reuses the
-// existing /api/admin/users endpoint — no new backend.
 export function RecentSignupsCard() {
   const { data, isLoading } = useQuery<AdminUsersListResponse>({
     queryKey: ["admin", "recent-signups"],

@@ -8,12 +8,8 @@ import { adminUsersApi } from "@/features/admin/api";
 import type { AdminUsersListResponse } from "@/features/admin/types";
 import { cn } from "@/lib/utils";
 
-// We only need the count, so request page_size=1 and read `total`.
 const QS = "page=1&page_size=1&email_verified=false";
 
-// Admin-tier compact strip surfacing how many users have not yet verified
-// their email. Hidden when the count is 0 or while the query is in flight
-// (we do not want to flash the strip and then hide it).
 export function PendingVerificationNudge() {
   const { data, isLoading } = useQuery<AdminUsersListResponse>({
     queryKey: ["admin", "pending-verification"],

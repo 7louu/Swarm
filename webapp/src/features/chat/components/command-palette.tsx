@@ -34,16 +34,6 @@ const HUB_AGENTS: readonly AgentName[] = [
   "marketing",
 ];
 
-/**
- * Global command palette. Mounted once in the root (app) layout so Ctrl+K /
- * Cmd+K works on every authenticated page.
- *
- * Sections:
- *   * Jump to conversation — fuzzy search across session titles.
- *   * New chat with agent — direct links to start a chat seeded to an agent.
- *   * Navigate — top-level routes (role-gated).
- *   * Account — sign out.
- */
 export function CommandPalette() {
   const router = useRouter();
   const { user, logout } = useAuth();

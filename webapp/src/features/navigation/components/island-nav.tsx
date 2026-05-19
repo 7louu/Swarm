@@ -20,16 +20,10 @@ import {
   type NavChild,
 } from "../lib/nav-items";
 
-// Centered, persistent "dynamic island" navigation. Fixed at the top of every
-// authenticated page. Items with `children` expand into a dropdown panel on
-// hover or keyboard focus. Role-gated items are filtered out before render so
-// they never reach the DOM for users who lack the role.
 export function IslandNav() {
   const pathname = usePathname();
   const { user } = useAuth();
 
-  // `expandedId` tracks which top-level item (if any) has its submenu open.
-  // We open on pointer enter / focus-within, close on leave / blur / Escape.
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const closeTimer = useRef<number | null>(null);
 
@@ -55,7 +49,6 @@ export function IslandNav() {
     };
   }, []);
 
-  // Escape closes any open submenu.
   useEffect(() => {
     if (!expandedId) return;
     const onKey = (e: KeyboardEvent) => {
@@ -65,8 +58,6 @@ export function IslandNav() {
     return () => window.removeEventListener("keydown", onKey);
   }, [expandedId]);
 
-  // Collapse any open submenu when the route changes. Uses the during-render
-  // sync pattern (gated on `lastPathname`) to avoid setState in an effect.
   const [lastPathname, setLastPathname] = useState(pathname);
   if (lastPathname !== pathname) {
     setLastPathname(pathname);
@@ -123,10 +114,6 @@ interface IslandNavItemProps {
   onClose: () => void;
 }
 
-/**
- * Two-column grouped submenu. Left column: group labels. Right column: items
- * for the hovered group. Hover on a group label to reveal its children.
- */
 function GroupedSubmenu({
   navChildren,
   onClose,
@@ -136,7 +123,6 @@ function GroupedSubmenu({
 }) {
   const pathname = usePathname();
 
-  // Derive ordered unique group names
   const groups = Array.from(
     new Map(navChildren.map((c) => [c.group ?? "", c.group ?? ""])).keys()
   ).filter(Boolean);
@@ -205,11 +191,6 @@ function GroupedSubmenu({
   );
 }
 
-/**
- * Custom submenu payload for the "Chat" item: surfaces recent sessions,
- * a "New chat" action, and entries that open the sessions drawer or the
- * global command palette.
- */
 function ChatSubmenu({ onClose }: { onClose: () => void }) {
   const pathname = usePathname();
   const { data: sessions } = useSessionsQuery();
@@ -315,8 +296,6 @@ function IslandNavItem({
   const isChat = item.id === "chat";
   const hasChildren = isChat || (!!item.children && item.children.length > 0);
 
-  // Shared handlers for pointer + keyboard. Focus-within on the <li> opens
-  // the submenu so keyboard users can Tab into children.
   const handlePointerEnter = () => {
     if (hasChildren) onOpen();
   };

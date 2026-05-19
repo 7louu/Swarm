@@ -14,14 +14,10 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 
-// Stable no-op subscriber for useSyncExternalStore. Returns false on the
-// server and true after hydration, without triggering a setState-in-effect
-// lint violation.
 function subscribeNoop() {
   return () => {};
 }
 
-/** Two-letter initials derived from a display name or email. */
 function getInitials(nameOrEmail: string | null | undefined): string {
   if (!nameOrEmail) return "?";
   const atIdx = nameOrEmail.indexOf("@");
@@ -34,7 +30,6 @@ function getInitials(nameOrEmail: string | null | undefined): string {
   return local.slice(0, 2).toUpperCase();
 }
 
-// Role chip color — matches the precedence used by the proxy and nav-items.
 function roleBadge(role: string | undefined) {
   switch (role) {
     case "super_admin":
@@ -46,13 +41,6 @@ function roleBadge(role: string | undefined) {
   }
 }
 
-/**
- * Right-anchored user identity chip for the dynamic island.
- *
- * Replaces the small avatar previously buried in the chat sidebar footer.
- * A larger avatar plus the name is visible on md+, and a popover menu exposes
- * Profile / Preferences / Security / Theme toggle / Sign out.
- */
 export function UserIslandChip() {
   const { user, logout } = useAuth();
   const { resolvedTheme, setTheme } = useTheme();
@@ -66,7 +54,6 @@ export function UserIslandChip() {
   const containerRef = useRef<HTMLDivElement>(null);
   const isDark = mounted ? resolvedTheme === "dark" : true;
 
-  // Close on outside click.
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
@@ -81,7 +68,6 @@ export function UserIslandChip() {
     return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
 
-  // Close on Escape.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {

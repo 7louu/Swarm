@@ -33,8 +33,6 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
   const { user, refresh } = useAuth();
 
   const seed = initialUser ?? user;
-  // Use a stable default so SSR and client render the same initial markup.
-  // If the user has no saved seed, they can click Shuffle to randomize.
   const [displayName, setDisplayName] = useState(seed?.display_name ?? "");
   const [avatarSeed, setAvatarSeed] = useState(seed?.avatar_seed || "swarm");
   const [avatarStyle, setAvatarStyle] = useState<string>(
@@ -54,7 +52,7 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
     if (user.avatar_style) setAvatarStyle(user.avatar_style);
   }
 
-  // SSR-fail recovery: if the server-side /me call failed, fetch the user
+  // if the server-side /me call failed, fetch the user
   // on the client so saved name, avatar, and email render correctly.
   useEffect(() => {
     if (!user) void refresh();

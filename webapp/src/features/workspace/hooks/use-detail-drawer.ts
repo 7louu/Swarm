@@ -3,10 +3,6 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
-/**
- * Hook for opening/closing the workspace detail drawer via URL state.
- * The drawer reads `?detail=<id>` from the URL; open/close mutate the URL.
- */
 export function useDetailDrawer() {
   const router = useRouter();
   const pathname = usePathname();

@@ -24,17 +24,6 @@ interface Step {
   failed?: boolean;
 }
 
-/**
- * Inline "thinking" panel rendered at the bottom of the message list while
- * a turn is streaming. Mimics the step-by-step thinking trace shown by
- * modern AI chat platforms: a shimmer dot for the active step, completed
- * steps above it with a check, and a compact summary that the user can
- * expand to inspect the agent hop history.
- *
- * Hidden when the phase is idle/done/error/interrupted (HITL prompt takes
- * over in that case). Cancel button is rendered inline so the user can
- * stop generation without leaving the conversation flow.
- */
 export function ThinkingTrace({
   phase,
   trail,
@@ -225,14 +214,6 @@ function FailedDot() {
   );
 }
 
-/**
- * Derive an ordered list of steps for the trace. The active step is always
- * the last one. Trail entries are exposed as completed steps; the active
- * phase becomes the trailing in-progress step.
- *
- * Supervisor terminology is never surfaced (UX 3C). Routing decisions are
- * relabeled as "Routing..." until a specialist takes over.
- */
 function buildSteps(
   phase: ChatStreamPhase,
   trail: readonly TrailEntry[],
@@ -240,8 +221,6 @@ function buildSteps(
 ): Step[] {
   const steps: Step[] = [];
 
-  // Always start with the initial "Thinking" step. Subsequent hops replace
-  // its meaning once a specialist is selected.
   steps.push({
     key: "step-thinking",
     label: "Thinking",
@@ -249,8 +228,6 @@ function buildSteps(
     done: false,
   });
 
-  // Completed hops from the supervisor trail. FINISH entries are ignored —
-  // they mark the end of the graph and aren't a meaningful user-facing step.
   for (let i = 0; i < trail.length; i++) {
     const entry = trail[i];
     if (entry.to === "FINISH") continue;
@@ -264,7 +241,6 @@ function buildSteps(
     });
   }
 
-  // Trailing in-progress step derived from the current phase.
   if (phase.status === "sending") {
     // Just queued — keep initial Thinking step as the active one.
   } else if (phase.status === "thinking") {
@@ -298,7 +274,6 @@ function buildSteps(
     });
   }
 
-  // Mark all but the last step as done.
   for (let i = 0; i < steps.length - 1; i++) steps[i].done = true;
 
   return steps;

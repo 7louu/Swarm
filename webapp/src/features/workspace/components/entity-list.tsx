@@ -23,13 +23,9 @@ export interface EntityColumn<T> {
   key: string;
   header: string;
   cell: (row: T) => ReactNode;
-  /** Column is sortable on the server. When provided, clicks toggle sort/order. */
   sortKey?: string;
-  /** Only visible to admins (e.g., Owner column). */
   adminOnly?: boolean;
-  /** Tailwind classes applied to both the head and body cell. */
   className?: string;
-  /** Align head/body text. Default: left. */
   align?: "left" | "right";
 }
 
@@ -43,31 +39,24 @@ export interface EntityListProps<T> {
   rows: T[] | undefined;
   getRowId: (row: T) => string;
   getRowHref: (row: T) => string;
-  /** Called when a row is clicked (not cmd/ctrl click). */
   onRowClick?: (row: T) => void;
 
   loading?: boolean;
   error?: unknown;
 
-  /** Rendered as the empty state when rows.length === 0 and !loading. */
   emptyState?: ReactNode;
 
-  /** Optional mobile renderer. If omitted, the desktop table is shown at all widths (scrolled). */
   mobileCardRenderer?: (row: T) => ReactNode;
 
-  /** Current user is admin — controls admin-only columns + selection UI. */
   isAdmin?: boolean;
 
-  /** Controlled sort state. When omitted, sort UI is hidden. */
   sort?: EntitySortState;
   onSortChange?: (next: EntitySortState) => void;
 
-  /** Selection (admin-only). */
   selectable?: boolean;
   selectedIds?: Set<string>;
   onSelectionChange?: (next: Set<string>) => void;
 
-  /** Footer slot (usually PaginationBar). */
   footer?: ReactNode;
 }
 
@@ -153,7 +142,6 @@ export function EntityList<T>(props: EntityListProps<T>) {
     }
   };
 
-  // ---------- Error ----------
   if (error) {
     return (
       <div className="flex flex-1 flex-col">
@@ -167,12 +155,10 @@ export function EntityList<T>(props: EntityListProps<T>) {
     );
   }
 
-  // ---------- Loading ----------
   if (loading) {
     return <EntityListSkeleton columnCount={colSpan} density={density} />;
   }
 
-  // ---------- Empty ----------
   if (!rows || rows.length === 0) {
     return (
       <div className="flex flex-1 flex-col">
@@ -186,7 +172,6 @@ export function EntityList<T>(props: EntityListProps<T>) {
     );
   }
 
-  // ---------- Mobile cards ----------
   const mobileList = mobileCardRenderer ? (
     <div className="flex flex-col gap-2 px-4 py-3 md:hidden">
       {rows.map((row, index) => {
@@ -217,7 +202,6 @@ export function EntityList<T>(props: EntityListProps<T>) {
     </div>
   ) : null;
 
-  // ---------- Desktop table ----------
   const table = (
     <div
       className={cn(
@@ -293,7 +277,6 @@ export function EntityList<T>(props: EntityListProps<T>) {
                 key={id}
                 data-selected={selected || undefined}
                 onClick={(e) => {
-                  // Ignore clicks originating from interactive children.
                   const target = e.target as HTMLElement;
                   if (target.closest("a,button,input,[role=checkbox]")) return;
                   handleRowActivate(row, e);

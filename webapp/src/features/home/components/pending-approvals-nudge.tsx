@@ -6,9 +6,6 @@ import { FileText, ArrowRight } from "lucide-react";
 import { useNotificationsQuery } from "@/features/notifications/queries";
 import { cn } from "@/lib/utils";
 
-// Compact amber-tinted strip surfaced when the user has unread `draft_ready`
-// notifications. Renders nothing when there are none. Self-contained: only
-// reads notifications, doesn't mutate. Click navigates to /workspace/drafts.
 export function PendingApprovalsNudge() {
   const { data } = useNotificationsQuery({
     unreadOnly: true,

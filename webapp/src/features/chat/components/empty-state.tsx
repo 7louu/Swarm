@@ -140,7 +140,7 @@ export function EmptyState({ onSelectPrompt, className }: EmptyStateProps) {
       )}
     >
       {/*
-        Ambient gradient blobs. `motion-safe:` ensures they only animate when
+        `motion-safe:` ensures they only animate when
         the user has not requested reduced motion.
       */}
       <div

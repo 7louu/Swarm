@@ -13,10 +13,6 @@ interface AgentTrailChipProps {
   className?: string;
 }
 
-// Collects the unique non-primary specialists involved in the turn so the
-// chip label reads naturally ("with Project Manager" or "with Sales, Project
-// Manager"). Supervisor and FINISH entries are filtered out to honour the
-// "supervisor invisible" rule.
 function collectCollaborators(
   trail: readonly TrailEntry[],
   primary: AgentName | null
@@ -95,8 +91,6 @@ export function AgentTrailChip({
 }
 
 function TrailLine({ entry }: { entry: TrailEntry }) {
-  // FINISH is invisible to the user — treat the previous specialist as the
-  // closing actor.
   const fromMeta = entry.from ? getAgentMeta(entry.from) : null;
   const toLabel =
     entry.to === "FINISH"

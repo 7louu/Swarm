@@ -62,10 +62,6 @@ export function ChatView({ sessionId }: ChatViewProps) {
     }
   }, [sessionId]);
 
-  // Close the WebSocket when the user navigates away from this session or
-  // switches to a different session. The pool keeps the connection alive
-  // across turns on the same page, but there is no reason to hold it open
-  // once this component unmounts or the active session changes.
   useEffect(() => {
     if (!sessionId) return;
     return () => {
@@ -73,10 +69,6 @@ export function ChatView({ sessionId }: ChatViewProps) {
     };
   }, [sessionId]);
 
-  // Hydrate the stream phase to "interrupted" on first load if the session
-  // has a pending HITL interrupt persisted in the checkpointer. This makes
-  // the HitlPromptBubble auto-surface after a hard refresh / route switch.
-  // Skip if the phase is already "interrupted" or if a turn is in flight.
   const pendingInterrupt = historyQuery.data?.pending_interrupt;
   useEffect(() => {
     if (!sessionId) return;
@@ -115,8 +107,6 @@ export function ChatView({ sessionId }: ChatViewProps) {
   const handleRetryMessage = useCallback(
     (failed: ChatViewMessage) => {
       if (!sessionId || (failed.status !== "failed" && failed.status !== "cancelled")) return;
-      // Drop the failed bubble from the cache; the mutation will re-insert a
-      // fresh optimistic entry.
       qc.setQueryData<ChatHistoryResponse>(
         chatKeys.history(sessionId),
         (prev) => {
@@ -153,17 +143,12 @@ export function ChatView({ sessionId }: ChatViewProps) {
 
   const handleDismissInterrupt = useCallback(() => {
     if (!sessionId) return;
-    // Optimistic clear: streamPhase AND pending_interrupt in the cached
-    // history. The latter is critical — otherwise the hydration effect
-    // resurrects the bubble from the stale cache on the very next render.
     qc.setQueryData<ChatStreamPhase>(chatKeys.streamPhase(sessionId), {
       status: "idle",
     });
     qc.setQueryData<ChatHistoryResponse>(chatKeys.history(sessionId), (prev) =>
       prev ? { ...prev, pending_interrupt: null } : prev,
     );
-    // Fire-and-await the backend dismiss; once it returns, invalidate
-    // history so the cache is reconciled with the real (cleared) state.
     void sendDismiss(sessionId).finally(() => {
       qc.invalidateQueries({ queryKey: chatKeys.history(sessionId) });
     });

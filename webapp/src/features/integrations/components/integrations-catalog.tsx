@@ -19,7 +19,6 @@ export function IntegrationsCatalog() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  // Surface a lightweight banner when returning from a successful OAuth flow.
   const connectedId = searchParams.get("connected");
   const connectedName = connectedId
     ? getProviderMeta(connectedId)?.name ?? null
@@ -43,8 +42,6 @@ export function IntegrationsCatalog() {
     return groups;
   }, [data]);
 
-  // Scroll-to-anchor behavior: after a successful OAuth return, focus the
-  // corresponding card so the connected status is immediately visible.
   const bannerShownRef = useRef(false);
   useEffect(() => {
     if (!connectedId || bannerShownRef.current) return;
@@ -54,8 +51,6 @@ export function IntegrationsCatalog() {
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "center" });
     }
-    // Auto-dismiss the banner after 4s and strip the query param so a
-    // page refresh doesn't re-trigger it.
     const t = window.setTimeout(() => {
       setBannerVisible(false);
       router.replace("/studio/integrations", { scroll: false });

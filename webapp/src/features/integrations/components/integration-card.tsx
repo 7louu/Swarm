@@ -28,12 +28,7 @@ import { getProviderMeta } from "../lib/providers";
 
 interface IntegrationCardProps {
   integration: Integration;
-  /**
-   * Where to return the user after OAuth. Defaults to the current pathname
-   * so the user lands back on the page that initiated the connect.
-   */
   returnTo?: string;
-  /** Compact variant used in the onboarding step. */
   compact?: boolean;
 }
 

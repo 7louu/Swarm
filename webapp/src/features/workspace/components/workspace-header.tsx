@@ -12,10 +12,6 @@ interface WorkspaceHeaderProps {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
-  /**
-   * When true, hides the density toggle. Use on views without lists
-   * (e.g., the Overview page).
-   */
   hideDensityToggle?: boolean;
 }
 

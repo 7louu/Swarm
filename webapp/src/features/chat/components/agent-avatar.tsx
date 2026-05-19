@@ -16,7 +16,6 @@ interface AgentAvatarProps {
   agent: AgentName | null | undefined;
   size?: Size;
   className?: string;
-  /** When true, hides the colored ring border (e.g. when the parent already renders one). */
   noBorder?: boolean;
 }
 

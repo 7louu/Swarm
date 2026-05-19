@@ -3,15 +3,6 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 
-/**
- * URL-backed filter state for workspace list pages.
- *
- * The URL (`searchParams`) is the single source of truth. We do not mirror
- * values into React state — that would cause hydration mismatches and
- * double-render issues. Callers read `filters` and call `setFilter` /
- * `setFilters` to push new values into the URL; the `usePathname` +
- * `useSearchParams` hooks re-render on every navigation.
- */
 export interface WorkspaceFiltersState {
   q?: string;
   status?: string;

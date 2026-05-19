@@ -21,13 +21,6 @@ interface ToolCallStripProps {
   className?: string;
 }
 
-/**
- * Persistent "trace pill" rendered below a completed assistant message.
- * Mirrors the visual language of `ThinkingTrace` (rounded card, dotted
- * step list) but is fully static: no shimmer, no cancel button, no
- * animation. Surfaces the supervisor's hop trail and the tool calls
- * that ran during the turn so users can reconstruct what happened.
- */
 export function ToolCallStrip({ trail, toolCalls, className }: ToolCallStripProps) {
   const [expanded, setExpanded] = useState(false);
 

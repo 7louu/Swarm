@@ -36,7 +36,6 @@ const USE_CASES: { id: SpecificUseCase; label: string; description: string }[] =
 
 const ALL_IDS = USE_CASES.map((o) => o.id);
 
-// Shared with the onboarding use-case form so both views stay in sync.
 const SELECTION_STORAGE_KEY = "swarm_onboarding_use_cases";
 
 function expandToSet(value: PrimaryUseCase | null): Set<SpecificUseCase> {
@@ -51,8 +50,6 @@ const THEME_OPTIONS = [
   { id: "system", label: "System" },
 ] as const;
 
-// Stable no-op subscriber for useSyncExternalStore; `mounted` never changes
-// after the first client render so there is nothing to subscribe to.
 function subscribeNoop() {
   return () => {};
 }
@@ -74,8 +71,6 @@ export function PreferencesForm({ initialUser }: PreferencesFormProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Restore exact checkbox state saved during onboarding or a prior settings
-  // save (backend only stores "all" for 2+, so we keep the precise set in
-  // sessionStorage). Uses the during-render pattern gated on `hasRestored`.
   const [hasRestored, setHasRestored] = useState(false);
   if (!hasRestored && typeof window !== "undefined") {
     setHasRestored(true);
@@ -103,11 +98,6 @@ export function PreferencesForm({ initialUser }: PreferencesFormProps) {
     }
   }
 
-  // Theme toggle hydrates from localStorage on the client, which means the
-  // server renders `theme=undefined` and the client renders the real value —
-  // mismatch on `aria-pressed` and the active class. Gate theme-dependent
-  // rendering on a mount flag sourced via useSyncExternalStore so the initial
-  // client render matches the server output without setState-in-effect.
   const mounted = useSyncExternalStore(
     subscribeNoop,
     () => true,
@@ -151,8 +141,6 @@ export function PreferencesForm({ initialUser }: PreferencesFormProps) {
       selected.size === 1 ? ([...selected][0] as PrimaryUseCase) : "all";
     try {
       await api.patch<User>("/api/auth/me", { primary_use_case: toSave });
-      // Persist precise UI selections so the home page + onboarding restore
-      // the exact choices (backend loses specificity when 2+ are chosen).
       sessionStorage.setItem(
         SELECTION_STORAGE_KEY,
         JSON.stringify([...selected])
@@ -198,10 +186,6 @@ export function PreferencesForm({ initialUser }: PreferencesFormProps) {
         </div>
         <div className="grid grid-cols-3 gap-2">
           {THEME_OPTIONS.map((opt) => {
-            // Avoid hydration mismatch: `theme` is undefined during SSR and
-            // resolves to a real value on the client. Only reflect the active
-            // state after mount so the initial client render matches the
-            // server output.
             const isActive = mounted && theme === opt.id;
             return (
               <button

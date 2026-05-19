@@ -33,9 +33,6 @@ export function SessionListItem({
   const [isEditing, setIsEditing] = useState(false);
   const [inputValue, setInputValue] = useState("");
 
-  // Brief checkmark flash after the agent completes a turn (Phase C). The
-  // value is gated by `isActive` so the indicator only shows on the
-  // session the user is currently viewing.
   const savedFlashQuery = useSavedFlash(isActive ? sessionId : null);
   const showSavedFlash = isActive && Boolean(savedFlashQuery.data);
 

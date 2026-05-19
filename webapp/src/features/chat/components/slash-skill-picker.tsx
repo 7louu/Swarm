@@ -25,7 +25,6 @@ export function SlashSkillPicker({
 
   const listRef = useRef<HTMLUListElement>(null);
 
-  // Scroll selected item into view
   useEffect(() => {
     const el = listRef.current?.querySelector<HTMLLIElement>(
       `[data-index="${selectedIndex}"]`,

@@ -5,15 +5,10 @@ import { CircleSlash } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface AgentDisabledBadgeProps {
-  // Visual size variant. `sm` is used inside compact cards (home grid),
-  // `md` is used in the larger persona cards.
   size?: "sm" | "md";
   className?: string;
 }
 
-// Pill that signals an agent is currently disabled by a feature flag.
-// Uses warm amber tones (not destructive red) because the agent is paused,
-// not broken — and because destructive red is reserved for delete actions.
 export function AgentDisabledBadge({
   size = "md",
   className,

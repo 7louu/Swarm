@@ -36,8 +36,6 @@ export function ProfileForm({ initialUser }: ProfileFormProps) {
   const { user, refresh } = useAuth();
 
   const seed = initialUser ?? user;
-  // Use a stable default so SSR and client render the same initial markup.
-  // If the user has no saved seed, they can click Shuffle to randomize.
   const [displayName, setDisplayName] = useState(seed?.display_name ?? "");
   const [avatarSeed, setAvatarSeed] = useState(seed?.avatar_seed || "swarm");
   const [avatarStyle, setAvatarStyle] = useState<string>(
@@ -56,8 +54,6 @@ export function ProfileForm({ initialUser }: ProfileFormProps) {
     if (user.avatar_style) setAvatarStyle(user.avatar_style);
   }
 
-  // SSR-fail recovery: if the root-layout /me call failed, trigger a client
-  // refresh so the user's saved avatar/name appears when navigating back.
   useEffect(() => {
     if (!user) void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps

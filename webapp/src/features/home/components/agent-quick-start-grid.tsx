@@ -19,9 +19,6 @@ const USE_CASE_TO_AGENT: Record<PrimaryUseCase, AgentName | null> = {
   all: null,
 };
 
-// Pin selected agents first (preserving their mutual order from HUB_AGENTS),
-// then the remaining ones. If nothing is selected, fall back to `primaryUseCase`
-// for the single-agent ordering; otherwise keep HUB_AGENTS default.
 function orderAgents(
   useCase: PrimaryUseCase | null,
   selected: Set<AgentName>
@@ -39,12 +36,7 @@ function orderAgents(
 
 interface AgentQuickStartGridProps {
   primaryUseCase: PrimaryUseCase | null;
-  // Agents the user explicitly selected during onboarding or in preferences.
-  // Used to visually highlight (ring, pill, spotlight). Empty set = no
-  // specific focus — render the grid plain.
   selectedAgents?: Set<AgentName>;
-  // Whether the client has mounted. Selection-derived visuals (which depend on
-  // sessionStorage) are gated on this to avoid a hydration mismatch.
   mounted?: boolean;
 }
 

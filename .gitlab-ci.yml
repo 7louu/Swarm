@@ -22,6 +22,14 @@ variables:
   SWARM_SMTP_HOST: ""
   SWARM_LOCAL_LLM_BACKEND: fake
   SWARM_AUTH_REQUIRE_EMAIL_VERIFICATION: "false"
+  SWARM_DB_ENCRYPTION_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  SWARM_JWT_SECRET_KEY: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  SWARM_GROQ_API_KEY: "test-key"
+  SWARM_GROQ_AGENT_MODEL: "fake-agent"
+  SWARM_GROQ_SUPERVISOR_MODEL: "fake-supervisor"
+  SWARM_GROQ_TEMPERATURE: "0.7"
+  SWARM_GROQ_MAX_TOKENS: "1024"
+  SWARM_GROQ_REQUEST_TIMEOUT: "30.0"
 
 cache:
   key: "$CI_COMMIT_REF_SLUG"

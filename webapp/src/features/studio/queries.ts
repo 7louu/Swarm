@@ -11,18 +11,12 @@ import {
   type UpdateSkillBody,
 } from "./api";
 
-// ---------------------------------------------------------------------------
-// Query keys
-// ---------------------------------------------------------------------------
 
 export const studioKeys = {
   preferences: ["studio", "preferences"] as const,
   skills: ["studio", "skills"] as const,
 };
 
-// ---------------------------------------------------------------------------
-// Preferences
-// ---------------------------------------------------------------------------
 
 export function usePreferencesQuery() {
   return useQuery<AgentPreferenceListResponse>({
@@ -43,9 +37,6 @@ export function usePatchPreferenceMutation(agentName: string) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// Skills
-// ---------------------------------------------------------------------------
 
 export function useSkillsQuery() {
   return useQuery<SkillListResponse>({

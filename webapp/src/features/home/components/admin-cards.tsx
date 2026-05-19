@@ -10,8 +10,6 @@ import { useAgentProfilesQuery } from "@/features/studio/agents/queries";
 import { HUB_AGENTS } from "@/features/home/lib/selected-agents";
 import { cn } from "@/lib/utils";
 
-// Agent availability at a glance plus role-aware quick links into the admin
-// surfaces. No analytics calls — admins go to /admin for that.
 interface AdminCommandCardProps {
   role: UserRole;
 }
@@ -19,8 +17,6 @@ interface AdminCommandCardProps {
 export function AdminCommandCard({ role }: AdminCommandCardProps) {
   const { data, isLoading } = useAgentProfilesQuery();
 
-  // Build status entries in the same order as the home grid (HUB_AGENTS) so
-  // the dots line up visually with the agent cards above.
   const profiles = data?.agents ?? [];
   const byName = new Map(profiles.map((p) => [p.name, p]));
   const statuses = HUB_AGENTS.map((name) => ({
@@ -212,9 +208,6 @@ export function PlatformHealthCard() {
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "";
 
-  // Subscribe to /health — re-runs on manual refresh (refreshNonce bump)
-  // and on a 30s interval. All setState calls happen inside async callbacks
-  // (responses to the external fetch), which the rule allows.
   useEffect(() => {
     let active = true;
 

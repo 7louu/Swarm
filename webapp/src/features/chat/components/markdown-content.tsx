@@ -7,7 +7,6 @@ import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import rehypeHighlight from "rehype-highlight";
 import { cn } from "@/lib/utils";
 
-// Allow className on <code> and <span> so rehype-highlight classes are preserved.
 const sanitizeSchema = {
   ...defaultSchema,
   attributes: {
@@ -26,7 +25,6 @@ function MarkdownContentImpl({ children, className }: MarkdownContentProps) {
   return (
     <div
       className={cn(
-        // Prose-like styles scoped via descendant selectors so we don't need the typography plugin.
         "text-sm leading-relaxed",
         "[&_p]:my-2 first:[&_p]:mt-0 last:[&_p]:mb-0",
         "[&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5",

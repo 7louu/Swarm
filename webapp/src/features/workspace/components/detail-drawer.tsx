@@ -32,7 +32,6 @@ const SECTION_META: Record<Section, { title: string; hrefBase: string }> = {
 
 function getSection(pathname: string | null): Section | null {
   if (!pathname) return null;
-  // Support both the automation/runs path and legacy /workspace/events path
   if (pathname.match(/^\/workspace\/automation\/runs\/?$/)) return "events";
   const match = pathname.match(/^\/workspace\/(tickets|leads|projects|drafts|events)\/?$/);
   return (match?.[1] as Section) ?? null;
@@ -58,7 +57,6 @@ export function DetailDrawer() {
   const section = getSection(pathname);
   const { id, close, isOpen } = useDetailDrawer();
 
-  // Only mount / render on eligible list pages.
   if (!section) return null;
 
   const meta = SECTION_META[section];

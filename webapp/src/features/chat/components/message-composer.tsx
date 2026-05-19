@@ -43,7 +43,6 @@ const COMING_SOON_ACTIONS: ComingSoonAction[] = [
   { icon: Sparkles, label: "Prompt library" },
 ];
 
-/** Extract the slash query at the cursor: the portion after the last `/`. */
 function getSlashQuery(
   text: string,
   cursorPos: number,
@@ -60,7 +59,6 @@ function getSlashQuery(
   return { query, slashIndex };
 }
 
-/** Split text into plain and /trigger segments for the highlight overlay. */
 function getHighlightSegments(
   text: string,
 ): Array<{ text: string; highlight: boolean }> {
@@ -111,7 +109,6 @@ export const MessageComposer = forwardRef<
     setValue: (v) => setValue(v),
   }));
 
-  // Auto-grow logic
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -119,7 +116,6 @@ export const MessageComposer = forwardRef<
     el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT_PX)}px`;
   }, [value]);
 
-  // Keep highlight overlay scroll in sync with textarea scroll
   useEffect(() => {
     const el = textareaRef.current;
     const hl = highlightRef.current;
@@ -129,7 +125,6 @@ export const MessageComposer = forwardRef<
     return () => el.removeEventListener("scroll", sync);
   }, []);
 
-  // Recompute slash state on every value change
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const newValue = e.target.value;
     setValue(newValue);
@@ -149,8 +144,6 @@ export const MessageComposer = forwardRef<
       const after = value.slice(
         slashState.slashIndex + 1 + slashState.query.length,
       );
-      // Keep the visible token as `/trigger` (with trailing space). The
-      // expansion to skill.content happens on submit.
       const insertion = `/${skill.trigger} `;
       const newValue = before + insertion + after;
       const newCursor = before.length + insertion.length;
@@ -166,7 +159,6 @@ export const MessageComposer = forwardRef<
     [slashState, value],
   );
 
-  // Filtered skills for the picker (needed for keyboard nav)
   const filteredSkills = slashState
     ? skills.filter(
         (s) =>
@@ -178,9 +170,6 @@ export const MessageComposer = forwardRef<
   const handleSubmit = useCallback(() => {
     const trimmed = value.trim();
     if (!trimmed || disabled || isSending) return;
-    // Expand /trigger tokens to their content. A token is `/word` preceded
-    // by whitespace or string start, with the word matching a known skill
-    // trigger exactly.
     const triggerMap = new Map(skills.map((s) => [s.trigger, s.content]));
     const expanded = trimmed.replace(
       /(^|\s)\/([a-z0-9][a-z0-9-]*)/g,
@@ -254,7 +243,7 @@ export const MessageComposer = forwardRef<
       ) : null}
 
       <div className="relative">
-        {/* Highlight overlay — sits behind the textarea and colours /trigger tokens */}
+        {/* Highlight overlay */}
         <div
           ref={highlightRef}
           aria-hidden
@@ -281,7 +270,6 @@ export const MessageComposer = forwardRef<
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false);
-            // Delay so onMouseDown on picker items fires first
             setTimeout(() => closePicker(), 150);
           }}
           onSelect={(e) => {

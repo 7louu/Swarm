@@ -6,9 +6,6 @@ import { Plug, ArrowRight } from "lucide-react";
 import { useIntegrationsQuery } from "@/features/integrations/queries";
 import { cn } from "@/lib/utils";
 
-// User-tier prompt that surfaces when the user has zero connected integrations.
-// Goal: drive adoption without being intrusive. Renders nothing while the
-// query is loading or once any integration is connected.
 export function IntegrationPromptCard() {
   const { data, isLoading } = useIntegrationsQuery();
 

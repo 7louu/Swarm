@@ -7,10 +7,6 @@ import { useSessionsQuery } from "@/features/chat/queries";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-// Thin, full-width strip showing how many conversations the user has had in
-// the last 7 days. Personal touch — gives the home page a "this is yours"
-// feel without spending another full card row. Hidden until the sessions
-// query resolves, so we don't flash a zero state.
 export function PersonalStatsStrip() {
   const { data: sessions, isLoading } = useSessionsQuery();
   const [now] = useState<number>(() => Date.now());
@@ -23,7 +19,6 @@ export function PersonalStatsStrip() {
   }).length;
   const total = sessions.length;
 
-  // Choose the more interesting framing depending on activity level.
   const primary =
     recent > 0
       ? `${recent} conversation${recent === 1 ? "" : "s"} this week`

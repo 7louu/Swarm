@@ -21,17 +21,10 @@ interface AssistantMessageProps {
 
 export function AssistantMessage({ message }: AssistantMessageProps) {
   const responder = normalizeAgentName(message.agent_name);
-  // For unavailable replies, the bubble represents the *original* agent the
-  // user tried to reach, not the unknown_handler that produced the text. This
-  // makes the disabled state recognizable at a glance (Tech Support persona,
-  // grayed out, Unavailable badge) instead of looking like a generic refusal.
   const disabledAgent = message.disabled_agent ?? null;
   const persona = disabledAgent ?? responder;
   const meta = getAgentMeta(persona);
   const isDisabled = Boolean(disabledAgent);
-  // Supervisor-emitted apology bubbles (hop cap, unknown intent) carry no
-  // recognised specialist. Render them as a neutral system bubble — no agent
-  // attribution, no trail chip — per UX 3C (never expose supervisor/router).
   const isSystemBubble = !isDisabled && persona === null;
   const trail = message.trail ?? [];
 
@@ -88,7 +81,6 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
         <div
           className={cn(
             "relative rounded-2xl rounded-tl-sm px-4 py-3",
-            // Left accent strip in the agent's color when not disabled.
             !isDisabled &&
               "border-l-2 border-l-current",
             isDisabled
@@ -115,7 +107,7 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
               wait until it&rsquo;s re-enabled.
             </p>
           ) : null}
-          {/* Copy button — visible on hover/focus only, top-right corner. */}
+          {/* Copy button — visible on hover/focus only */}
           {!isDisabled && !message.provisional ? (
             <Button
               type="button"

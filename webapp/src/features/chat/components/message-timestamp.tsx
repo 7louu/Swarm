@@ -6,7 +6,6 @@ import { formatRelative } from "../lib/message-utils";
 
 interface MessageTimestampProps {
   timestamp: string | null | undefined;
-  /** When true, the timestamp is invisible at rest and fades in on parent group-hover. */
   showOnHover?: boolean;
   className?: string;
 }
@@ -16,7 +15,6 @@ export function MessageTimestamp({
   showOnHover = false,
   className,
 }: MessageTimestampProps) {
-  // Tick every minute to keep the relative label fresh.
   const [, tick] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {

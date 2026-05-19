@@ -19,7 +19,6 @@ import { useChatUIStore } from "../stores/chat-ui-store";
 import type { ChatSession } from "@/types";
 import { SessionListItem } from "./session-list-item";
 
-// Group labels mirror Gmail / Linear: Today / Yesterday / This week / Older.
 interface SessionGroup {
   label: string;
   items: ChatSession[];
@@ -58,15 +57,6 @@ function groupSessions(sessions: readonly ChatSession[]): SessionGroup[] {
   ].filter((g) => g.items.length > 0);
 }
 
-/**
- * Floating, overlay-only replacement for the old pinned conversation sidebar.
- *
- * Two surfaces:
- *   * A slim hover affordance pinned to the left edge mid-screen.
- *   * A 320px drawer that slides in over the chat when opened. It does not
- *     reserve layout width, so the main chat column remains centered and
- *     uncluttered when the drawer is closed.
- */
 export function SessionsEdgeRail() {
   const isOpen = useChatUIStore((s) => s.isSessionsDrawerOpen);
   const setOpen = useChatUIStore((s) => s.setSessionsDrawerOpen);
@@ -89,7 +79,6 @@ export function SessionsEdgeRail() {
     setOpen(false);
   }, [setOpen]);
 
-  // Focus search when the drawer opens.
   useEffect(() => {
     if (!isOpen) return;
     const id = window.requestAnimationFrame(() => {
@@ -98,7 +87,6 @@ export function SessionsEdgeRail() {
     return () => window.cancelAnimationFrame(id);
   }, [isOpen]);
 
-  // Escape closes.
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {

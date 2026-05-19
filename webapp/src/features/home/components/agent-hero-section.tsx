@@ -10,21 +10,12 @@ import type { AgentName } from "@/types";
 import { cn } from "@/lib/utils";
 
 interface AgentHeroSectionProps {
-  // Agents to feature. Render nothing when empty.
   agents: AgentName[];
 }
 
-// Featured "For you" hero row surfaced above the main grid when the user has
-// explicitly selected 1-3 hub agents. Each hero card uses the agent's accent
-// color as a subtle radial gradient, a prominent avatar, a "Recommended for
-// you" pill, and a primary CTA linking straight into chat with the agent.
 export function AgentHeroSection({ agents }: AgentHeroSectionProps) {
   const reducedMotion = useReducedMotion();
   const { isDisabled } = useAgentAvailability();
-
-  // Hide disabled agents from the "For you" hero entirely — we don't want to
-  // recommend something the user can't actually use right now. The full grid
-  // below still surfaces their disabled state.
   const visible = agents.filter((a) => !isDisabled(a));
   if (visible.length === 0) return null;
 
