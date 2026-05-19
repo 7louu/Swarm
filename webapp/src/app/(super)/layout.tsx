@@ -6,14 +6,6 @@ import { IslandNav } from "@/features/navigation/components/island-nav";
 import { CommandPalette } from "@/features/chat/components/command-palette";
 import { DensityProvider } from "@/features/workspace/hooks/use-density";
 
-/**
- * Authenticated shell for /(super) routes (super_admin only).
- *
- * Same defense-in-depth pattern as /(admin): middleware blocks at the
- * edge, this layout re-validates via SSR /me so the backend is the
- * authoritative role source. Transient /me failures fall through
- * (user === null) and rely on the middleware decision.
- */
 export default async function SuperLayout({
   children,
 }: {

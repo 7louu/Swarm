@@ -21,15 +21,10 @@ import {
   deriveSelectedAgents,
 } from "@/features/home/lib/selected-agents";
 
-// Stable no-op subscriber for useSyncExternalStore: `mounted` flips from
-// false (SSR / first client render) to true after hydration and never changes
-// again, so there is nothing to subscribe to.
 function subscribeNoop() {
   return () => {};
 }
 
-// Client component so role-specific cards appear correctly even when the SSR
-// /me fetch fails — useAuth() refreshes on mount if user is missing.
 export default function HomePage() {
   const { user, refresh } = useAuth();
 
@@ -40,8 +35,6 @@ export default function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Selected-agent highlights depend on sessionStorage (client-only). Gate
-  // them behind a mounted flag so SSR and the first client render match.
   const mounted = useSyncExternalStore(
     subscribeNoop,
     () => true,
@@ -56,8 +49,6 @@ export default function HomePage() {
     ? deriveSelectedAgents(user?.primary_use_case ?? null)
     : new Set<string>();
   const heroAgents = HUB_AGENTS.filter((a) => selectedAgents.has(a));
-  // Hide the hero when every agent is "selected" or when none are — in both
-  // cases the user has no specific focus, so the plain grid is the best UX.
   const showHero = heroAgents.length > 0 && heroAgents.length < HUB_AGENTS.length;
 
   return (

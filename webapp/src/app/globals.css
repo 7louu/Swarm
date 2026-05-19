@@ -54,7 +54,7 @@
 }
 
 :root {
-  /* Core surfaces — light mode (Ethereal Workshop) */
+  /* Core surfaces — light mode */
   --background: #FBFAF8;
   --foreground: #1A1A1E;
   --card: #FFFFFF;
@@ -80,7 +80,7 @@
   --input: #EDEDED;
   --ring: #6366F1;
 
-  /* Chart — agent identity colors (light) */
+  /* Chart — agent colors (light) */
   --chart-1: #818CF8;
   --chart-2: #0EA5E9;
   --chart-3: #10B981;
@@ -100,7 +100,7 @@
   --sidebar-border: #EDEDED;
   --sidebar-ring: #6366F1;
 
-  /* Agent accent colors (light) */
+  /* Agent colors (light) */
   --agent-router: #818CF8;
   --agent-tech: #A78BFA;
   --agent-sales: #10B981;
@@ -109,7 +109,7 @@
 }
 
 .dark {
-  /* Core surfaces — dark mode (Ethereal Workshop) */
+  /* Core surfaces — dark mode */
   --background: #111113;
   --foreground: #F5F5F5;
   --card: #1C1C1F;
@@ -135,7 +135,7 @@
   --input: #2A2A2E;
   --ring: #818CF8;
 
-  /* Chart — agent identity colors (dark) */
+  /* Chart — agent colors (dark) */
   --chart-1: #A5B4FC;
   --chart-2: #7DD3FC;
   --chart-3: #6EE7B7;
@@ -152,7 +152,7 @@
   --sidebar-border: #2A2A2E;
   --sidebar-ring: #818CF8;
 
-  /* Agent accent colors (dark) */
+  /* Agent colors (dark) */
   --agent-router: #A5B4FC;
   --agent-tech: #C4B5FD;
   --agent-sales: #6EE7B7;
@@ -196,9 +196,7 @@
   animation: dot-grid-drift 16s ease-in-out infinite;
 }
 
-/* ── Syntax highlighting (highlight.js / rehype-highlight) ─────────────────
-   Custom theme matched to "The Ethereal Workshop" palette.
-   Reuses agent accent colors for syntax categories. */
+/* Syntax highlighting (highlight.js / rehype-highlight) */
 .hljs {
   color: var(--foreground);
   background: transparent;

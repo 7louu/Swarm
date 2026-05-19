@@ -36,8 +36,7 @@ export default function SignupPage() {
     nameRef.current?.focus();
   }, []);
 
-  // Disable submit while the password is too weak. The backend enforces
-  // length but a soft client gate avoids round-tripping rejected requests.
+  // Disable submit while the password is too weak.
   const passwordScore = useMemo(() => scorePassword(password).score, [password]);
   const passwordTooWeak = password.length > 0 && passwordScore < 2;
 

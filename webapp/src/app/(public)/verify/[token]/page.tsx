@@ -26,9 +26,6 @@ type VerifyState =
 export default function VerifyPage() {
   const params = useParams<{ token: string }>();
   const token = params?.token;
-  // Initialize directly from props so we don't kick off a setState inside the
-  // effect when the token is missing — the dynamic segment guarantees a value
-  // in practice, but this is the type-safe path.
   const [state, setState] = useState<VerifyState>(() =>
     token ? { kind: "loading" } : { kind: "error", message: "Missing verification token." },
   );
@@ -44,7 +41,6 @@ export default function VerifyPage() {
         );
         setState({ kind: "success", payload });
       } catch (err) {
-        // AbortError fires when the user navigates away mid-request — silent.
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (err instanceof ApiResponseError) {
           setState({ kind: "error", message: err.data.detail });

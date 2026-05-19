@@ -26,6 +26,8 @@ def test_all_known_tools_have_labels():
         "publish_draft",
         "list_schedules",
         "create_schedule",
+        "list_calendar_events",
+        "create_calendar_event",
         "finish_turn",
         "request_handoff",
     }

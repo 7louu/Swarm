@@ -9,9 +9,7 @@ export default async function OnboardingLayout({
   children: ReactNode;
 }) {
   const user = await fetchCurrentUserServer();
-  // Same reasoning as (app)/layout.tsx: never redirect to /login from a
-  // layout — it creates a proxy bounce-loop when the SSR /me fetch fails.
-  // Already completed onboarding — skip the flow entirely.
+  // Never redirect to /login from a layout — it creates a proxy bounce-loop when the SSR /me fetch fails.
   if (user?.onboarding_completed) {
     redirect("/home");
   }

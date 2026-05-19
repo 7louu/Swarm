@@ -6,18 +6,10 @@ import { IslandNav } from "@/features/navigation/components/island-nav";
 import { CommandPalette } from "@/features/chat/components/command-palette";
 import { DensityProvider } from "@/features/workspace/hooks/use-density";
 
-/**
- * Authenticated shell for /(admin) routes.
- *
- * Defense in depth: the middleware (proxy.ts) already redirects non-admin
- * users away, but we re-check here using an SSR /api/auth/me call so a
- * stale or tampered JWT cookie cannot bypass the gate — the backend is
- * always consulted before rendering admin content.
- *
- * As with (app)/layout.tsx, if the /me call fails transiently (user is
- * null) we trust the proxy's earlier decision and let the page render
- * its own error state rather than bounce-looping to /login.
- */
+
+ // The middleware already redirects non-admin users away, but we re-check here using an SSR /api/auth/me call
+ // a stale or tampered JWT cookie cannot bypass the gate
+
 export default async function AdminLayout({
   children,
 }: {
