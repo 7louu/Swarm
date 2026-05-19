@@ -30,6 +30,12 @@ variables:
   SWARM_GROQ_TEMPERATURE: "0.7"
   SWARM_GROQ_MAX_TOKENS: "1024"
   SWARM_GROQ_REQUEST_TIMEOUT: "30.0"
+  SWARM_LINKEDIN_CLIENT_ID: "test-client-id"
+  SWARM_LINKEDIN_CLIENT_SECRET: "test-client-secret"
+  SWARM_LINKEDIN_REDIRECT_URI: "http://localhost:3100/api/integrations/linkedin/callback"
+  SWARM_CHATWOOT_BASE_URL: "http://localhost:3000"
+  SWARM_CHATWOOT_API_KEY: "test-api-key"
+  SWARM_CHATWOOT_ACCOUNT_ID: "1"
 
 cache:
   key: "$CI_COMMIT_REF_SLUG"
