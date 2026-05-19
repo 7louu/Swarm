@@ -20,9 +20,6 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-!webapp/src/lib/
-lib64/
 parts/
 sdist/
 var/
