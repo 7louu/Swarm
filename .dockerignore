@@ -33,11 +33,6 @@ Dockerfile
 
 # Docs and planning files
 *.md
-PLAN.md
-Track.md
-Issues.md
-graph_redesign.md
-remaining.md
 
 # Test artefacts
 tests/

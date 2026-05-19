@@ -1,4 +1,4 @@
-build-api-image:
+.build-common: &build-common
   stage: build
   image: docker:25
   tags:
@@ -9,36 +9,27 @@ build-api-image:
   variables:
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""
-    IMAGE: "$CI_REGISTRY_IMAGE/api:$CI_COMMIT_SHA"
+  before_script:
+    - echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+
+build-api-image:
+  <<: *build-common
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       when: manual
       allow_failure: true
   script:
-    # --password-stdin avoids leaking the token via docker ps.
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
-    - docker build -t "$IMAGE" -f deploy/docker/api.Dockerfile .
-    - docker push "$IMAGE"
+    - docker build -t "ghcr.io/$GHCR_USER/swarm-api:$CI_COMMIT_SHA" -f deploy/docker/api.Dockerfile .
+    - docker push "ghcr.io/$GHCR_USER/swarm-api:$CI_COMMIT_SHA"
 
 build-webapp-image:
-  stage: build
-  image: docker:25
-  tags:
-    - docker
-  services:
-    - name: docker:25-dind
-      command: ["--tls=false"]
-  variables:
-    DOCKER_HOST: tcp://docker:2375
-    DOCKER_TLS_CERTDIR: ""
-    IMAGE: "$CI_REGISTRY_IMAGE/webapp:$CI_COMMIT_SHA"
+  <<: *build-common
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       when: manual
       allow_failure: true
   script:
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
-    - docker build -t "$IMAGE" -f webapp/Dockerfile webapp
-    - docker push "$IMAGE"
+    - docker build -t "ghcr.io/$GHCR_USER/swarm-webapp:$CI_COMMIT_SHA" -f webapp/Dockerfile webapp
+    - docker push "ghcr.io/$GHCR_USER/swarm-webapp:$CI_COMMIT_SHA"
