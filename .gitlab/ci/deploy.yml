@@ -10,6 +10,7 @@ deploy:
     - apk add --no-cache openssh-client
     - eval $(ssh-agent -s)
     - sed -i 's/\r//' "$SSH_PRIVATE_KEY"
+    - printf '\n' >> "$SSH_PRIVATE_KEY"
     - chmod 600 "$SSH_PRIVATE_KEY"
     - ssh-add "$SSH_PRIVATE_KEY"
     - mkdir -p ~/.ssh
