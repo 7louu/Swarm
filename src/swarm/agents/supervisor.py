@@ -17,7 +17,7 @@ from swarm.api.services.feature_flags import FeatureFlagService
 
 DEFAULT_LLM_TIMEOUT_SECONDS = 60.0
 
-# Allowed values in the LLM's "next_agent" output, before alias resolution.
+# Allowed values in the LLM's "next_agent" output
 _VALID_NEXT_AGENT_LABELS: frozenset[str] = frozenset(
     list(AGENT_REGISTRY.keys())
     + [alias for spec in AGENT_REGISTRY.values() for alias in spec.classification_aliases]
@@ -26,13 +26,12 @@ _VALID_NEXT_AGENT_LABELS: frozenset[str] = frozenset(
 
 _JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
 
-# Maximum hops bound; enforced by the supervisor itself so it stays a single
-# source of truth.
+# Maximum agent hops enforced by the supervisor itself
 MAX_HOPS: int = 6
 
-# Sentinel resume value used by ConversationService.cancel_interrupt when the
+# used by ConversationService.cancel_interrupt when the
 # user dismisses an HITL clarification prompt. The supervisor short-circuits
-# to a silent finish (no apology bubble, no further LLM calls) when it sees
+# to a silent finish (no further LLM calls) when it sees
 # this value coming back from `interrupt()`.
 DISMISS_SENTINEL: str = "__swarm_dismiss__"
 
@@ -84,7 +83,6 @@ def _extract_next_agent(raw: str) -> Optional[str]:
         return None
 
     label = label.strip()
-    # Normalize FINISH casing — the prompt uses uppercase but be lenient.
     if label.upper() == FINISH:
         return FINISH
     label = label.lower()
@@ -192,7 +190,6 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
         },
     )
 
-    # Hop-budget guard. Enforced before any LLM call.
     if hop_count > MAX_HOPS:
         logging.warning(
             "Supervisor: hop budget exceeded, forcing FINISH",
@@ -334,10 +331,8 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
             apology_message=_UNKNOWN_TEMPLATE,
         )
 
-    # Resolve aliases (e.g. "project_management" -> "project_manager").
     canonical = resolve_agent_name(raw_label)
     if canonical is None:
-        # Should not happen given _VALID_NEXT_AGENT_LABELS, but defensive.
         logging.warning(
             "Supervisor: unresolvable label '%s', falling back to unknown",
             raw_label,
@@ -351,7 +346,6 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
             apology_message=_UNKNOWN_TEMPLATE,
         )
 
-    # Feature-flag check.
     feature_flag_service = configurable.get("feature_flag_service")
     enabled = await _check_feature_flag(feature_flag_service, canonical, session_id)
     if not enabled:
@@ -368,7 +362,6 @@ async def supervisor_node(state: AgentState, config: RunnableConfig) -> dict:
             disabled_agent=canonical,
         )
 
-    # Happy path: route to the chosen specialist.
     handoff: HandoffContext = {
         "reason": "initial_route" if from_agent is None else "supervisor_route",
         "summary": f"supervisor selected {canonical}",

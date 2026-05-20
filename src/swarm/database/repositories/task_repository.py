@@ -214,11 +214,6 @@ async def _ensure_valid_atlassian_token(
     atlassian_client,
     session: AsyncSession,
 ) -> str:
-    """Return a valid Atlassian access token, refreshing proactively if needed.
-
-    Raises JiraNotConnectedError when refresh is impossible (no refresh token
-    stored, or Atlassian rejects the refresh request).
-    """
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     if credential.token_expires_at > now + _ATLASSIAN_REFRESH_BUFFER:
         return credential.access_token

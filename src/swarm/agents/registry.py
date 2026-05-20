@@ -54,9 +54,7 @@ AGENT_REGISTRY: dict[str, AgentSpec] = {
 }
 
 
-# Sentinel value used by the supervisor to signal "no further specialist
-# needed; route to END and emit the final message". Kept here so PR 2 doesn't
-# re-define it elsewhere.
+# Used by the supervisor to signal "no further specialist needed, route to END and emit the final message".
 FINISH: str = "FINISH"
 
 

@@ -20,8 +20,6 @@ async def linkedin_publishing(ctx, draft_id) -> None:
             logging.error(f"ContentDraft with ID {draft_id} not found")
             return None
 
-        # Credentials are per-user: publish using the draft owner's LinkedIn
-        # connection. Falls back to nothing if the owner never connected.
         credential_statement = await session.execute(
             select(LinkedinCredential).where(
                 LinkedinCredential.user_id == content_draft.owner_id,

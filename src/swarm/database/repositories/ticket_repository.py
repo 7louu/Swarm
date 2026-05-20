@@ -61,8 +61,6 @@ class HubspotTicketRepository:
 
         props = build_create_properties(title=title, description=description, priority=priority)
         created = await self._client.create_ticket(self._token, props)
-        # Re-fetch with the canonical property list so the DTO is fully
-        # populated regardless of HubSpot's default response shape.
         full = await self._client.get_ticket(self._token, str(created["id"]), TICKET_PROPS)
         return to_dto(full)
 
@@ -221,7 +219,6 @@ async def make_ticket_repository(
     if hubspot_client is None:
         raise HubspotNotConnectedError("HubSpot integration is not configured on this server.")
 
-    # Local import to avoid model registration side effects at module import.
     from swarm.database.models.hubspot_credential import HubspotCredential
 
     result = await session.execute(

@@ -1,8 +1,3 @@
-"""
-Adding a new integration = add one entry here (and, if live, add the
-corresponding OAuth/API-key route + credential model).
-"""
-
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -28,8 +23,6 @@ class IntegrationAuthType(str, Enum):
 
 @dataclass(frozen=True)
 class IntegrationProvider:
-    """Static metadata for a single third-party integration."""
-
     id: str
     name: str
     category: IntegrationCategory
@@ -123,10 +116,8 @@ _PROVIDER_BY_ID: dict[str, IntegrationProvider] = {p.id: p for p in _PROVIDERS}
 
 
 def get_providers() -> list[IntegrationProvider]:
-    """Return all known integration providers, ordered by registration."""
     return list(_PROVIDERS)
 
 
 def get_provider(provider_id: str) -> IntegrationProvider | None:
-    """Return a single provider by id, or None if unknown."""
     return _PROVIDER_BY_ID.get(provider_id)
