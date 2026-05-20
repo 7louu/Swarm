@@ -1,6 +1,8 @@
 #!/bin/bash
 set -e
 
+export KUBECONFIG=/home/ubuntu/.kube/config
+
 IMAGE_TAG="$1"
 
 if [ -z "$IMAGE_TAG" ]; then
