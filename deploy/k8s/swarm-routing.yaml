@@ -1,0 +1,83 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: swarm
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: swarm-api
+  namespace: swarm
+spec:
+  ports:
+    - port: 8000
+      targetPort: 8000
+      protocol: TCP
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: swarm-api
+  namespace: swarm
+subsets:
+  - addresses:
+      - ip: 10.42.0.1
+    ports:
+      - port: 8000
+        protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: swarm-webapp
+  namespace: swarm
+spec:
+  ports:
+    - port: 3000
+      targetPort: 3000
+      protocol: TCP
+---
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: swarm-webapp
+  namespace: swarm
+subsets:
+  - addresses:
+      - ip: 10.42.0.1
+    ports:
+      - port: 3000
+        protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: swarm
+  namespace: swarm
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls.certresolver: le
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: swarmapp.duckdns.org
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: swarm-api
+                port:
+                  number: 8000
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: swarm-webapp
+                port:
+                  number: 3000
+  tls:
+    - hosts:
+        - swarmapp.duckdns.org
+      secretName: swarm-tls-cert

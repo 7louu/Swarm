@@ -1,0 +1,109 @@
+name: swarm
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      - POSTGRES_USER=${SWARM_POSTGRES_USER}
+      - POSTGRES_PASSWORD=${SWARM_POSTGRES_PASSWORD}
+      - POSTGRES_DB=${SWARM_POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SWARM_POSTGRES_USER} -d ${SWARM_POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  redis:
+    image: redis/redis-stack-server:latest
+    environment:
+      - REDIS_ARGS=--appendonly yes --requirepass ${SWARM_REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a ${SWARM_REDIS_PASSWORD} ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:6333/readyz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    restart: unless-stopped
+
+  migrate:
+    image: ghcr.io/7louu/swarm-api:${IMAGE_TAG}
+    command: ["alembic", "upgrade", "head"]
+    env_file: .env
+    environment:
+      - SWARM_REDIS_HOST=redis
+      - SWARM_QDRANT_HOST=qdrant
+      - SWARM_QDRANT_PORT=6333
+      - SWARM_DATABASE_URL=postgresql+asyncpg://${SWARM_POSTGRES_USER}:${SWARM_POSTGRES_PASSWORD}@postgres:5432/${SWARM_POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: ghcr.io/7louu/swarm-api:${IMAGE_TAG}
+    ports:
+      - "10.42.0.1:8000:8000"
+    env_file: .env
+    environment:
+      - SWARM_REDIS_HOST=redis
+      - SWARM_QDRANT_HOST=qdrant
+      - SWARM_QDRANT_PORT=6333
+      - SWARM_DATABASE_URL=postgresql+asyncpg://${SWARM_POSTGRES_USER}:${SWARM_POSTGRES_PASSWORD}@postgres:5432/${SWARM_POSTGRES_DB}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    restart: unless-stopped
+
+  worker:
+    image: ghcr.io/7louu/swarm-api:${IMAGE_TAG}
+    command: ["python", "-m", "swarm.workers.settings"]
+    env_file: .env
+    environment:
+      - SWARM_REDIS_HOST=redis
+      - SWARM_QDRANT_HOST=qdrant
+      - SWARM_QDRANT_PORT=6333
+      - SWARM_DATABASE_URL=postgresql+asyncpg://${SWARM_POSTGRES_USER}:${SWARM_POSTGRES_PASSWORD}@postgres:5432/${SWARM_POSTGRES_DB}
+      - HF_HOME=/tmp/huggingface
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    restart: unless-stopped
+
+  webapp:
+    image: ghcr.io/7louu/swarm-webapp:${IMAGE_TAG}
+    ports:
+      - "10.42.0.1:3000:3000"
+    environment:
+      - INTERNAL_API_URL=http://api:8000
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_data:
