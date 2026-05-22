@@ -9,12 +9,12 @@ spec:
       - "--certificatesresolvers.le.acme.email=louey.belkahla@gmail.com"
       - "--certificatesresolvers.le.acme.storage=/data/acme.json"
       - "--certificatesresolvers.le.acme.httpchallenge.entrypoint=web"
+      - "--entrypoints.web.http.redirections.entrypoint.to=:443"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--entrypoints.websecure.http.tls.certresolver=le"
     ports:
-      web:
-        redirections:
-          entryPoint:
-            to: websecure
-            scheme: https
+      websecure:
+        exposedPort: 443
     persistence:
       enabled: true
       size: 128Mi

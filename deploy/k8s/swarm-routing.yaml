@@ -49,6 +49,42 @@ subsets:
       - port: 3000
         protocol: TCP
 ---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: strip-api-prefix
+  namespace: swarm
+spec:
+  stripPrefix:
+    prefixes:
+      - /api
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: swarm-api
+  namespace: swarm
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls.certresolver: le
+    traefik.ingress.kubernetes.io/router.middlewares: swarm-strip-api-prefix@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: swarmapp.duckdns.org
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: swarm-api
+                port:
+                  number: 8000
+  tls:
+    - hosts:
+        - swarmapp.duckdns.org
+---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -63,13 +99,6 @@ spec:
     - host: swarmapp.duckdns.org
       http:
         paths:
-          - path: /api
-            pathType: Prefix
-            backend:
-              service:
-                name: swarm-api
-                port:
-                  number: 8000
           - path: /
             pathType: Prefix
             backend:
@@ -80,4 +109,3 @@ spec:
   tls:
     - hosts:
         - swarmapp.duckdns.org
-      secretName: swarm-tls-cert
