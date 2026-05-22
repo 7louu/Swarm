@@ -31,5 +31,5 @@ build-webapp-image:
       when: manual
       allow_failure: true
   script:
-    - docker build --build-arg NEXT_PUBLIC_API_URL=https://swarmapp.duckdns.org/api -t "ghcr.io/$GHCR_USER/swarm-webapp:$CI_COMMIT_SHA" -f webapp/Dockerfile webapp
+    - docker build --build-arg NEXT_PUBLIC_API_URL=https://swarmapp.duckdns.org -t "ghcr.io/$GHCR_USER/swarm-webapp:$CI_COMMIT_SHA" -f webapp/Dockerfile webapp
     - docker push "ghcr.io/$GHCR_USER/swarm-webapp:$CI_COMMIT_SHA"
