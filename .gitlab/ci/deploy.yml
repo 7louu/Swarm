@@ -19,4 +19,5 @@ deploy:
     - scp deploy/docker/compose.prod.yml $VPS_USER@$VPS_HOST:/opt/swarm/compose.prod.yml
     - scp deploy/scripts/deploy.sh $VPS_USER@$VPS_HOST:/opt/swarm/deploy.sh
     - scp deploy/k8s/swarm-routing.yaml $VPS_USER@$VPS_HOST:/opt/swarm/k8s/swarm-routing.yaml
+    - scp deploy/k8s/traefik-tls.yaml $VPS_USER@$VPS_HOST:/opt/swarm/k8s/traefik-tls.yaml
     - ssh $VPS_USER@$VPS_HOST "chmod +x /opt/swarm/deploy.sh && bash /opt/swarm/deploy.sh $CI_COMMIT_SHA"

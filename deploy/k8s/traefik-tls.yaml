@@ -11,8 +11,10 @@ spec:
       - "--certificatesresolvers.le.acme.httpchallenge.entrypoint=web"
     ports:
       web:
-        redirectTo:
-          port: websecure
+        redirections:
+          entryPoint:
+            to: websecure
+            scheme: https
     persistence:
       enabled: true
       size: 128Mi

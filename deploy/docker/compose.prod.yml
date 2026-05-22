@@ -36,7 +36,7 @@ services:
     volumes:
       - qdrant_data:/qdrant/storage
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:6333/readyz || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost:6333/readyz || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -67,6 +67,7 @@ services:
       - SWARM_QDRANT_HOST=qdrant
       - SWARM_QDRANT_PORT=6333
       - SWARM_DATABASE_URL=postgresql+asyncpg://${SWARM_POSTGRES_USER}:${SWARM_POSTGRES_PASSWORD}@postgres:5432/${SWARM_POSTGRES_DB}
+      - HF_HOME=/tmp/huggingface
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -23,4 +23,7 @@ docker compose -f compose.prod.yml up -d --remove-orphans
 echo "Applying k8s routing..."
 kubectl apply -f k8s/swarm-routing.yaml
 
+echo "Applying Traefik TLS config..."
+kubectl apply -f k8s/traefik-tls.yaml
+
 echo "Deploy complete."
