@@ -22,6 +22,7 @@ from swarm.api.routes import (
     chat,
     chatwoot_webhook,
     content,
+    docs,
     drafts,
     events,
     feature_flags,
@@ -36,6 +37,7 @@ from swarm.api.routes import (
     tickets,
 )
 from swarm.api.services.conversation import ConversationService
+from swarm.api.services.docs import DocsService
 from swarm.api.services.feature_flags import FeatureFlagService
 from swarm.api.services.turn_registry import TurnRegistry
 from swarm.database.config import get_config
@@ -188,6 +190,10 @@ async def lifespan(app: FastAPI):
     feature_flag_service = FeatureFlagService(session_factory=session_factory)
     app.state.feature_flag_service = feature_flag_service
     app.state.turn_registry = TurnRegistry()
+    docs_service = DocsService()
+    docs_service.set_app(app)
+    docs_service.load()
+    app.state.docs_service = docs_service
     app.state.conversation_service = ConversationService(
         redis_store=redis_store,
         agent_graph=agent_graph,
@@ -314,3 +320,4 @@ app.include_router(tasks.router, prefix="/api", tags=["Tasks"])
 app.include_router(admin_routes.router, prefix="/api", tags=["Admin Users"])
 app.include_router(studio.router, prefix="/api", tags=["Studio"])
 app.include_router(automation.router, prefix="/api", tags=["Automation"])
+app.include_router(docs.router, prefix="/api", tags=["Docs"])
