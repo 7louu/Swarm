@@ -179,6 +179,11 @@ export const NAV_ITEMS: NavItem[] = [
         label: "Feature flags",
         description: "Toggle experimental features.",
       },
+      {
+        href: "/docs",
+        label: "Docs",
+        description: "Internal engineering reference.",
+      },
     ],
   },
 ];
