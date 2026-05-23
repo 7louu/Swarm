@@ -21,7 +21,7 @@ function isPublic(pathname: string) {
 // Routes that live in the (admin) route group (admin + super_admin only).
 const ADMIN_PREFIXES = ["/admin", "/users"];
 // Routes that live in the (super) route group (super_admin only).
-const SUPER_PREFIXES = ["/roles", "/flags"];
+const SUPER_PREFIXES = ["/roles", "/flags", "/docs"];
 
 function matchesPrefix(pathname: string, prefixes: string[]) {
   return prefixes.some(
