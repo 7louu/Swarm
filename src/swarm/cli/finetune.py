@@ -3,10 +3,6 @@ from typing import Optional
 
 import typer
 
-from swarm.finetuning.config import FineTuningConfig
-from swarm.finetuning.trainer import Trainer
-from swarm.integrations.llm.config import LLMIntegrationConfig
-
 
 def finetune(
     dataset: str = typer.Option(
@@ -19,6 +15,10 @@ def finetune(
     batch_size: Optional[int] = typer.Option(None, "--batch-size", help="Per-device train batch size."),
 ) -> None:
     """Fine-tune the LLM with a LoRA adapter."""
+    from swarm.finetuning.config import FineTuningConfig
+    from swarm.finetuning.trainer import Trainer
+    from swarm.integrations.llm.config import LLMIntegrationConfig
+
     logging.basicConfig(level=logging.INFO)
 
     llm_config = LLMIntegrationConfig()

@@ -2,7 +2,6 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 interface AuthShellProps {
-  /** Left-side decorative panel — hidden below `lg`. */
   aside: React.ReactNode;
   children: React.ReactNode;
   className?: string;
