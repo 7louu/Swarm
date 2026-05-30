@@ -47,7 +47,7 @@ graph TD
         S[LangSmith]
     end
 
-    A -- "WebSocket /api/chat/ws/{id}" --> D
+    A -- "WebSocket /api/chat/ws/SESSION_ID" --> D
     B -- "POST /api/chatwoot/webhook" --> D
     C -- "POST /api/webhook/{slug}" --> D
     D --> E

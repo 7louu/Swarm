@@ -16,8 +16,8 @@ The supervisor is a dedicated LangGraph node that runs a **smaller, faster LLM**
 ```mermaid
 flowchart LR
     S([supervisor_node]) -- "route to specialist" --> A[specialist node]
-    A -- "finish_turn / request_handoff" --> S
-    S -- "no more hops or finish_turn" --> E([__end__])
+    A -- "finish_turn or request_handoff" --> S
+    S -- "no more hops or finish" --> E([graph end])
 ```
 
 Each cycle increments `hop_count`. When `hop_count >= MAX_HOPS` (6), the graph terminates without calling the LLM again.

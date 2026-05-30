@@ -24,12 +24,12 @@ sequenceDiagram
     participant FastAPI
     participant DB
 
-    Browser->>FastAPI: POST /api/auth/login {email, password}
-    FastAPI->>DB: SELECT user WHERE email=?
+    Browser->>FastAPI: POST /api/auth/login
+    FastAPI->>DB: lookup user by email
     DB-->>FastAPI: user row
-    FastAPI->>FastAPI: bcrypt.checkpw(password, hash)
-    FastAPI-->>Browser: Set-Cookie: swarm_session=<JWT>; HttpOnly; SameSite=Lax
-    FastAPI-->>Browser: Set-Cookie: swarm_refresh=<refresh_JWT>; HttpOnly
+    FastAPI->>FastAPI: verify password hash
+    FastAPI-->>Browser: set httpOnly session cookie
+    FastAPI-->>Browser: set httpOnly refresh cookie
 ```
 
 ## Silent refresh flow

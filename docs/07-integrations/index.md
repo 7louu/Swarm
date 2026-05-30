@@ -36,16 +36,16 @@ sequenceDiagram
     participant Backend
     participant Provider
 
-    User->>Frontend: Click "Connect HubSpot"
+    User->>Frontend: Click Connect HubSpot
     Frontend->>Backend: GET /api/hubspot/auth
-    Backend->>Backend: Generate state token (store in Redis, TTL 10 min)
-    Backend-->>Frontend: redirect_url (provider's consent screen)
+    Backend->>Backend: Generate state token, store in Redis
+    Backend-->>Frontend: redirect_url to consent screen
     Frontend->>Provider: Redirect to consent screen
-    Provider->>Backend: GET /api/hubspot/callback?code=...&state=...
+    Provider->>Backend: GET /api/hubspot/callback with code
     Backend->>Backend: Validate state token from Redis
-    Backend->>Provider: Exchange code for access + refresh tokens
-    Backend->>DB: INSERT/UPSERT hubspot_credential
-    Backend-->>Frontend: Redirect to /studio/integrations?connected=hubspot
+    Backend->>Provider: Exchange code for tokens
+    Backend->>DB: Upsert hubspot_credential
+    Backend-->>Frontend: Redirect to /studio/integrations
 ```
 
 ## Integration registry

@@ -1,18 +1,28 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { RefreshCw } from "lucide-react";
 import { DocsSidebar } from "@/features/docs/components/docs-sidebar";
 import { DocsSearchBar } from "@/features/docs/components/docs-search-bar";
-import { useDocsTreeQuery } from "@/features/docs/queries";
+import { useDocsTreeQuery, useDocsReindexMutation } from "@/features/docs/queries";
 
 export default function DocsLayout({ children }: { children: ReactNode }) {
   const { data: tree = [], isLoading } = useDocsTreeQuery();
+  const reindex = useDocsReindexMutation();
 
   return (
     <div className="flex h-[calc(100vh-5rem)] flex-1 overflow-hidden md:h-[calc(100vh-6rem)]">
       <div className="flex w-60 shrink-0 flex-col border-r border-border/60">
-        <div className="border-b border-border/60 px-3 py-3">
-          <DocsSearchBar className="w-full" />
+        <div className="flex items-center gap-1 border-b border-border/60 px-3 py-3">
+          <DocsSearchBar className="flex-1" />
+          <button
+            onClick={() => reindex.mutate()}
+            disabled={reindex.isPending}
+            title="Reload docs from disk"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${reindex.isPending ? "animate-spin" : ""}`} />
+          </button>
         </div>
         {isLoading ? (
           <div className="space-y-1 p-3">
