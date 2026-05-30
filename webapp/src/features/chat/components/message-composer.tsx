@@ -30,6 +30,7 @@ interface MessageComposerProps {
   onSubmit: (message: string) => void;
   className?: string;
   skills?: UserSkill[];
+  initialValue?: string;
 }
 
 interface ComingSoonAction {
@@ -90,6 +91,7 @@ export const MessageComposer = forwardRef<
     onSubmit,
     className,
     skills = [],
+    initialValue,
   },
   ref
 ) {
@@ -108,6 +110,14 @@ export const MessageComposer = forwardRef<
     focus: () => textareaRef.current?.focus(),
     setValue: (v) => setValue(v),
   }));
+
+  const hasApplied = useRef(false);
+  useEffect(() => {
+    if (!initialValue || hasApplied.current) return;
+    hasApplied.current = true;
+    setValue(initialValue);
+    textareaRef.current?.focus();
+  }, [initialValue]);
 
   useEffect(() => {
     const el = textareaRef.current;

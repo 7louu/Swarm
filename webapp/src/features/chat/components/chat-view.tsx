@@ -30,9 +30,10 @@ import { closeSessionWs, sendDismiss } from "@/features/chat/lib/ws";
 
 interface ChatViewProps {
   sessionId: string | null;
+  initialComposerValue?: string;
 }
 
-export function ChatView({ sessionId }: ChatViewProps) {
+export function ChatView({ sessionId, initialComposerValue }: ChatViewProps) {
   const router = useRouter();
   const qc = useQueryClient();
   const historyQuery = useHistoryQuery(sessionId);
@@ -210,6 +211,7 @@ export function ChatView({ sessionId }: ChatViewProps) {
               isSending={isSending}
               onSubmit={handleSubmit}
               skills={skills}
+              initialValue={initialComposerValue}
             />
           )}
         </div>

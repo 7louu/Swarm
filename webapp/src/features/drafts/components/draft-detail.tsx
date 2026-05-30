@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 
+import { Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,6 +28,7 @@ export function DraftDetail({ id }: { id: string }) {
   const approve = useApproveDraftMutation(id);
   const reject = useRejectDraftMutation(id);
   const { user } = useAuth();
+  const router = useRouter();
   const isAdmin = isAdminRole(user?.role);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -45,6 +48,8 @@ export function DraftDetail({ id }: { id: string }) {
   const isOwner = Boolean(draft.owner_id && user?.id && draft.owner_id === user.id);
   const canModerate =
     (isAdmin || isOwner) && draft.status === "pending_approval";
+  const canPublish =
+    draft.status === "approved" && draft.platform === "linkedin";
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 p-6">
@@ -71,6 +76,19 @@ export function DraftDetail({ id }: { id: string }) {
         <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4">
           <p className="text-xs font-medium text-destructive mb-1">Rejection reason</p>
           <p className="text-sm text-muted-foreground">{draft.rejection_reason}</p>
+        </div>
+      ) : null}
+
+      {canPublish ? (
+        <div className="rounded-md border p-4">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => router.push(`/chat?publishDraft=${draft.id}`)}
+          >
+            <Share2 className="mr-2 h-4 w-4" />
+            Publish via Julie
+          </Button>
         </div>
       ) : null}
 
