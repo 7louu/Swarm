@@ -163,11 +163,11 @@ export const NAV_ITEMS: NavItem[] = [
     ],
   },
   {
-    id: "super",
+    id: "platform",
     href: "/roles",
-    label: "Super",
+    label: "Platform",
     icon: Crown,
-    requiredRole: "super_admin",
+    requiredRole: "platform_admin",
     children: [
       {
         href: "/roles",
@@ -191,7 +191,7 @@ export const NAV_ITEMS: NavItem[] = [
 const ROLE_RANK: Record<UserRole, number> = {
   user: 0,
   admin: 1,
-  super_admin: 2,
+  platform_admin: 2,
 };
 
 export function hasRole(userRole: UserRole | undefined, required?: UserRole) {

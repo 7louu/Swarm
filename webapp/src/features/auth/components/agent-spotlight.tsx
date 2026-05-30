@@ -86,7 +86,7 @@ export function AgentSpotlight({ className }: AgentSpotlightProps) {
         className="pointer-events-none absolute inset-0 overflow-hidden"
       >
         <div className="motion-safe:animate-pulse absolute -top-16 left-1/4 h-64 w-64 rounded-full bg-primary/10 blur-3xl" />
-        <div className="motion-safe:animate-pulse absolute bottom-10 right-0 h-72 w-72 rounded-full bg-purple-500/8 blur-3xl [animation-delay:1.5s]" />
+        <div className="motion-safe:animate-pulse absolute bottom-10 right-0 h-72 w-72 rounded-full bg-blue-700/8 blur-3xl [animation-delay:1.5s]" />
       </div>
 
       {/* Agent-tinted radial wash */}

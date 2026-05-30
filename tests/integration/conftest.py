@@ -150,8 +150,8 @@ async def admin(db_session: AsyncSession) -> User:
 
 
 @pytest_asyncio.fixture
-async def super_admin(db_session: AsyncSession) -> User:
-    return await _make_user(db_session, email="super@example.com", role=UserRole.SUPER_ADMIN)
+async def platform_admin(db_session: AsyncSession) -> User:
+    return await _make_user(db_session, email="super@example.com", role=UserRole.PLATFORM_ADMIN)
 
 
 def authenticate(client: AsyncClient, user: User) -> AsyncClient:
@@ -175,7 +175,7 @@ async def admin_client(app_instance, admin: User) -> AsyncIterator[AsyncClient]:
 
 
 @pytest_asyncio.fixture
-async def super_admin_client(app_instance, super_admin: User) -> AsyncIterator[AsyncClient]:
+async def platform_admin_client(app_instance, platform_admin: User) -> AsyncIterator[AsyncClient]:
     transport = ASGITransport(app=app_instance)
     async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
-        yield authenticate(ac, super_admin)
+        yield authenticate(ac, platform_admin)

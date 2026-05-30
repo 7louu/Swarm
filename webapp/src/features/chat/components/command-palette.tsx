@@ -74,8 +74,8 @@ export function CommandPalette() {
   }, [createSession, close, router]);
 
   const role = user?.role;
-  const canAdmin = role === "admin" || role === "super_admin";
-  const canSuper = role === "super_admin";
+  const canAdmin = role === "admin" || role === "platform_admin";
+  const canSuper = role === "platform_admin";
 
   const sessionList = useMemo(
     () => (sessions ?? []).slice(0, 30),
@@ -230,7 +230,7 @@ export function CommandPalette() {
                   {canSuper ? (
                     <>
                       <PaletteItem
-                        value="roles super admin"
+                        value="roles platform admin"
                         onSelect={() => go("/roles")}
                         icon={<Crown className="h-4 w-4" />}
                         label="Roles"

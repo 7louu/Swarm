@@ -34,29 +34,29 @@ function initials(user: AdminUser): string {
 const ROLE_LABELS: Record<UserRole, string> = {
   user: "User",
   admin: "Admin",
-  super_admin: "Super admin",
+  platform_admin: "Platform admin",
 };
 
 interface RowProps {
   user: AdminUser;
   viewerId: string | undefined;
   viewerRole: UserRole | undefined;
-  superAdminCount: number;
+  platformAdminCount: number;
 }
 
 function PrivilegedUserRow({
   user,
   viewerId,
   viewerRole,
-  superAdminCount,
+  platformAdminCount,
 }: RowProps) {
   const updateMutation = useUpdateAdminUserMutation(user.id);
   const [error, setError] = useState<string | null>(null);
 
-  const isSuperAdminViewer = viewerRole === "super_admin";
+  const isSuperAdminViewer = viewerRole === "platform_admin";
   const isSelf = viewerId === user.id;
   const wouldRemoveLastSuper =
-    user.role === "super_admin" && superAdminCount <= 1;
+    user.role === "platform_admin" && platformAdminCount <= 1;
   const disabled =
     !isSuperAdminViewer ||
     isSelf ||
@@ -120,7 +120,7 @@ function PrivilegedUserRow({
         <SelectContent>
           <SelectItem value="user">User</SelectItem>
           <SelectItem value="admin">Admin</SelectItem>
-          <SelectItem value="super_admin">Super admin</SelectItem>
+          <SelectItem value="platform_admin">Platform admin</SelectItem>
         </SelectContent>
       </Select>
     </li>
@@ -129,7 +129,7 @@ function PrivilegedUserRow({
 
 export function PrivilegedUsersList() {
   const admins = useAdminUsersQuery("role=admin&page_size=100");
-  const supers = useAdminUsersQuery("role=super_admin&page_size=100");
+  const supers = useAdminUsersQuery("role=platform_admin&page_size=100");
   const { user: viewer } = useAuth();
 
   const loading = admins.isLoading || supers.isLoading;
@@ -142,7 +142,7 @@ export function PrivilegedUsersList() {
       <div className="grid grid-cols-2 divide-x divide-border/60 border-b border-border/60 text-center">
         <div className="px-4 py-3">
           <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-            <Crown className="size-3.5" aria-hidden /> Super admins
+            <Crown className="size-3.5" aria-hidden /> Platform admins
           </div>
           <div className="mt-1 text-xl font-semibold tabular-nums">
             {supers.data?.total ?? superItems.length}
@@ -194,7 +194,7 @@ export function PrivilegedUsersList() {
               user={user}
               viewerId={viewer?.id}
               viewerRole={viewer?.role}
-              superAdminCount={superItems.length}
+              platformAdminCount={superItems.length}
             />
           ))}
         </ul>

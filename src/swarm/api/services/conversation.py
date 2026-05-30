@@ -771,7 +771,7 @@ class ConversationService:
             from swarm.database.session import get_session
 
             async for session in get_session():
-                stmt = select(User).where(User.role == UserRole.SUPER_ADMIN).order_by(User.created_at).limit(1)
+                stmt = select(User).where(User.role == UserRole.PLATFORM_ADMIN).order_by(User.created_at).limit(1)
                 result = await session.execute(stmt)
                 user = result.scalars().first()
                 if user is not None:

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Flag, ArrowRight } from "lucide-react";
 
-import { useFeatureFlagsQuery } from "@/features/super/queries";
+import { useFeatureFlagsQuery } from "@/features/platform/queries";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function FeatureFlagsCard() {

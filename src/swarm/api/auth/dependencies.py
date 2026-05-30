@@ -72,7 +72,7 @@ async def get_current_user(
 
 
 async def require_admin(user: User = Depends(get_current_user)) -> User:
-    if user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+    if user.role not in (UserRole.ADMIN, UserRole.PLATFORM_ADMIN):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Insufficient permissions",
@@ -80,8 +80,8 @@ async def require_admin(user: User = Depends(get_current_user)) -> User:
     return user
 
 
-async def require_super_admin(user: User = Depends(get_current_user)) -> User:
-    if user.role != UserRole.SUPER_ADMIN:
+async def require_platform_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role != UserRole.PLATFORM_ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Insufficient permissions",

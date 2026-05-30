@@ -23,7 +23,7 @@ const SEARCH_DEBOUNCE_MS = 250;
 const ROLE_LABELS: Record<string, string> = {
   user: "User",
   admin: "Admin",
-  super_admin: "Super admin",
+  platform_admin: "Platform admin",
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -128,7 +128,7 @@ export function UsersFilterBar() {
           <SelectItem value={ALL_VALUE}>All roles</SelectItem>
           <SelectItem value="user">User</SelectItem>
           <SelectItem value="admin">Admin</SelectItem>
-          <SelectItem value="super_admin">Super admin</SelectItem>
+          <SelectItem value="platform_admin">Platform admin</SelectItem>
         </SelectContent>
       </Select>
 

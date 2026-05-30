@@ -48,19 +48,19 @@ def status() -> None:
 
 
 @app.command()
-def create_super_admin(
-    email: str = typer.Option(..., prompt=True, help="Super admin email address."),
-    password: str = typer.Option(..., prompt=True, hide_input=True, help="Super admin password (min 8 chars)."),
+def create_platform_admin(
+    email: str = typer.Option(..., prompt=True, help="Platform admin email address."),
+    password: str = typer.Option(..., prompt=True, hide_input=True, help="Platform admin password (min 8 chars)."),
 ) -> None:
-    """Create the first super admin account (one-time bootstrap)."""
+    """Create the first platform admin account."""
     if len(password) < 8:
         typer.echo("Error: password must be at least 8 characters.")
         raise typer.Exit(code=1)
 
-    asyncio.run(_create_super_admin(email, password))
+    asyncio.run(_create_platform_admin(email, password))
 
 
-async def _create_super_admin(email: str, password: str) -> None:
+async def _create_platform_admin(email: str, password: str) -> None:
     from sqlalchemy import select
 
     from swarm.api.auth.security import hash_password
@@ -76,10 +76,10 @@ async def _create_super_admin(email: str, password: str) -> None:
         user = User(
             email=email,
             password_hash=hash_password(password),
-            role=UserRole.SUPER_ADMIN,
+            role=UserRole.PLATFORM_ADMIN,
             email_verified=True,
             onboarding_completed=True,
         )
         session.add(user)
         await session.commit()
-        typer.echo(f"Super admin created: {email}")
+        typer.echo(f"Platform admin created: {email}")

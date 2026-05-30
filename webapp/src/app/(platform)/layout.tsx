@@ -6,14 +6,14 @@ import { IslandNav } from "@/features/navigation/components/island-nav";
 import { CommandPalette } from "@/features/chat/components/command-palette";
 import { DensityProvider } from "@/features/workspace/hooks/use-density";
 
-export default async function SuperLayout({
+export default async function PlatformLayout({
   children,
 }: {
   children: ReactNode;
 }) {
   const user = await fetchCurrentUserServer();
   if (user) {
-    if (user.role !== "super_admin") {
+    if (user.role !== "platform_admin") {
       redirect("/home");
     }
     if (!user.onboarding_completed) {

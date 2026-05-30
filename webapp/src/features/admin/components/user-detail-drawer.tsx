@@ -103,7 +103,7 @@ export function UserDetailDrawer({
   }
 
   const isSelf = viewerId === user.id;
-  const isSuperAdmin = viewerRole === "super_admin";
+  const isSuperAdmin = viewerRole === "platform_admin";
   const isDeleted = Boolean(user.deleted_at);
   const roleDisabled = !isSuperAdmin || isSelf || isDeleted;
   const activeDisabled = isSelf || isDeleted;
@@ -204,7 +204,7 @@ export function UserDetailDrawer({
                 <p className="text-xs text-muted-foreground">
                   {isSuperAdmin
                     ? "Changing a role is logged in the audit trail."
-                    : "Only super admins can change roles."}
+                    : "Only platform admins can change roles."}
                 </p>
               </div>
               <Select
@@ -218,7 +218,7 @@ export function UserDetailDrawer({
                 <SelectContent>
                   <SelectItem value="user">User</SelectItem>
                   <SelectItem value="admin">Admin</SelectItem>
-                  <SelectItem value="super_admin">Super admin</SelectItem>
+                  <SelectItem value="platform_admin">Platform admin</SelectItem>
                 </SelectContent>
               </Select>
             </div>

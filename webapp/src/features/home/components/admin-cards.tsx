@@ -89,7 +89,7 @@ export function AdminCommandCard({ role }: AdminCommandCardProps) {
           label="Agent studio"
           description="Pause or configure agents"
         />
-        {role === "super_admin" ? (
+        {role === "platform_admin" ? (
           <QuickLink
             href="/roles"
             icon={<ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />}

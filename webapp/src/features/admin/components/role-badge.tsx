@@ -4,13 +4,13 @@ import { cn } from "@/lib/utils";
 const ROLE_LABEL: Record<UserRole, string> = {
   user: "User",
   admin: "Admin",
-  super_admin: "Super admin",
+  platform_admin: "Platform admin",
 };
 
 const ROLE_CLASS: Record<UserRole, string> = {
   user: "bg-muted text-muted-foreground",
   admin: "bg-primary/15 text-primary",
-  super_admin: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  platform_admin: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
 };
 
 interface RoleBadgeProps {

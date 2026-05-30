@@ -32,8 +32,8 @@ function getInitials(nameOrEmail: string | null | undefined): string {
 
 function roleBadge(role: string | undefined) {
   switch (role) {
-    case "super_admin":
-      return { label: "Super", color: "#a855f7" };
+    case "platform_admin":
+      return { label: "Platform", color: "#1D4ED8" };
     case "admin":
       return { label: "Admin", color: "#f59e0b" };
     default:

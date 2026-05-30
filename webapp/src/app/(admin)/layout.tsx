@@ -17,7 +17,7 @@ export default async function AdminLayout({
 }) {
   const user = await fetchCurrentUserServer();
   if (user) {
-    if (user.role !== "admin" && user.role !== "super_admin") {
+    if (user.role !== "admin" && user.role !== "platform_admin") {
       redirect("/home");
     }
     if (!user.onboarding_completed) {

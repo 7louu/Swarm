@@ -2,7 +2,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from swarm.api.auth.dependencies import require_super_admin
+from swarm.api.auth.dependencies import require_platform_admin
 from swarm.api.models.docs import MetaResponse, SearchResponse, SectionResponse, TreeNode
 from swarm.api.services.docs import DocsService
 from swarm.database.models.user import User
@@ -21,7 +21,7 @@ def _service(request: Request) -> DocsService:
 @router.get("/docs/tree", response_model=list[TreeNode])
 async def get_docs_tree(
     request: Request,
-    _user: User = Depends(require_super_admin),
+    _user: User = Depends(require_platform_admin),
 ) -> list[TreeNode]:
     return _service(request).get_tree()
 
@@ -30,7 +30,7 @@ async def get_docs_tree(
 async def get_docs_section(
     slug: str,
     request: Request,
-    _user: User = Depends(require_super_admin),
+    _user: User = Depends(require_platform_admin),
 ) -> SectionResponse:
     result = _service(request).get_section(slug)
     if result is None:
@@ -43,7 +43,7 @@ async def search_docs(
     q: str,
     request: Request,
     limit: int = 20,
-    _user: User = Depends(require_super_admin),
+    _user: User = Depends(require_platform_admin),
 ) -> SearchResponse:
     hits = _service(request).search(q, limit=min(limit, 50))
     return SearchResponse(hits=hits, query=q, total=len(hits))
@@ -52,7 +52,7 @@ async def search_docs(
 @router.get("/docs/meta", response_model=MetaResponse)
 async def get_docs_meta(
     request: Request,
-    _user: User = Depends(require_super_admin),
+    _user: User = Depends(require_platform_admin),
 ) -> MetaResponse:
     return _service(request).meta()
 
@@ -60,7 +60,7 @@ async def get_docs_meta(
 @router.post("/docs/reindex", status_code=200)
 async def reindex_docs(
     request: Request,
-    _user: User = Depends(require_super_admin),
+    _user: User = Depends(require_platform_admin),
 ) -> dict:
     svc = _service(request)
     svc.reindex()

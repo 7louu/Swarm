@@ -112,7 +112,7 @@ async def approve_content_draft(
         logging.warning("Content draft with ID %s not found for approval", draft_id)
         raise HTTPException(status_code=404, detail="Content draft with the specified ID not found")
 
-    if draft.owner_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+    if draft.owner_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.PLATFORM_ADMIN):
         raise HTTPException(status_code=403, detail="You do not have permission to moderate this draft.")
 
     if draft.status != ContentStatus.PENDING:
@@ -143,7 +143,7 @@ async def reject_content_draft(
         logging.warning("Content draft with ID %s not found for rejection", draft_id)
         raise HTTPException(status_code=404, detail="Content draft with the specified ID not found")
 
-    if draft.owner_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+    if draft.owner_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.PLATFORM_ADMIN):
         raise HTTPException(status_code=403, detail="You do not have permission to moderate this draft.")
 
     if draft.status != ContentStatus.PENDING:

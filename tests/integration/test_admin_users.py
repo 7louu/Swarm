@@ -13,8 +13,8 @@ async def test_admin_lists_users_with_pagination(admin_client: AsyncClient, user
 
 
 @pytest.mark.integration
-async def test_super_admin_can_promote_user_to_admin(super_admin_client: AsyncClient, user):
-    response = await super_admin_client.patch(
+async def test_platform_admin_can_promote_user_to_admin(platform_admin_client: AsyncClient, user):
+    response = await platform_admin_client.patch(
         f"/api/admin/users/{user.id}",
         json={"role": "admin"},
     )

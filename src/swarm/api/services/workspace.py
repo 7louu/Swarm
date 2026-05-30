@@ -63,7 +63,7 @@ async def build_owner_map(
 ) -> dict[uuid.UUID, OwnerSummary]:
     """Return {owner_id: OwnerSummary}. Non-admin callers get an empty map
     (owner enrichment is only meaningful for admin list views)."""
-    if current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+    if current_user.role not in (UserRole.ADMIN, UserRole.PLATFORM_ADMIN):
         return {}
     unique = list({oid for oid in owner_ids if oid is not None})
     if not unique:

@@ -18,10 +18,10 @@ function isPublic(pathname: string) {
   );
 }
 
-// Routes that live in the (admin) route group (admin + super_admin only).
+// Routes that live in the (admin) route group (admin + platform_admin only).
 const ADMIN_PREFIXES = ["/admin", "/users"];
-// Routes that live in the (super) route group (super_admin only).
-const SUPER_PREFIXES = ["/roles", "/flags", "/docs"];
+// Routes that live in the (platform) route group (platform_admin only).
+const PLATFORM_PREFIXES = ["/roles", "/flags", "/docs"];
 
 function matchesPrefix(pathname: string, prefixes: string[]) {
   return prefixes.some(
@@ -33,8 +33,8 @@ function isAdminPath(pathname: string) {
   return matchesPrefix(pathname, ADMIN_PREFIXES);
 }
 
-function isSuperPath(pathname: string) {
-  return matchesPrefix(pathname, SUPER_PREFIXES);
+function isPlatformPath(pathname: string) {
+  return matchesPrefix(pathname, PLATFORM_PREFIXES);
 }
 
 export default function proxy(request: NextRequest) {
@@ -58,20 +58,20 @@ export default function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/home", request.url));
   }
 
-  // Role gates for (admin) and (super) groups. We can only decode the access
+  // Role gates for (admin) and (platform) groups. We can only decode the access
   // JWT; if it's missing (refresh-only state) we fall through and let the
   // server-rendered page enforce after the silent refresh on the client.
-  if (hasSession && (isAdminPath(pathname) || isSuperPath(pathname))) {
+  if (hasSession && (isAdminPath(pathname) || isPlatformPath(pathname))) {
     const claims = sessionToken ? decodeSessionClaims(sessionToken) : null;
     const role = claims?.role;
 
-    if (isSuperPath(pathname) && role !== "super_admin") {
+    if (isPlatformPath(pathname) && role !== "platform_admin") {
       return NextResponse.redirect(new URL("/home", request.url));
     }
     if (
       isAdminPath(pathname) &&
       role !== "admin" &&
-      role !== "super_admin"
+      role !== "platform_admin"
     ) {
       return NextResponse.redirect(new URL("/home", request.url));
     }

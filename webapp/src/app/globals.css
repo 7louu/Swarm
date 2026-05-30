@@ -63,7 +63,7 @@
   --popover-foreground: #1A1A1E;
 
   /* Brand */
-  --primary: #6366F1;
+  --primary: #1D4ED8;
   --primary-foreground: #FFFFFF;
 
   /* Muted / subtle surfaces */
@@ -78,10 +78,10 @@
   --destructive: #A8364B;
   --border: #EDEDED;
   --input: #EDEDED;
-  --ring: #6366F1;
+  --ring: #1D4ED8;
 
   /* Chart — agent colors (light) */
-  --chart-1: #818CF8;
+  --chart-1: #2563EB;
   --chart-2: #0EA5E9;
   --chart-3: #10B981;
   --chart-4: #F59E0B;
@@ -93,16 +93,16 @@
   /* Sidebar */
   --sidebar: #F4F4F1;
   --sidebar-foreground: #1A1A1E;
-  --sidebar-primary: #6366F1;
+  --sidebar-primary: #1D4ED8;
   --sidebar-primary-foreground: #FFFFFF;
   --sidebar-accent: #EDEEEC;
   --sidebar-accent-foreground: #1A1A1E;
   --sidebar-border: #EDEDED;
-  --sidebar-ring: #6366F1;
+  --sidebar-ring: #1D4ED8;
 
   /* Agent colors (light) */
-  --agent-router: #818CF8;
-  --agent-tech: #A78BFA;
+  --agent-router: #1D4ED8;
+  --agent-tech: #0369A1;
   --agent-sales: #10B981;
   --agent-pm: #F59E0B;
   --agent-marketing: #F43F5E;
@@ -118,8 +118,8 @@
   --popover-foreground: #F5F5F5;
 
   /* Brand */
-  --primary: #818CF8;
-  --primary-foreground: #111113;
+  --primary: #93C5FD;
+  --primary-foreground: #1E3A8A;
 
   /* Muted / subtle surfaces */
   --secondary: #17171A;
@@ -133,10 +133,10 @@
   --destructive: #F97386;
   --border: #2A2A2E;
   --input: #2A2A2E;
-  --ring: #818CF8;
+  --ring: #93C5FD;
 
   /* Chart — agent colors (dark) */
-  --chart-1: #A5B4FC;
+  --chart-1: #93C5FD;
   --chart-2: #7DD3FC;
   --chart-3: #6EE7B7;
   --chart-4: #FCD34D;
@@ -145,16 +145,16 @@
   /* Sidebar */
   --sidebar: #17171A;
   --sidebar-foreground: #F5F5F5;
-  --sidebar-primary: #818CF8;
-  --sidebar-primary-foreground: #111113;
+  --sidebar-primary: #93C5FD;
+  --sidebar-primary-foreground: #1E3A8A;
   --sidebar-accent: #1C1C1F;
   --sidebar-accent-foreground: #F5F5F5;
   --sidebar-border: #2A2A2E;
-  --sidebar-ring: #818CF8;
+  --sidebar-ring: #93C5FD;
 
   /* Agent colors (dark) */
-  --agent-router: #A5B4FC;
-  --agent-tech: #C4B5FD;
+  --agent-router: #93C5FD;
+  --agent-tech: #38BDF8;
   --agent-sales: #6EE7B7;
   --agent-pm: #FCD34D;
   --agent-marketing: #FDA4AF;

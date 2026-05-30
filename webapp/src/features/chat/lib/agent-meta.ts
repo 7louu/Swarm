@@ -33,7 +33,7 @@ function buildAvatar(opts: AvatarOpts): string {
 
 const CLEMENT_AVATAR = buildAvatar({
   seed: "Clement",
-  backgroundColor: ["c4b5fd", "ddd6fe"],
+  backgroundColor: ["bae6fd", "e0f2fe"],
   head: ["short1", "short2", "short3", "short4", "short5", "pomp", "flatTop"],
   facialHairProbability: 100,
   facialHair: ["full2", "goatee1", "goatee2"],
@@ -91,7 +91,7 @@ export const AGENT_META: Record<AgentName, AgentMeta> = {
     initial: "C",
     firstName: "Clement",
     role: "Chief Technology Officer",
-    accentHex: "#A78BFA",
+    accentHex: "#0369A1",
     tokenClass: {
       text: "text-agent-tech",
       bg: "bg-agent-tech",

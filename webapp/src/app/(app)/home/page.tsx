@@ -42,8 +42,8 @@ export default function HomePage() {
   );
 
   const displayName = user?.display_name?.split(" ")[0] ?? "there";
-  const isAdminOrSuper = user?.role === "admin" || user?.role === "super_admin";
-  const isSuper = user?.role === "super_admin";
+  const isAdminOrSuper = user?.role === "admin" || user?.role === "platform_admin";
+  const isSuper = user?.role === "platform_admin";
 
   const selectedAgents = mounted
     ? deriveSelectedAgents(user?.primary_use_case ?? null)

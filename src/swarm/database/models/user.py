@@ -10,7 +10,7 @@ from sqlmodel import Field, SQLModel
 class UserRole(str, Enum):
     USER = "user"
     ADMIN = "admin"
-    SUPER_ADMIN = "super_admin"
+    PLATFORM_ADMIN = "platform_admin"
 
 
 class PrimaryUseCase(str, Enum):

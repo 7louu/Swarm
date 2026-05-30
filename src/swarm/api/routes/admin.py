@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import case, distinct, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from swarm.api.auth.dependencies import require_admin, require_super_admin
+from swarm.api.auth.dependencies import require_admin, require_platform_admin
 from swarm.api.auth.email_verification import create_email_verification_token
 from swarm.api.auth.google_oauth import get_google_oauth_config
 from swarm.api.models.admin import (
@@ -55,9 +55,9 @@ def _base_query():
     return select(User).where(User.deleted_at.is_(None))
 
 
-async def _count_super_admins(session: AsyncSession) -> int:
+async def _count_platform_admins(session: AsyncSession) -> int:
     result = await session.execute(
-        select(func.count()).select_from(User).where(User.role == UserRole.SUPER_ADMIN, User.deleted_at.is_(None))
+        select(func.count()).select_from(User).where(User.role == UserRole.PLATFORM_ADMIN, User.deleted_at.is_(None))
     )
     return int(result.scalar_one() or 0)
 
@@ -223,26 +223,26 @@ async def update_user(
 
     user = await _load_user_or_404(session, user_id)
 
-    # --- Role change: super_admin-only, with self-demote guard.
+    # --- Role change: platform_admin-only, with self-demote guard.
     if body.role is not None and body.role != user.role:
-        if current_user.role != UserRole.SUPER_ADMIN:
+        if current_user.role != UserRole.PLATFORM_ADMIN:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only super admins can change roles",
+                detail="Only platform admins can change roles",
             )
-        if user.id == current_user.id and body.role != UserRole.SUPER_ADMIN:
+        if user.id == current_user.id and body.role != UserRole.PLATFORM_ADMIN:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="You cannot demote yourself",
             )
         if (
-            user.role == UserRole.SUPER_ADMIN
-            and body.role != UserRole.SUPER_ADMIN
-            and await _count_super_admins(session) <= 1
+            user.role == UserRole.PLATFORM_ADMIN
+            and body.role != UserRole.PLATFORM_ADMIN
+            and await _count_platform_admins(session) <= 1
         ):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot demote the last super admin",
+                detail="Cannot demote the last platform admin",
             )
 
         previous_role = user.role
@@ -264,10 +264,14 @@ async def update_user(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="You cannot deactivate yourself",
             )
-        if user.role == UserRole.SUPER_ADMIN and body.is_active is False and await _count_super_admins(session) <= 1:
+        if (
+            user.role == UserRole.PLATFORM_ADMIN
+            and body.is_active is False
+            and await _count_platform_admins(session) <= 1
+        ):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot deactivate the last super admin",
+                detail="Cannot deactivate the last platform admin",
             )
 
         user.is_active = body.is_active
@@ -342,7 +346,7 @@ async def admin_resend_verification(
 async def soft_delete_user(
     user_id: uuid.UUID,
     session: AsyncSession = Depends(get_session),
-    current_user: User = Depends(require_super_admin),
+    current_user: User = Depends(require_platform_admin),
 ) -> AdminUserActionResponse:
     user = await _load_user_or_404(session, user_id)
 
@@ -351,10 +355,10 @@ async def soft_delete_user(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="You cannot delete yourself",
         )
-    if user.role == UserRole.SUPER_ADMIN and await _count_super_admins(session) <= 1:
+    if user.role == UserRole.PLATFORM_ADMIN and await _count_platform_admins(session) <= 1:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot delete the last super admin",
+            detail="Cannot delete the last platform admin",
         )
 
     user.deleted_at = _naive_utcnow()
@@ -379,7 +383,7 @@ async def soft_delete_user(
 async def restore_user(
     user_id: uuid.UUID,
     session: AsyncSession = Depends(get_session),
-    current_user: User = Depends(require_super_admin),
+    current_user: User = Depends(require_platform_admin),
 ) -> AdminUserResponse:
     user = await _load_user_including_deleted_or_404(session, user_id)
 
@@ -654,7 +658,7 @@ async def analytics_tools(
 
 
 @router.get(
-    "/super/audit-log",
+    "/platform/audit-log",
     response_model=AuditLogListResponse,
 )
 async def list_audit_log(
@@ -664,7 +668,7 @@ async def list_audit_log(
     entity_type: Optional[str] = Query(default=None),
     actor_id: Optional[uuid.UUID] = Query(default=None),
     session: AsyncSession = Depends(get_session),
-    _current_user: User = Depends(require_super_admin),
+    _current_user: User = Depends(require_platform_admin),
 ) -> AuditLogListResponse:
     filters = []
     if action:
@@ -711,12 +715,12 @@ async def list_audit_log(
 
 
 @router.get(
-    "/super/audit-log/actions",
+    "/platform/audit-log/actions",
     response_model=AuditActionsResponse,
 )
 async def list_audit_log_actions(
     session: AsyncSession = Depends(get_session),
-    _current_user: User = Depends(require_super_admin),
+    _current_user: User = Depends(require_platform_admin),
 ) -> AuditActionsResponse:
     cache_key = "audit:actions"
     cached = _cache_get(cache_key)

@@ -38,13 +38,13 @@ function actionLabel(value: string): string {
 }
 
 const ACTION_VISUAL: Record<string, { icon: LucideIcon; tone: string }> = {
-  "user.role_change": { icon: UserCog, tone: "border-l-indigo-500" },
+  "user.role_change": { icon: UserCog, tone: "border-l-blue-700" },
   "user.deactivate": { icon: UserX, tone: "border-l-amber-500" },
   "user.reactivate": { icon: ShieldCheck, tone: "border-l-emerald-500" },
   "user.soft_delete": { icon: Trash2, tone: "border-l-destructive" },
   "user.restore": { icon: RotateCcw, tone: "border-l-emerald-500" },
   "user.resend_verification": { icon: MailCheck, tone: "border-l-sky-500" },
-  "flag.toggle": { icon: Flag, tone: "border-l-violet-500" },
+  "flag.toggle": { icon: Flag, tone: "border-l-sky-500" },
 };
 
 function visualFor(action: string): { icon: LucideIcon; tone: string } {
@@ -151,7 +151,7 @@ export function AuditLogFeed() {
         <div>
           <h3 className="text-sm font-semibold">Audit log</h3>
           <p className="text-xs text-muted-foreground">
-            Recent admin and super-admin actions.
+            Recent admin and platform-admin actions.
           </p>
         </div>
         <div className="flex items-center gap-2">

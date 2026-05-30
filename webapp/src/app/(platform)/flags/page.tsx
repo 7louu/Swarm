@@ -1,8 +1,8 @@
 "use client";
 
 import { AdminPageShell } from "@/features/admin/components/admin-page-shell";
-import { AgentFlagCard } from "@/features/super/components/agent-flag-card";
-import { useFeatureFlagsQuery } from "@/features/super/queries";
+import { AgentFlagCard } from "@/features/platform/components/agent-flag-card";
+import { useFeatureFlagsQuery } from "@/features/platform/queries";
 
 const FLAG_ORDER = [
   "agent_tech_support",

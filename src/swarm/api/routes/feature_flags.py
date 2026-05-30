@@ -1,17 +1,10 @@
-"""Feature flag admin API (super-admin only).
-
-Implements the simplified v1 design from remaining.md L6b:
-platform-wide agent on/off toggles. Per-user / percentage / env
-rollouts are deferred.
-"""
-
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from swarm.api.auth.dependencies import require_super_admin
+from swarm.api.auth.dependencies import require_platform_admin
 from swarm.api.models.feature_flag import (
     FeatureFlagListResponse,
     FeatureFlagResponse,
@@ -38,7 +31,7 @@ def _to_response(flag: FeatureFlag) -> FeatureFlagResponse:
 @router.get("/admin/feature-flags", response_model=FeatureFlagListResponse)
 async def list_feature_flags(
     session: AsyncSession = Depends(get_session),
-    _current_user: User = Depends(require_super_admin),
+    _current_user: User = Depends(require_platform_admin),
 ) -> FeatureFlagListResponse:
     result = await session.execute(select(FeatureFlag).order_by(FeatureFlag.key))
     flags = result.scalars().all()
@@ -51,7 +44,7 @@ async def update_feature_flag(
     body: FeatureFlagUpdateRequest,
     request: Request,
     session: AsyncSession = Depends(get_session),
-    current_user: User = Depends(require_super_admin),
+    current_user: User = Depends(require_platform_admin),
 ) -> FeatureFlagResponse:
     if flag_key not in AGENT_FLAG_KEYS:
         raise HTTPException(status_code=404, detail="Unknown feature flag")
@@ -86,7 +79,7 @@ async def update_feature_flag(
         service.invalidate_cache()
 
     logging.info(
-        "Feature flag updated by super-admin",
+        "Feature flag updated by platform-admin",
         extra={
             "flag_key": flag_key,
             "enabled": body.enabled,

@@ -47,8 +47,8 @@ export const adminAnalyticsApi = {
 export const adminAuditApi = {
   list: (qs: string) =>
     api.get<AuditLogListResponse>(
-      `/api/super/audit-log${qs ? `?${qs}` : ""}`,
+      `/api/platform/audit-log${qs ? `?${qs}` : ""}`,
     ),
   actions: () =>
-    api.get<AuditActionsResponse>("/api/super/audit-log/actions"),
+    api.get<AuditActionsResponse>("/api/platform/audit-log/actions"),
 };

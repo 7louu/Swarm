@@ -1,6 +1,6 @@
 export type SessionClaims = {
   sub: string;
-  role: "user" | "admin" | "super_admin";
+  role: "user" | "admin" | "platform_admin";
   exp: number;
   iat: number;
 };

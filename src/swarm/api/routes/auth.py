@@ -241,16 +241,16 @@ async def register(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(require_admin),
 ) -> UserResponse:
-    if body.role == UserRole.SUPER_ADMIN and current_user.role != UserRole.SUPER_ADMIN:
+    if body.role == UserRole.PLATFORM_ADMIN and current_user.role != UserRole.PLATFORM_ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only super admins can create super admin accounts",
+            detail="Only platform admins can create platform admin accounts",
         )
 
-    if body.role == UserRole.ADMIN and current_user.role != UserRole.SUPER_ADMIN:
+    if body.role == UserRole.ADMIN and current_user.role != UserRole.PLATFORM_ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only super admins can create admin accounts",
+            detail="Only platform admins can create admin accounts",
         )
 
     statement = await session.execute(select(User).where(User.email == body.email))
